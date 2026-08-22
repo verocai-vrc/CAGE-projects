@@ -191,6 +191,11 @@ export const CoachSchema = z.object({
   acuity: z.number().min(0).max(100),
 });
 
+/** §6.7's fixed tactic set. Loop 7.16 needs it as a schema for the saved bout. */
+export const TacticIdSchema = z.enum([
+  'pressPace', 'shootTakedowns', 'protectLead', 'headhunt', 'balanced',
+]);
+
 export const CareerStateSchema = z.object({
   // §16.2. Empty is valid: initialCareerState carries no career to seed.
   seed: z.string(),
@@ -212,6 +217,18 @@ export const CareerStateSchema = z.object({
   lifeBars: LifeBarsSchema,
   weightCutProgress: z.number().min(0).max(100),
   fightHistory: z.array(FightSummarySchema),
+  // Loop 7.16 (§16.2): the active bout, as its inputs. Null between fights.
+  // Keys are round numbers and moment indices, which JSON turns into strings —
+  // `z.record(z.coerce.number(), ...)` is what turns them back, so a reload
+  // resumes against the same rounds it saved.
+  activeBout: z
+    .object({
+      index: z.number().int().min(0),
+      tactics: z.record(z.coerce.number().int(), TacticIdSchema),
+      momentOverrides: z.record(z.coerce.number().int(), z.number()),
+      roundsRevealed: z.number().int().min(0),
+    })
+    .nullable(),
   retired: z.boolean(),
 }) satisfies z.ZodType<CareerState>;
 

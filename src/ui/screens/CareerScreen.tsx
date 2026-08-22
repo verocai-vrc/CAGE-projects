@@ -1,7 +1,11 @@
 // CareerScreen.tsx — Loop 3.5: the career hub that closes the M3 loop
-// (camp -> fight -> aftermath -> retire). Fight resolution here is
-// simulate-and-report, not the interactive round-by-round playback
-// (FightScreen, M2) — wiring the two together is a later concern. Loop 4.4
+// (camp -> fight -> aftermath -> retire).
+//
+// Loop 7.16 deleted `findFightAndResolve`, which simulated a bout headlessly
+// here and printed one sentence about it. The hub accepts an offer and hands
+// the player to fight night; fight night runs the bout and applies the
+// aftermath. The career and the fight viewer are one thing now, and the M2
+// playback the player never reached is on the path every fight takes. Loop 4.4
 // replaced the Loop 3.5 stub Origin with the real §9.3 skip path: an
 // RNG-rolled Origin through the same buildOriginFromChoices fold the
 // amateur wrapper uses, so this entry point and #/chargen's are identical
@@ -9,19 +13,18 @@
 // component kit — Sheet/FormRow for the filed readings, Stamp for the
 // retirement verdict.
 
-import { useState } from 'preact/hooks';
-import { simulateFight } from '../../engine';
-import type { Fighter, Tactics } from '../../engine/types';
-import { amateurMoments, archetypes, balance, lifeEvents, namePools } from '../../content';
-import { generateOpponent, offerQuality } from '../../career/matchmaking';
+import { amateurMoments, balance, lifeEvents } from '../../content';
+import { offerQuality } from '../../career/matchmaking';
+import { classifyCut } from '../../career/weightcut';
 import { faceFromSeed, serializeFaceCode } from '../portrait/faceCode';
-import { applyAftermath, checkRetirement, startCareer } from '../../career/progression';
+import { startCareer } from '../../career/progression';
 import { rollRandomOrigin } from '../../career/origin';
-import { careerRng, originRng, rollCareerSeed } from '../../career/seed';
+import { originRng, rollCareerSeed } from '../../career/seed';
 import { buildDailySetup, todayDateString } from '../../career/daily';
 import { sponsorPurseMultiplier } from '../../career/life';
-import { classifyCut, initialCutProgress } from '../../career/weightcut';
+import { newActiveBout } from '../../career/bout';
 import { useCageStore } from '../../state/store';
+import { navigate } from '../../router';
 import { Button } from '../components/Button';
 import { FighterIdentity } from '../components/FighterIdentity';
 import { FormRow } from '../components/FormRow';
@@ -32,7 +35,7 @@ import { Stamp } from '../components/Stamp';
 export function CareerScreen() {
   const career = useCageStore((s) => s.career);
   const setCareer = useCageStore((s) => s.setCareer);
-  const [lastFight, setLastFight] = useState<string | null>(null);
+  const updateCareer = useCageStore((s) => s.updateCareer);
 
   function skipToRandomProspect() {
     // Loop 7.1: rolled once, here, and then stored — everything downstream
@@ -45,7 +48,6 @@ export function CareerScreen() {
     // editor — this is that roll, drawn after the origin from the same stream.
     const face = serializeFaceCode(faceFromSeed(rng));
     setCareer(startCareer(origin, seed, 'player-1', 'Your Fighter', { face }));
-    setLastFight(null);
   }
 
   // DESIGN.md §8.5/§11: everyone who plays today's prospect gets the same
@@ -62,41 +64,24 @@ export function CareerScreen() {
     // player — Loop 5.1's determinism contract extended to faces.
     const face = serializeFaceCode(faceFromSeed(originRng(seed)));
     setCareer(startCareer(origin, seed, 'player-1', 'Your Fighter', { face }));
-    setLastFight(null);
   }
 
-  function findFightAndResolve() {
-    if (!career.player) return;
-    // §16.2: one stream per purpose, indexed by position in the career. Adding
-    // a draw to the bout stream cannot shift which opponent the next fight
-    // generates, because they are addressed independently rather than pulled
-    // from one advancing sequence. This replaces a single clock-seeded stream
-    // that did all three jobs and made the whole career unreproducible.
-    const boutIndex = career.fightHistory.length;
-    const opponentRng = careerRng(career.seed, 'opponent', boutIndex);
-    const boutRng = careerRng(career.seed, 'bout', boutIndex);
-    const injuryRng = careerRng(career.seed, 'injury', boutIndex);
-
-    const opponent: Fighter = generateOpponent(
-      archetypes,
-      namePools,
-      opponentRng,
-      { weightClass: career.player.weightClass, idPrefix: 'opp' },
-      (faceRng) => serializeFaceCode(faceFromSeed(faceRng)),
-    );
-    const offer = offerQuality(career.ranking, career.hype, balance, sponsorPurseMultiplier(career.lifeBars));
-    const cutQuality = classifyCut(career.weightCutProgress, balance);
-    const tactics: Tactics = { [career.player.id]: { cutQuality, rounds: {} } };
-    const result = simulateFight(career.player, opponent, tactics, boutRng);
-    const after = applyAftermath(career, career.player, result, offer, balance, injuryRng);
-    const retired = checkRetirement(after, balance);
-
-    // The cut is a single-use camp-long resource — consumed on fight night,
-    // discipline has to be rebuilt from scratch for the next one.
-    setCareer({ ...after, retired, weightCutProgress: initialCutProgress });
-    const outcome =
-      result.winnerId === career.player.id ? 'won' : result.winnerId === opponent.id ? 'lost' : 'drew';
-    setLastFight(`You ${outcome} vs ${opponent.name} by ${result.method} (${cutQuality} cut).`);
+  /**
+   * Accept the offer and go and fight it.
+   *
+   * The hub's whole job at this point is to say WHICH bout: its index in the
+   * career, which §16.2's streams turn into the opponent, the seed and the
+   * narration. Everything else — the corner calls, the moments, the result and
+   * the aftermath — belongs to fight night, because that is where the player is
+   * making the decisions that produce them.
+   *
+   * Resuming is the same act. A career with an active bout has one waiting, and
+   * the button says so rather than starting a second one over the top of it.
+   */
+  function acceptOffer() {
+    if (!career.player || career.activeBout) return navigate('/fight');
+    updateCareer({ activeBout: newActiveBout(career.fightHistory.length) });
+    navigate('/fight');
   }
 
   if (!career.player) {
@@ -122,6 +107,10 @@ export function CareerScreen() {
 
   const record = career.player.record;
   const totalFights = record.wins + record.losses + record.draws;
+  const offer = offerQuality(
+    career.ranking, career.hype, balance, sponsorPurseMultiplier(career.lifeBars),
+  );
+  const lastSummary = career.fightHistory[career.fightHistory.length - 1] ?? null;
 
   return (
     <Screen register="file" id="career-screen" eyebrow="Career file" title={career.player.name} plate="home">
@@ -158,27 +147,31 @@ export function CareerScreen() {
             </a>
             <Button
               variant="ghost"
-              onClick={findFightAndResolve}
+              onClick={acceptOffer}
               disabled={totalFights >= balance.maxCareerFights}
             >
-              Find opponent &amp; fight
+              {career.activeBout ? 'Back to the bout' : 'Accept the offer'}
             </Button>
-            {/* Not the player's real next fight — #/fight still plays the Loop
-                2.1 fixture matchup (Loop 7.16 wires the career's own opponent
-                in). This is the walkout's (§15.7) and the interactive
-                playback's (M2) only reachable entry point today, so it's
-                labelled as a preview rather than implying it resolves
-                anything on the career. */}
-            <a href="#/fight">
-              <Button variant="ghost">Watch a demo bout</Button>
-            </a>
           </div>
+          {/* The offer itself, so "accept" is a decision rather than a verb.
+              Loop 8.5 (§16.5) turns this into a slate of them with a scout card
+              behind each — this is the one the hub has always silently used. */}
+          <FormRow label="Purse" value={`$${offer.purse.toLocaleString('en-US')}`} />
+          <FormRow label="Hype on a win" value={`+${offer.hypeReward}`} />
+          <FormRow label="Bout" value={`#${career.fightHistory.length + 1} of your career`} />
         </Sheet>
       )}
 
-      {lastFight && (
-        <Sheet variant="carbon">
-          <p>{lastFight}</p>
+      {lastSummary && (
+        <Sheet variant="carbon" title="Last time out">
+          <FormRow
+            label="Result"
+            value={
+              lastSummary.winnerId === null
+                ? `Draw by ${lastSummary.method}`
+                : `${lastSummary.winnerId === career.player.id ? 'Win' : 'Loss'} by ${lastSummary.method}, round ${lastSummary.endRound}`
+            }
+          />
         </Sheet>
       )}
     </Screen>

@@ -32,7 +32,11 @@ const STORAGE_KEY = 'cage:save';
 // are nullable, so a v7 envelope missing them would FAIL validation rather than
 // load — Zod treats a missing key as undefined, not null. The bump makes the
 // discard intentional rather than a schema surprise, same as every bump above.
-const SAVE_VERSION = 8;
+// Loop 7.16: CareerState gained a required (nullable) `activeBout` (§16.2). A
+// v8 envelope has no such key, and Zod reads a missing key as undefined rather
+// than null, so it would fail validation. The bump makes that an intentional
+// discard rather than a schema surprise, same as every bump above.
+const SAVE_VERSION = 9;
 const DEBOUNCE_MS = 500;
 
 interface SaveEnvelope {

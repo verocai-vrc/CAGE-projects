@@ -29,6 +29,46 @@ async function shot(page, label) {
   console.log('SCREENSHOT', shotPath);
 }
 
+// --- Loop 7.16: the career fights the fight --------------------------------
+//
+// Every fight used to resolve on the hub in one click. It now goes through
+// fight night, so every place the driver "plays a career" has to play one:
+//
+//   hub -> Accept the offer -> #/fight -> Skip to end -> Result
+//       -> #/aftermath -> Back to the career file -> hub
+//
+// `Skip to end` is §7's fair skip — the engine already holds the outcome of
+// every unplayed moment — so a scripted career is the same career a player
+// would get, just without the 50 seconds of prose.
+
+/** Dismiss §15.7's walkout, which is skippable by any input. */
+async function skipWalkout(p) {
+  const walkout = await p.locator('[class*="Walkout"], [class*="walkout"]').count();
+  if (walkout > 0) {
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(120);
+  }
+}
+
+/**
+ * Play one bout end to end, by clicking. Returns false when there is no offer
+ * to accept (retired, or the career-fight cap reached).
+ */
+async function playFight(p) {
+  const accept = p.locator('#career-screen button:has-text("Accept the offer"), #career-screen button:has-text("Back to the bout")');
+  if ((await accept.count()) === 0 || (await accept.first().isDisabled())) return false;
+  await accept.first().click();
+  await p.waitForSelector('#fight-screen', { timeout: 10_000 });
+  await skipWalkout(p);
+  await p.click('#fight-screen button:has-text("Skip to end")');
+  await p.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 10_000 });
+  await p.click('#fight-screen button:has-text("Result")');
+  await p.waitForSelector('#aftermath-screen', { timeout: 10_000 });
+  await p.click('#aftermath-screen a[href="#/"] button, #aftermath-screen a[href="#/card"] button');
+  await p.waitForTimeout(150);
+  return true;
+}
+
 /** One line of gate output, and a non-zero exit if it failed. */
 function assertGate(ok, label, detail) {
   if (ok) {
@@ -196,12 +236,7 @@ let fightsPlayed = 0;
 for (let i = 0; i < 6; i++) {
   const retired = await page.locator('#career-screen:has-text("Career over")').count();
   if (retired > 0) { console.log('retired early at fight', i); break; }
-  const fightBtn = page.locator('#career-screen button:has-text("Find opponent")');
-  if ((await fightBtn.count()) === 0) break;
-  const disabled = await fightBtn.isDisabled();
-  if (disabled) { console.log('fight button disabled at iteration', i); break; }
-  await fightBtn.click();
-  await page.waitForTimeout(150);
+  if (!(await playFight(page))) break;
   fightsPlayed++;
 }
 console.log('fights played:', fightsPlayed);
@@ -216,12 +251,19 @@ await shot(page, 'career-card');
 const cardText = await page.textContent('#career-card-screen');
 console.log('career card text:', cardText.replace(/\s+/g, ' ').trim());
 
-console.log('--- standalone /fight demo screen ---');
-await page.goto(BASE_URL + '/#/fight');
-await page.waitForSelector('h1:has-text("Fight night")');
+console.log('--- fight night, reached from the hub (Loop 7.16) ---');
+// The fixture matchup is gone: `#/fight` with no accepted bout now redirects to
+// the hub. The only way onto this screen is the career's own, which is the
+// point of the loop.
+await page.goto(BASE_URL + '/#/');
+await page.waitForSelector('#career-screen');
+await page.click('#career-screen button:has-text("Accept the offer"), #career-screen button:has-text("Back to the bout")');
+await page.waitForSelector('#fight-screen');
 await shot(page, 'fight-screen-start');
-await page.waitForTimeout(1500);
+await page.waitForTimeout(4500);
 await shot(page, 'fight-screen-playing');
+// Leave it unfinished — the gate sections below need a live bout to render.
+await page.goto(BASE_URL + '/#/');
 
 console.log('--- component kit (#/kit) ---');
 // Loop 6.2's verify: the kit must render correctly in both registers from the same
@@ -369,7 +411,7 @@ const SCREENS = [
   { route: '/chargen', id: '#chargen-wrapper', label: 'chargen' },
   { route: '/camp', id: '#camp-screen', label: 'camp', needsCareer: true },
   { route: '/card', id: '#career-card-screen', label: 'career-card', needsCareer: true },
-  { route: '/fight', id: '#fight-screen', label: 'fight-night' },
+  { route: '/fight', id: '#fight-screen', label: 'fight-night', needsCareer: true, needsBout: true },
   { route: '/lab', id: '#lab-screen', label: 'lab', devOnly: true },
   { route: '/kit', id: '#kit-screen', label: 'kit', devOnly: true },
 ];
@@ -382,6 +424,24 @@ async function ensureCareer(p) {
   if (await skip.count()) {
     await skip.click();
     await p.waitForTimeout(120);
+  }
+}
+
+/**
+ * Accept an offer so `#/fight` has something to render (Loop 7.16).
+ *
+ * Since the fixture matchup was deleted, fight night without an active bout
+ * redirects to the hub — so every gate section that visits it has to put a bout
+ * on the career first. `ensureCareer` is called first by the caller; this only
+ * adds the bout.
+ */
+async function ensureBout(p) {
+  await p.goto(BASE_URL + '/#/');
+  await p.waitForSelector('#career-screen');
+  const accept = p.locator('#career-screen button:has-text("Accept the offer"), #career-screen button:has-text("Back to the bout")');
+  if ((await accept.count()) > 0 && !(await accept.first().isDisabled())) {
+    await accept.first().click();
+    await p.waitForSelector('#fight-screen', { timeout: 10_000 });
   }
 }
 
@@ -416,6 +476,7 @@ await page.setViewportSize({ width: 1000, height: 900 });
 let axeTotal = 0;
 for (const screen of SCREENS) {
   if (screen.needsCareer) await ensureCareer(page);
+  if (screen.needsBout) await ensureBout(page);
   await page.goto(BASE_URL + '/#' + screen.route);
   await page.waitForSelector(screen.id, { timeout: 5000 }).catch(() => {});
   // Fight night animates in; let the walkout finish so axe audits the HUD it
@@ -435,6 +496,7 @@ console.log('\n--- §15.9 node ceiling (1200) on the busiest screen ---');
 const nodeCounts = [];
 for (const screen of SCREENS) {
   if (screen.needsCareer) await ensureCareer(page);
+  if (screen.needsBout) await ensureBout(page);
   await page.goto(BASE_URL + '/#' + screen.route);
   await page.waitForSelector(screen.id, { timeout: 5000 }).catch(() => {});
   await page.waitForTimeout(screen.route === '/fight' ? 2800 : 250);
@@ -444,9 +506,17 @@ for (const screen of SCREENS) {
 // Fight night is measured again deep into playback, where the play-by-play tape
 // is longest — the whole point of §2's DOM-reuse rule is that this number stops
 // climbing, so measuring it at t=0 would measure nothing.
-await page.goto(BASE_URL + '/#/fight');
+await ensureCareer(page);
+await ensureBout(page);
 await page.waitForSelector('#fight-screen');
-await page.waitForTimeout(12_000);
+// Moments pause playback, so the count has to be taken with them answered —
+// otherwise this measures a screen sitting on a prompt rather than one deep
+// into a bout.
+for (let i = 0; i < 40; i++) {
+  const auto = page.locator('#fight-screen button:has-text("Auto-resolve")');
+  if ((await auto.count()) > 0) await auto.click();
+  await page.waitForTimeout(300);
+}
 const fightMidCount = await page.evaluate(() => document.querySelectorAll('*').length);
 nodeCounts.push({ label: 'fight-night (12s into playback)', count: fightMidCount, devOnly: false });
 
@@ -464,6 +534,7 @@ assertGate(
 console.log('\n--- viewport sweep: 360 / 768 / 1280, every screen ---');
 for (const screen of SCREENS) {
   if (screen.needsCareer) await ensureCareer(page);
+  if (screen.needsBout) await ensureBout(page);
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(BASE_URL + '/#' + screen.route);
@@ -610,6 +681,132 @@ async function tabTo(p, predicate, limit = 60) {
   return null;
 }
 
+// --- Loop 7.16: the career loop, by clicking ------------------------------
+//
+// The Verify item: "hub -> offer -> fight night -> aftermath -> hub, entirely
+// by clicking, no page.goto." Until this loop the career resolved its fights on
+// the hub and `#/fight` replayed a fixture, so there was no path between them
+// to walk.
+console.log('\n--- Loop 7.16: hub -> offer -> fight night -> aftermath -> hub, by clicking ---');
+await page.goto(BASE_URL + '/');
+await page.evaluate(() => localStorage.clear());
+await page.reload();
+await page.waitForSelector('#career-screen');
+await page.click('button:has-text("Skip: random prospect")');
+await page.waitForTimeout(150);
+
+// The only page.goto above is the initial load. Everything below is a click.
+await page.click('#career-screen button:has-text("Accept the offer")');
+await page.waitForSelector('#fight-screen', { timeout: 10_000 });
+assertGate(true, '7.16: the hub hands the player to fight night');
+
+// saveCareer debounces at 500ms (persist.ts), so every read of the save below
+// is taken after the write can have landed rather than immediately.
+await page.waitForTimeout(900);
+const boutSaved = await page.evaluate(() => {
+  const raw = localStorage.getItem('cage:save');
+  return raw ? JSON.parse(raw).career.activeBout : null;
+});
+assertGate(
+  boutSaved !== null && typeof boutSaved.index === 'number',
+  '7.16: the accepted bout is persisted as its inputs (§16.2)',
+  JSON.stringify(boutSaved),
+);
+assertGate(
+  JSON.stringify(boutSaved).length < 200,
+  '7.16: the saved bout is inputs, not a fighter',
+  `${JSON.stringify(boutSaved).length} bytes`,
+);
+
+// Watch a round through, then reload — §16.2's resume.
+await skipWalkout(page);
+// A round is ~20 seconds of beat-paced playback (Loop 7.15), and a moment
+// prompt stops the clock until it is answered — so this waits on the SAVE
+// rather than on a fixed number of iterations.
+const roundDeadline = Date.now() + 90_000;
+while (Date.now() < roundDeadline) {
+  const auto = page.locator('#fight-screen button:has-text("Auto-resolve")');
+  if ((await auto.count()) > 0) await auto.click({ timeout: 2000 }).catch(() => {});
+  const saved = await page.evaluate(() => {
+    const raw = localStorage.getItem('cage:save');
+    return raw ? JSON.parse(raw).career.activeBout?.roundsRevealed ?? 0 : 0;
+  });
+  if (saved >= 1) break;
+  await page.waitForTimeout(500);
+}
+const beforeReload = await page.evaluate(() => {
+  const raw = localStorage.getItem('cage:save');
+  const bout = raw ? JSON.parse(raw).career.activeBout : null;
+  const feed = document.querySelector('[aria-label="Commentary"]');
+  return {
+    roundsRevealed: bout?.roundsRevealed ?? 0,
+    tape: document.querySelector('details')?.innerText ?? '',
+    lines: feed ? [...feed.querySelectorAll('p')].map((n) => n.textContent) : [],
+  };
+});
+assertGate(
+  beforeReload.roundsRevealed >= 1,
+  '7.16: playback position reaches the save',
+  `roundsRevealed ${beforeReload.roundsRevealed}`,
+);
+
+await page.reload();
+await page.waitForSelector('#fight-screen', { timeout: 10_000 });
+await page.waitForTimeout(600);
+const afterReload = await page.evaluate(() => {
+  const raw = localStorage.getItem('cage:save');
+  const bout = raw ? JSON.parse(raw).career.activeBout : null;
+  const feed = document.querySelector('[aria-label="Commentary"]');
+  return {
+    roundsRevealed: bout?.roundsRevealed ?? 0,
+    walkout: document.querySelectorAll('[class*="Walkout"], [class*="walkout"]').length,
+    lines: feed ? [...feed.querySelectorAll('p')].map((n) => n.textContent) : [],
+  };
+});
+assertGate(
+  afterReload.roundsRevealed >= beforeReload.roundsRevealed,
+  '7.16: a mid-bout reload lands back on fight night at the same round',
+  `${beforeReload.roundsRevealed} -> ${afterReload.roundsRevealed}`,
+);
+assertGate(
+  afterReload.walkout === 0,
+  '7.16: a resumed bout does not replay the walkout',
+  `${afterReload.walkout} walkout nodes`,
+);
+await shot(page, 'gate-716-resumed-bout');
+
+// And out through the result, still by clicking.
+await page.click('#fight-screen button:has-text("Skip to end")');
+await page.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 10_000 });
+await page.click('#fight-screen button:has-text("Result")');
+await page.waitForSelector('#aftermath-screen', { timeout: 10_000 });
+await page.waitForTimeout(900);
+await shot(page, 'gate-716-aftermath');
+const aftermathText = await page.textContent('#aftermath-screen');
+assertGate(
+  /Purse/.test(aftermathText) && /Ranking/.test(aftermathText),
+  '7.16: the aftermath reports what the bout did',
+  aftermathText.replace(/\s+/g, ' ').trim().slice(0, 120),
+);
+const savedAfter = await page.evaluate(() => {
+  const raw = localStorage.getItem('cage:save');
+  const career = raw ? JSON.parse(raw).career : null;
+  return {
+    activeBout: career?.activeBout ?? null,
+    seeds: (career?.fightHistory ?? []).map((f) => f.seed),
+  };
+});
+assertGate(savedAfter.activeBout === null, '7.16: the bout is cleared once its result is taken');
+assertGate(
+  savedAfter.seeds.length > 0 && savedAfter.seeds.every((seed) => seed && seed.length > 0),
+  '7.16: every persisted summary carries its bout seed (§16.2)',
+  JSON.stringify(savedAfter.seeds),
+);
+
+await page.click('#aftermath-screen a[href="#/"] button');
+await page.waitForSelector('#career-screen', { timeout: 10_000 });
+assertGate(true, '7.16: the aftermath hands the player back to the hub');
+
 console.log('\n--- full career by keyboard alone ---');
 await page.goto(BASE_URL + '/');
 await page.evaluate(() => localStorage.clear());
@@ -660,13 +857,46 @@ let kbFights = 0;
 for (let i = 0; i < 40; i++) {
   if ((await page.locator('#career-screen:has-text("Career over")').count()) > 0) break;
   await page.evaluate(() => document.body.focus());
-  const kbFight = await tabTo(page, (el) => /Find opponent/.test(el.text));
+  const kbFight = await tabTo(page, (el) => /Accept the offer|Back to the bout/.test(el.text));
   if (!kbFight) break;
   const isDisabled = await page.evaluate(() => document.activeElement?.disabled === true);
   if (isDisabled) break;
   await page.keyboard.press('Enter');
-  await page.waitForTimeout(90);
+  await page.waitForSelector('#fight-screen', { timeout: 10_000 });
+
+  // Loop 7.16: a fight is now a screen rather than a click, so the keyboard run
+  // has to get through it without a mouse — the walkout, any moment prompt, the
+  // skip, the result, and the way back to the hub, all by Tab and Enter.
+  await skipWalkout(page);
+  for (let guard = 0; guard < 12; guard++) {
+    await page.evaluate(() => document.body.focus());
+    const auto = await tabTo(page, (el) => /Auto-resolve/.test(el.text));
+    if (!auto) break;
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(120);
+  }
+  await page.evaluate(() => document.body.focus());
+  const kbSkip = await tabTo(page, (el) => /Skip to end/.test(el.text));
+  if (!kbSkip) break;
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 10_000 });
+  await page.evaluate(() => document.body.focus());
+  const kbResult = await tabTo(page, (el) => /^Result$/.test(el.text.trim()));
+  if (!kbResult) break;
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#aftermath-screen', { timeout: 10_000 });
+  await page.evaluate(() => document.body.focus());
+  const kbBack = await tabTo(page, (el) => /Back to the career file|View the career card/.test(el.text));
+  if (!kbBack) break;
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  if ((await page.locator('#career-card-screen').count()) > 0) { kbFights++; break; }
+  await page.waitForSelector('#career-screen', { timeout: 10_000 });
   kbFights++;
+}
+if ((await page.locator('#career-card-screen').count()) > 0) {
+  await page.goto(BASE_URL + '/#/');
+  await page.waitForSelector('#career-screen');
 }
 const kbRetired = (await page.locator('#career-screen:has-text("Career over")').count()) > 0;
 assertGate(kbRetired, 'keyboard: career reached retirement', `${kbFights} fights, all by Enter`);
@@ -709,7 +939,9 @@ assertGate(
 // §15.7: reduced motion must CUT to the end state, not slow it down — the
 // walkout never mounts at all, so the HUD is present immediately rather than
 // 2.5s later. Measured at 400ms, well inside the sequence's normal runtime.
-await rmPage.goto(BASE_URL + '/#/fight');
+await rmPage.goto(BASE_URL + '/#/');
+await rmPage.waitForSelector('#career-screen');
+await rmPage.click('#career-screen button:has-text("Accept the offer"), #career-screen button:has-text("Back to the bout")');
 await rmPage.waitForSelector('#fight-screen');
 await rmPage.waitForTimeout(400);
 const rmWalkoutNodes = await rmPage.evaluate(
@@ -725,11 +957,13 @@ await rmPage.waitForSelector('#career-screen');
 let rmFights = 0;
 for (let i = 0; i < 40; i++) {
   if ((await rmPage.locator('#career-screen:has-text("Career over")').count()) > 0) break;
-  const btn = rmPage.locator('#career-screen button:has-text("Find opponent")');
-  if ((await btn.count()) === 0 || (await btn.isDisabled())) break;
-  await btn.click();
-  await rmPage.waitForTimeout(80);
+  if ((await rmPage.locator('#career-card-screen').count()) > 0) break;
+  if (!(await playFight(rmPage))) break;
   rmFights++;
+}
+if ((await rmPage.locator('#career-card-screen').count()) > 0) {
+  await rmPage.goto(BASE_URL + '/#/');
+  await rmPage.waitForSelector('#career-screen');
 }
 const rmRetired = (await rmPage.locator('#career-screen:has-text("Career over")').count()) > 0;
 assertGate(rmRetired, 'reduced motion: career reached retirement', `${rmFights} fights`);

@@ -1,23 +1,43 @@
 // FightScreen.tsx — Loop 2.1: replays a FightResult.events[] log at a
-// controllable pace (DESIGN.md §6.7, §7). The fixture fighters + seed here
-// match the Loop 1.7 determinism test (tests/fight.spec.ts) — a known-good,
-// provably deterministic FightResult — since the career layer that will
-// supply a real matchup doesn't exist until M3.
+// controllable pace (DESIGN.md §6.7, §7).
+//
+// Loop 7.16: THE FIXTURE IS GONE. From Loop 2.1 to 7.15 this screen replayed a
+// hardcoded matchup at a fixed seed, because the career layer that would supply
+// a real one did not exist yet — and then did exist, and resolved its own fights
+// headlessly on the hub, printing one sentence. Narration, corner calls and
+// player moments were all built on a screen the career never reached.
+//
+// It now takes the bout the career accepted, and the career takes the result
+// back. Everything about which bout that is comes from four fields:
+//
+//   career.seed        + activeBout.index  ->  the opponent, and the bout seed
+//   activeBout.tactics                     ->  the corner calls already made
+//   activeBout.momentOverrides             ->  the moments already played
+//   activeBout.roundsRevealed              ->  where a reload resumes
+//
+// The first two of those are re-DERIVED rather than stored (career/bout.ts),
+// which is why a mid-bout save is a few dozen bytes rather than a fighter.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { computePillars, simulateFight } from '../../engine';
-import { mulberry32 } from '../../engine/rng';
+import { computePillars } from '../../engine';
 import type {
   Fighter,
-  FightRecord,
   FightEvent,
   FightResult,
   MomentOverrides,
   MomentPerformance,
-  Tactics,
   TacticId,
 } from '../../engine/types';
-import { archetypes, balance, judges } from '../../content';
+import { archetypes, balance, judges, namePools } from '../../content';
+import { generateOpponent, offerQuality } from '../../career/matchmaking';
+import { applyAftermath, checkRetirement } from '../../career/progression';
+import { sponsorPurseMultiplier } from '../../career/life';
+import { classifyCut, initialCutProgress } from '../../career/weightcut';
+import { careerRng } from '../../career/seed';
+import { runBout, type ActiveBout } from '../../career/bout';
+import { useCageStore, type AftermathReport, type CareerState } from '../../state/store';
+import { resolveGym } from '../../career/gym';
+import { currentRoute, navigate } from '../../router';
 import { PlayByPlay } from '../components/PlayByPlay';
 import { FighterIdentity } from '../components/FighterIdentity';
 import { Meter } from '../components/Meter';
@@ -31,7 +51,6 @@ import { MomentBar } from '../components/MomentBar';
 import { Screen } from '../components/Screen';
 import { Walkout, prefersReducedMotion } from '../components/Walkout';
 import { faceFromSeed, serializeFaceCode } from '../portrait/faceCode';
-import { generateCoach } from '../../career/coach';
 import { cornerAdvice, type CornerSituation } from '../../narration/corner';
 import { extractBeats } from '../../narration/beats';
 import { narrateBeats, type FighterView } from '../../narration/select';
@@ -40,7 +59,6 @@ import type { NarrationLine } from '../../narration/types';
 import { CommentaryFeed, MS_PER_CHARACTER, type FeedLine } from '../components/CommentaryFeed';
 import styles from './FightScreen.module.css';
 
-const FIXTURE_SEED = 2026;
 const PILLAR_AXES = ['Striking', 'Grappling', 'Durability', 'Mind'] as const;
 
 /**
@@ -69,99 +87,52 @@ export function beatIntervalFor(text: string | undefined): number {
  * where they can never fire is a thinner broadcast than the content pays for.
  * Loop 7.16 reads all of this off the career instead.
  */
-function viewOf(fighter: Fighter, gym: string): FighterView {
+function viewOf(fighter: Fighter, gym: string | null): FighterView {
   const { wins, losses, draws } = fighter.record;
   return { name: fighter.name, nickname: fighter.nickname, gym, record: `${wins}-${losses}-${draws}` };
 }
 
-// Loop 6.3: these carried nationality: 'fixture', which rendered the neutral flag
-// on the one screen where a fighter most needs to read as a person. The sentinel
-// still resolves safely (§15.5), but a demo matchup with real names should carry
-// the nationalities those names imply. Loop 7.16 deletes this fixture entirely,
-// when the career starts supplying the real matchup.
-function fighterFromArchetype(
-  id: string,
-  name: string,
-  archetypeId: string,
-  nationality: string,
-  face: string,
-  record: FightRecord,
-  nickname: string | null,
-): Fighter {
-  const archetype = archetypes.find((entry) => entry.id === archetypeId);
-  if (!archetype) throw new Error(`FightScreen fixture: missing archetype '${archetypeId}'`);
-  return {
-    id,
-    name,
-    nickname,
-    nationality,
-    face,
-    weightClass: 'lightweight',
-    stance: 'orthodox',
-    attributes: { ...archetype.attributes },
-    archetype: archetype.id,
-    weakness: null,
-    record,
-    traits: [],
-    condition: { health: 100, injuries: [] },
-  };
+/**
+ * The opponent the career generated for this bout.
+ *
+ * Re-derived from `(career.seed, 'opponent', index)` rather than stored, and it
+ * is the same draw the hub made when the offer was accepted — §16.2's streams
+ * are addressed by (purpose, index), so re-deriving the third opponent does not
+ * require having drawn the first two. That is what makes a reload cheap.
+ */
+function opponentFor(careerSeed: string, index: number, weightClass: string): Fighter {
+  return generateOpponent(
+    archetypes,
+    namePools,
+    careerRng(careerSeed, 'opponent', index),
+    { weightClass, idPrefix: 'opp' },
+    (faceRng) => serializeFaceCode(faceFromSeed(faceRng)),
+  );
 }
 
-// Faces drawn once at module load from a fixed, dedicated RNG stream — not
-// FIXTURE_SEED, which seeds the fight simulation and must stay untouched or the
-// Loop 1.7 determinism test this fixture matches would drift.
-const fixtureFaceRng = mulberry32(424242);
-// Loop 7.4: hand-written rather than drawn, because this is a demo matchup, not
-// a generated one — two contenders deep enough into a career to be headlining.
-// Loop 7.16 deletes all of it when the career supplies the real matchup.
-const fighterA = fighterFromArchetype(
-  'fighter-a', 'Riko Tanaka', 'striker', 'Japan',
-  serializeFaceCode(faceFromSeed(fixtureFaceRng)),
-  { wins: 14, losses: 3, draws: 0, noContests: 0 },
-  'Silent Lantern',
-);
-const fighterB = fighterFromArchetype(
-  'fighter-b', 'Deshawn Cole', 'wrestler', 'USA',
-  serializeFaceCode(faceFromSeed(fixtureFaceRng)),
-  { wins: 11, losses: 5, draws: 1, noContests: 0 },
-  // Loop 7.6: ~35% of fighters have none (§16.5). The demo matchup shows both
-  // states, so any layout that assumes a nickname is always there breaks here.
-  null,
-);
-// Loop 7.14 (§16.7): the corner speaks, so the fixture needs someone to speak.
-// Drawn from its own stream for the same reason the faces are — FIXTURE_SEED
-// seeds the simulation and the Loop 1.7 determinism test pins it. Loop 7.16
-// deletes this along with the fixture matchup and reads the real coach off
-// CareerState.
-const fixtureCoach = generateCoach(mulberry32(90210), 'fixture-coach');
-
-const emptyTactics: Tactics = {};
-
-// Corner choices are precomputed into `tactics` (DESIGN.md §6.7 / Loop 2.3
-// recommendation) rather than pausing the engine mid-sim. Re-running
-// simulateFight from the same seed with an updated tactics map reproduces a
-// byte-identical event prefix up to the round the choice was made, then
-// diverges from there — so replaying it from revealCount 0 is safe and cheap.
+// Corner choices are precomputed into the bout's `tactics` map (DESIGN.md §6.7 /
+// Loop 2.3's recommendation) rather than pausing the engine mid-sim. Re-running
+// the bout from the same seed with an updated map reproduces a byte-identical
+// event prefix up to the round the choice was made, then diverges from there —
+// so replaying it from revealCount 0 is safe and cheap.
 //
-// Why the prefix is stable: a round-N tactic is only read from round N
-// onward, so every roll before round N sees identical inputs and draws the
-// same values from the same seeded stream. Note this holds *per round*, not
-// per tick — RNG consumption within a round is outcome-dependent (a landed
-// strike draws extra values for the significant-strike and finish rolls),
-// so a tactic that changes hit rates shifts the stream from that point on.
-// Only ever extend `tactics` at rounds that haven't been revealed yet.
+// Why the prefix is stable: a round-N tactic is only read from round N onward,
+// so every roll before round N sees identical inputs and draws the same values
+// from the same seeded stream. Note this holds *per round*, not per tick — RNG
+// consumption within a round is outcome-dependent (a landed strike draws extra
+// values for the significant-strike and finish rolls), so a tactic that changes
+// hit rates shifts the stream from that point on. Only ever extend `tactics` at
+// rounds that have not been revealed yet.
+//
 // Player moments (Loop 2.4) ride the same re-simulate mechanism: the engine
-// resolves every moment itself (that IS the auto-resolve path), and playing
-// one by hand adds a MomentOverrides entry and re-runs. RNG consumption per
-// moment is constant, so an override changes the outcome without moving any
-// later moment to a different exchange.
-function buildResult(tactics: Tactics, momentOverrides: MomentOverrides): FightResult {
-  return simulateFight(fighterA, fighterB, tactics, mulberry32(FIXTURE_SEED), momentOverrides);
-}
+// resolves every moment itself (that IS the auto-resolve path), and playing one
+// by hand adds a MomentOverrides entry and re-runs. RNG consumption per moment
+// is constant, so an override changes the outcome without moving any later
+// moment to a different exchange.
 
-function winnerName(result: FightResult): string {
+function winnerName(result: FightResult, a: Fighter, b: Fighter): string {
   if (!result.winnerId) return 'No one';
-  return result.winnerId === fighterA.id ? fighterA.name : fighterB.name;
+  return result.winnerId === a.id ? a.name : b.name;
 }
 
 interface HudState {
@@ -279,15 +250,94 @@ export function deriveCornerSituation(
   };
 }
 
-const emptyOverrides: MomentOverrides = {};
+/** Shallow key/value equality, for deciding whether a save is worth writing. */
+function shallowEqual(a: Record<string, unknown>, b: Record<string, unknown>): boolean {
+  const keys = Object.keys(a);
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((key) => a[key] === b[key]);
+}
 
 export function FightScreen() {
+  const career = useCageStore((state) => state.career);
+  const setCareer = useCageStore((state) => state.setCareer);
+  const updateCareer = useCageStore((state) => state.updateCareer);
+  const setLastAftermath = useCageStore((state) => state.setLastAftermath);
+
+  const { player, activeBout } = career;
+
+  // §16.3 will make this a `resolveRoute` rule (Loop 8.1). Until then the screen
+  // owns its own precondition, because arriving here with no bout is reachable
+  // today — by typing the hash, or by reloading after the aftermath cleared it.
+  //
+  // The route guard is load-bearing, not defensive. `finishBout` clears
+  // `activeBout` and navigates to `#/aftermath` in the same handler; the store
+  // write re-renders this component before the browser has delivered the
+  // `hashchange`, so without the guard the bout ending fires this redirect and
+  // sends the player to the hub instead of to their own result. `currentRoute`
+  // reads `location.hash`, which IS already updated at that point — the event is
+  // what lags, not the value.
+  useEffect(() => {
+    if (player && activeBout) return;
+    if (currentRoute() !== '/fight') return;
+    navigate('/', { replace: true });
+  }, [player, activeBout]);
+
+  if (!player || !activeBout) {
+    return (
+      <Screen register="broadcast" id="fight-screen" title="Fight night">
+        <Plate eyebrow="No bout" title="Nothing scheduled">
+          <p>There is no fight to watch. Accept an offer from the career file first.</p>
+          <a href="#/"><Button variant="primary">Back to the career file</Button></a>
+        </Plate>
+      </Screen>
+    );
+  }
+
+  return <Bout career={career} player={player} bout={activeBout}
+    setCareer={setCareer} updateCareer={updateCareer} setLastAftermath={setLastAftermath} />;
+}
+
+interface BoutProps {
+  career: CareerState;
+  player: Fighter;
+  bout: ActiveBout;
+  setCareer: (career: CareerState) => void;
+  updateCareer: (patch: Partial<CareerState>) => void;
+  setLastAftermath: (report: AftermathReport | null) => void;
+}
+
+/**
+ * Fight night, with a bout to show.
+ *
+ * Split from `FightScreen` so every hook below can assume a player and a bout
+ * exist. The alternative — hooks guarded by early returns — is the rule of
+ * hooks violated in the one place it is hardest to notice, on a screen with a
+ * requestAnimationFrame loop in it.
+ */
+function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath }: BoutProps) {
+  const fighterA = player;
+  const fighterB = useMemo(
+    () => opponentFor(career.seed, bout.index, player.weightClass),
+    [career.seed, bout.index, player.weightClass],
+  );
+  // §16.6's `needsGym` lines. The player's gym is real career state; the
+  // opponent has none until Loop 8.5's scouting gives them one, and a fighter
+  // with no gym simply never fires a gym line (slots.ts's canFill).
+  const gymName = useMemo(
+    () => resolveGym(career).name,
+    [career],
+  );
   // The walkout (§15.7) plays once per mount of this screen — i.e. once per
   // fight — never re-triggered by the corner-call/moment re-simulations
   // below, which only ever touch `result`. Skips itself immediately under
   // prefers-reduced-motion (Walkout.tsx), so the initial value already
   // matches "does not play at all" rather than "plays instantly".
-  const [showWalkout, setShowWalkout] = useState(() => !prefersReducedMotion());
+  // §16.2: "resumes at the last completed round". A resumed bout skips the
+  // walkout — it already happened, and replaying it would be the game telling
+  // the player the fight is starting when they are three rounds in.
+  const [showWalkout, setShowWalkout] = useState(
+    () => bout.roundsRevealed === 0 && !prefersReducedMotion(),
+  );
   // §16.6: the tape is off by default. It opens itself only on the degraded
   // path, where it is the only surface left describing the fight.
   const [tapeOpen, setTapeOpen] = useState(false);
@@ -322,14 +372,55 @@ export function FightScreen() {
     return () => { live = false; };
   }, []);
 
-  const [tactics, setTactics] = useState<Tactics>(emptyTactics);
-  const [momentOverrides, setMomentOverrides] = useState<MomentOverrides>(emptyOverrides);
-  const [result, setResult] = useState<FightResult>(() => buildResult(emptyTactics, emptyOverrides));
+  // The cut is fixed for the bout by the camp that preceded it, and the offer by
+  // the ranking and hype the player accepted it at. Neither changes until the
+  // aftermath is applied, which is why neither is persisted (career/bout.ts).
+  const cutQuality = useMemo(
+    () => classifyCut(career.weightCutProgress, balance),
+    [career.weightCutProgress],
+  );
+  const offer = useMemo(
+    () => offerQuality(career.ranking, career.hype, balance, sponsorPurseMultiplier(career.lifeBars)),
+    [career.ranking, career.hype, career.lifeBars],
+  );
+
+  // Player input, held here AND written back to the save (§16.2). Local state is
+  // what the screen reads; the store copy is what a reload resumes from.
+  const [tactics, setTactics] = useState<Record<number, TacticId>>(() => ({ ...bout.tactics }));
+  const [momentOverrides, setMomentOverrides] = useState<MomentOverrides>(() => ({ ...bout.momentOverrides }));
+
+  const simulate = useMemo(
+    () => (rounds: Record<number, TacticId>, overrides: MomentOverrides) =>
+      runBout({
+        careerSeed: career.seed,
+        index: bout.index,
+        player: fighterA,
+        opponent: fighterB,
+        cutQuality,
+        tactics: rounds,
+        momentOverrides: overrides,
+      }),
+    [career.seed, bout.index, fighterA, fighterB, cutQuality],
+  );
+
+  const boutSeed = useMemo(
+    () => simulate(tactics, momentOverrides).seed,
+    // The seed does not depend on the inputs, only on the career and the index —
+    // which is the whole point of it. Computed through `simulate` so there is
+    // one definition of it rather than two.
+    [simulate],
+  );
+
+  const [result, setResult] = useState<FightResult>(() => simulate(tactics, momentOverrides).result);
   // §16.6: playback is re-paced from events to BEATS. This is the cursor, and
   // the event cursor below is derived from it — never the other way round, so
   // "all events belonging to a beat reveal together" holds by construction
   // rather than by keeping two counters in step.
   const [revealedBeats, setRevealedBeats] = useState(0);
+  // Set once, after `beats` exists, from the round the save recorded. A ref
+  // rather than an effect dependency: resuming is a one-time act, and re-running
+  // it after a corner-call re-simulation would drag playback backwards.
+  const resumedRef = useRef(false);
   const [playing, setPlaying] = useState(true);
   // Moment indices the player has already answered (played or auto-resolved),
   // so a resolved moment doesn't re-prompt when playback continues past it.
@@ -350,12 +441,32 @@ export function FightScreen() {
   const narration = useMemo(() => {
     if (!narrationPool) return null;
     return narrateBeats(beats, narrationPool, {
-      boutSeed: String(FIXTURE_SEED),
-      a: viewOf(fighterA, 'Ironside MMA'),
-      b: viewOf(fighterB, 'Apex Grappling Academy'),
-      facts: { temperament: fixtureCoach.temperament },
+      boutSeed,
+      a: viewOf(fighterA, gymName),
+      b: viewOf(fighterB, null),
+      // Absent when the career has no coach — a predicate over a fact that is
+      // not there simply does not match (select.ts), so the corner narrates
+      // from the unconditional line rather than from nothing.
+      facts: career.coach ? { temperament: career.coach.temperament } : undefined,
     });
-  }, [beats, narrationPool]);
+  }, [beats, narrationPool, boutSeed, fighterA, fighterB, gymName, career.coach]);
+
+  // §16.2's resume. Everything in a round the player already watched is behind
+  // them: the beats, and the moments inside them — a moment re-prompted after a
+  // reload would let them replay a decision the log has already resolved.
+  useEffect(() => {
+    if (resumedRef.current) return;
+    resumedRef.current = true;
+    if (bout.roundsRevealed === 0) return;
+    const upTo = beats.filter((beat) => beat.round <= bout.roundsRevealed).length;
+    setRevealedBeats(upTo);
+    const handled: Record<number, true> = {};
+    for (const beat of beats.slice(0, upTo)) {
+      const event = result.events[beat.throughEvent];
+      if (event?.t === 'playerMoment') handled[event.index] = true;
+    }
+    setHandledMoments(handled);
+  }, [beats, bout.roundsRevealed, result]);
 
   const done = revealedBeats >= beats.length;
 
@@ -397,6 +508,37 @@ export function FightScreen() {
         ? 0
         : beats[revealedBeats - 1].throughEvent + 1;
 
+  /**
+   * The last round the player has watched to its end, written back to the save.
+   *
+   * Derived from the revealed beats rather than counted alongside them, for the
+   * same reason the event cursor is: a second counter is a second thing that can
+   * disagree. Only rounds that are fully behind the cursor count — the round in
+   * progress is not resumable, because a corner call for the round after it has
+   * not been offered yet.
+   */
+  const roundsRevealed = useMemo(() => {
+    let last = 0;
+    for (const beat of beats.slice(0, revealedBeats)) {
+      if (beat.kind === 'roundEnd') last = beat.round;
+    }
+    return last;
+  }, [beats, revealedBeats]);
+
+  useEffect(() => {
+    if (!resumedRef.current) return;
+    if (
+      roundsRevealed === bout.roundsRevealed &&
+      shallowEqual(tactics, bout.tactics) &&
+      shallowEqual(momentOverrides, bout.momentOverrides)
+    ) {
+      return;
+    }
+    updateCareer({
+      activeBout: { index: bout.index, tactics, momentOverrides, roundsRevealed },
+    });
+  }, [roundsRevealed, tactics, momentOverrides, bout, updateCareer]);
+
   const feedLines: FeedLine[] = useMemo(
     () =>
       (narration ?? []).slice(0, revealedBeats).map((line) => ({
@@ -416,7 +558,7 @@ export function FightScreen() {
     if (lastRevealed?.t !== 'roundEnd') return null;
     if (lastRevealed.round >= balance.roundsPerFight) return null;
     const nextRound = lastRevealed.round + 1;
-    if (tactics[fighterA.id]?.rounds[nextRound] !== undefined) return null;
+    if (tactics[nextRound] !== undefined) return null;
     return nextRound;
   }, [result, revealCount, tactics]);
 
@@ -432,33 +574,27 @@ export function FightScreen() {
   // change what the coach is saying about the round now being called — the
   // stream is derived from `boutSeed:corner:round` inside cornerAdvice.
   const advice = useMemo(() => {
-    if (pendingCornerRound === null || !narrationPool) return null;
+    if (pendingCornerRound === null || !narrationPool || !career.coach) return null;
     return cornerAdvice({
       pool: narrationPool,
-      temperament: fixtureCoach.temperament,
-      acuity: fixtureCoach.acuity,
+      temperament: career.coach.temperament,
+      acuity: career.coach.acuity,
       fightIQ: fighterA.attributes.fightIQ,
       situation: deriveCornerSituation(
         result.events, revealCount, fighterA.id, fighterB.id, pendingCornerRound,
       ),
-      boutSeed: String(FIXTURE_SEED),
+      boutSeed,
     });
-  }, [pendingCornerRound, narrationPool, result, revealCount]);
+  }, [pendingCornerRound, narrationPool, career.coach, fighterA, fighterB, result, revealCount, boutSeed]);
 
   function chooseCornerTactic(tactic: TacticId) {
     if (pendingCornerRound === null) return;
-    const nextTactics: Tactics = {
-      ...tactics,
-      [fighterA.id]: {
-        cutQuality: tactics[fighterA.id]?.cutQuality ?? 'clean',
-        rounds: { ...tactics[fighterA.id]?.rounds, [pendingCornerRound]: tactic },
-      },
-    };
+    const nextTactics = { ...tactics, [pendingCornerRound]: tactic };
     setTactics(nextTactics);
     // Same seed + an unchanged tactics prefix reproduces the already-revealed
-    // events byte-for-byte (see buildResult) — safe to swap the result out
-    // from under an in-progress reveal without rewinding what's on screen.
-    setResult(buildResult(nextTactics, momentOverrides));
+    // events byte-for-byte — safe to swap the result out from under an
+    // in-progress reveal without rewinding what is on screen.
+    setResult(simulate(nextTactics, momentOverrides).result);
   }
 
   // A played moment contributes a performance (-1..+1) that tilts the
@@ -471,7 +607,7 @@ export function FightScreen() {
 
     const nextOverrides: MomentOverrides = { ...momentOverrides, [index]: performance };
     setMomentOverrides(nextOverrides);
-    setResult(buildResult(tactics, nextOverrides));
+    setResult(simulate(tactics, nextOverrides).result);
   }
 
   // Accepts the engine's outcome for every remaining moment and reveals the
@@ -488,6 +624,48 @@ export function FightScreen() {
     // leaves the closing lines on it and skips the rest — which is the same
     // behaviour the tape has always had.
     setRevealedBeats(beats.length);
+  }
+
+  /**
+   * The bout is over: apply it to the career and hand the player to `#/aftermath`.
+   *
+   * This is the half of the join the hub used to do headlessly, and it happens
+   * exactly once — `activeBout` is cleared in the same write, so a second call
+   * (a double click, a re-render) finds no bout and the screen has already
+   * redirected. The deltas go to session state because they are unrecoverable
+   * afterwards: the career holds the new hype and no memory of the old one.
+   */
+  function finishBout() {
+    const injuryRng = careerRng(career.seed, 'injury', bout.index);
+    const after = applyAftermath(career, fighterA, result, offer, balance, injuryRng);
+    const retired = checkRetirement(after, balance);
+    const outcome: 'win' | 'loss' | 'draw' =
+      result.winnerId === fighterA.id ? 'win' : result.winnerId === fighterB.id ? 'loss' : 'draw';
+
+    setLastAftermath({
+      opponentName: fighterB.name,
+      opponentNickname: fighterB.nickname,
+      outcome,
+      method: result.method,
+      endRound: result.endRound,
+      purseEarned: after.purse - career.purse,
+      hypeBefore: career.hype,
+      hypeAfter: after.hype,
+      rankingBefore: career.ranking,
+      rankingAfter: after.ranking,
+      injuries: (after.player?.condition.injuries ?? []).slice(fighterA.condition.injuries.length),
+      retired,
+    });
+
+    setCareer({
+      ...after,
+      retired,
+      // The cut is a single-use camp-long resource — consumed on fight night,
+      // and discipline has to be rebuilt from scratch for the next one.
+      weightCutProgress: initialCutProgress,
+      activeBout: null,
+    });
+    navigate('/aftermath');
   }
 
   /** One beat forward, honouring the two things that must interrupt playback. */
@@ -633,7 +811,7 @@ export function FightScreen() {
           fighterName={fighterA.name}
           nextRound={pendingCornerRound}
           advice={advice}
-          coachName={fixtureCoach.name}
+          coachName={career.coach?.name}
           onChoose={chooseCornerTactic}
         />
       )}
@@ -676,7 +854,15 @@ export function FightScreen() {
       />
 
       {done && (
-        <Plate title={`${winnerName(result)} wins by ${result.method}`} eyebrow={`Round ${result.endRound}`} />
+        <Plate
+          title={`${winnerName(result, fighterA, fighterB)} wins by ${result.method}`}
+          eyebrow={`Round ${result.endRound}`}
+        >
+          {/* Fight night has no back path by design (§16.3) — the only way out
+              of a bout is through its result, which is what makes the aftermath
+              unskippable rather than merely available. */}
+          <Button variant="primary" onClick={finishBout}>Result</Button>
+        </Plate>
       )}
     </Screen>
   );

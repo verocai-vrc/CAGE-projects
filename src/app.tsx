@@ -5,6 +5,7 @@ import { FightScreen } from './ui/screens/FightScreen';
 import { CampScreen } from './ui/screens/CampScreen';
 import { CareerScreen } from './ui/screens/CareerScreen';
 import { CareerCardScreen } from './ui/screens/CareerCardScreen';
+import { AftermathScreen } from './ui/screens/AftermathScreen';
 import { ChargenWrapper } from './ui/screens/ChargenWrapper';
 import { Sprite } from './ui/sprite/Sprite';
 
@@ -46,6 +47,9 @@ function Routed() {
 
   if (route in DEFERRED_SCREENS) return <DeferredScreen route={route} />;
   if (route === '/fight') return <FightScreen />;
+  // Loop 7.16: the career's own loop now runs hub -> #/fight -> #/aftermath ->
+  // hub. §16.3's full route table and its `resolveRoute` rule are Loop 8.1's.
+  if (route === '/aftermath') return <AftermathScreen />;
   if (route === '/camp') return <CampScreen />;
   if (route === '/card') return <CareerCardScreen />;
   if (route === '/chargen') return <ChargenWrapper />;

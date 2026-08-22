@@ -74,6 +74,7 @@ const fixtureCareer: CareerState = {
   lifeBars: { trainingPartners: 80, partner: 60, sponsors: 90 },
   weightCutProgress: 45,
   fightHistory: [],
+  activeBout: null,
   retired: false,
 };
 

@@ -4,13 +4,14 @@
 // than adding new stores.
 
 import { create } from 'zustand';
-import type { Fighter, FightRecord, FightSummary, Origin } from '../engine/types';
+import type { Fighter, FightMethod, FightRecord, FightSummary, Injury, Origin } from '../engine/types';
 import { initialLifeBars, type LifeBars } from '../career/life';
 import { initialCutProgress } from '../career/weightcut';
 // Type-only: career/gym.ts imports CareerState back from here, and `import
 // type` erases at compile time, so the cycle never exists at runtime.
 import type { Gym } from '../career/gym';
 import type { Coach } from '../career/coach';
+import type { ActiveBout } from '../career/bout';
 
 /**
  * Loop 7.4 (§16.5): kept as an alias so the UI's existing imports do not churn,
@@ -55,6 +56,16 @@ export interface CareerState {
   lifeBars: LifeBars; // DESIGN.md §8.3 — decays weekly (career/life.ts)
   weightCutProgress: number; // 0..100, DESIGN.md §8.2 — camp-long diet/hydration discipline (career/weightcut.ts)
   fightHistory: FightSummary[]; // summaries only — full event logs are never persisted (DESIGN.md §2)
+  /**
+   * Loop 7.16 (§16.2): the bout the player has accepted and is watching, as its
+   * INPUTS — never its output. Null between fights.
+   *
+   * "Persisting a bout's inputs rather than its output is what lets a mid-fight
+   * reload resume: the app re-simulates from the seed and resumes at the last
+   * completed round." §2's rule that a `FightResult.events[]` is never persisted
+   * is untouched, and this is what makes keeping it affordable.
+   */
+  activeBout: ActiveBout | null;
   retired: boolean;
 }
 
@@ -73,19 +84,57 @@ export const initialCareerState: CareerState = {
   lifeBars: initialLifeBars,
   weightCutProgress: initialCutProgress,
   fightHistory: [],
+  activeBout: null,
   retired: false,
 };
+
+/**
+ * What the last bout did to the career, for the aftermath screen (Loop 7.16).
+ *
+ * SESSION state, not career state — §16.2: "The route is session state and is
+ * never persisted." So is this. It is the deltas across one `applyAftermath`
+ * call, captured at the moment they are applied because afterwards they are
+ * unrecoverable: the career holds the new hype and the new ranking and no
+ * memory of the old ones. Reloading on `#/aftermath` therefore lands on the hub
+ * rather than on a screen with nothing to report, which is correct — the
+ * aftermath is a moment in the run, not a place in it.
+ *
+ * Loop 8.6 builds the full screen (§16.3); this is the report it reads.
+ */
+export interface AftermathReport {
+  opponentName: string;
+  opponentNickname: string | null;
+  outcome: 'win' | 'loss' | 'draw';
+  method: FightMethod;
+  endRound: number;
+  /** Paid for this bout, win bonus included. */
+  purseEarned: number;
+  hypeBefore: number;
+  hypeAfter: number;
+  rankingBefore: number | null;
+  rankingAfter: number | null;
+  /** Injuries picked up in this bout, not the whole carried list. */
+  injuries: Injury[];
+  retired: boolean;
+}
 
 export interface CageStore {
   career: CareerState;
   setCareer: (career: CareerState) => void;
   updateCareer: (patch: Partial<CareerState>) => void;
   resetCareer: () => void;
+  /** §16.2's session state. Never written to localStorage — persist.ts saves
+   *  `career` and nothing else, so a field outside it cannot be persisted by
+   *  accident. */
+  lastAftermath: AftermathReport | null;
+  setLastAftermath: (report: AftermathReport | null) => void;
 }
 
 export const useCageStore = create<CageStore>((set) => ({
   career: initialCareerState,
   setCareer: (career) => set({ career }),
   updateCareer: (patch) => set((s) => ({ career: { ...s.career, ...patch } })),
-  resetCareer: () => set({ career: initialCareerState }),
+  resetCareer: () => set({ career: initialCareerState, lastAftermath: null }),
+  lastAftermath: null,
+  setLastAftermath: (lastAftermath) => set({ lastAftermath }),
 }));
