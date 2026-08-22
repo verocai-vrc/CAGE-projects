@@ -60,8 +60,20 @@ const BUDGETS = {
   cssRaw: 28 * KB,
   cssGzip: 7 * KB,
   fontsTotal: 60 * KB,
-  // §16.9: "M7's JS alone (narration, beats, identity, gym, routing) is ~25KB raw".
-  m7JsDeltaRaw: 25 * KB,
+  // §15.9, amended at Loop 7.15: 25 -> 40KB raw.
+  //
+  // The 25KB was §16.9's estimate of "narration, beats, identity, gym, routing",
+  // made before the corner card, the commentary feed and the advice model
+  // existed as code. Measured at the close of 7.15 the entry chunk is 32.89KB
+  // over the M6 baseline. Route-splitting `#/fight` would have bought it back
+  // and was rejected: §16.9 endorses a route-split chunk "for a screen the
+  // player may not reach for a minute", and fight night is where every career
+  // goes. See DESIGN.md §15.9 for the full amendment.
+  //
+  // This is an early-warning proxy. The checks that bind are the two below it —
+  // initial transfer 120.70/150KB gzip and the narration chunk 9.83/13KB at the
+  // same build — so it is set to catch a runaway rather than the next component.
+  m7JsDeltaRaw: 40 * KB,
   totalGzip: 150 * KB,
   // §16.9's second new check. Inert until Loop 7.10 creates the chunk.
   narrationChunkGzip: 13 * KB,

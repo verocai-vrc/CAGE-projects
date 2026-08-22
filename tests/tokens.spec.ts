@@ -164,3 +164,69 @@ describe('register bindings', () => {
     expect(TOKENS_CSS).not.toContain('@media');
   });
 });
+
+// --- Loop 7.15: dimmed text, measured at the opacity it actually renders at ---
+//
+// §16.9 asks for exactly this and names the reason: Loop 6.12's gate caught
+// `Stamp` at 4.15:1 because an 8% veil was applied to a pair with 4.64:1 to
+// spend. The token test could not see it, because the token was fine and the
+// rendered pixel was not. CommentaryFeed dims two of its three rows, so the
+// same trap is set — and this is the assertion that springs it.
+
+/** sRGB composite of `fg` at `alpha` over an opaque `bg`. */
+function composite(fg: string, bg: string, alpha: number): string {
+  const channel = (i: number) => {
+    const f = parseInt(fg.slice(i, i + 2), 16);
+    const b = parseInt(bg.slice(i, i + 2), 16);
+    return Math.round(f * alpha + b * (1 - alpha));
+  };
+  return `#${[1, 3, 5].map((i) => channel(i).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+}
+
+const FEED_CSS = readFileSync(
+  fileURLToPath(new URL('../src/ui/components/CommentaryFeed.module.css', import.meta.url)),
+  'utf-8',
+);
+
+describe("CommentaryFeed's dimmed history lines still meet AA (§16.9)", () => {
+  /** The opacity each row actually renders at, read from the module CSS. */
+  function opacityOf(selector: string): number {
+    const start = FEED_CSS.indexOf(`.${selector} {`);
+    if (start === -1) throw new Error(`no .${selector} rule in CommentaryFeed.module.css`);
+    const block = FEED_CSS.slice(start, FEED_CSS.indexOf('}', start));
+    const opacity = block.match(/opacity:\s*([0-9.]+)/);
+    if (!opacity) throw new Error(`.${selector} declares no opacity`);
+    return Number(opacity[1]);
+  }
+
+  // Both Broadcast surfaces: the feed sits on a Plate (--canvas-lit) today, and
+  // a later loop moving it onto the screen ground (--canvas) must not silently
+  // change the answer.
+  const surfaces: [string, string][] = [['--canvas-lit', 'canvas-lit'], ['--canvas', 'canvas']];
+
+  for (const [label, surface] of surfaces) {
+    for (const row of ['depth0', 'depth1', 'depth2']) {
+      it(`.${row} on ${label} is at least 4.5:1`, () => {
+        const alpha = opacityOf(row);
+        const rendered = composite(tokens['bone'], tokens[surface], alpha);
+        const measured = contrast(rendered, tokens[surface]);
+        expect(
+          measured,
+          `.${row} at opacity ${alpha} on ${label} measures ${measured.toFixed(2)}:1`,
+        ).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
+
+  it('dims --bone, never --bone-soft', () => {
+    // --bone-soft starts at 6.06:1 on --canvas-lit and drops under AA at any
+    // veil past about 13%. It is not a colour that can afford to be dimmed, so
+    // the feed must not be built on it — this is the rule the ratios above are
+    // a consequence of, asserted directly so a refactor cannot lose it.
+    //
+    // Declarations only: the file's own header explains why --bone-soft is
+    // avoided, and a check that failed on its own rationale would be useless.
+    const declarations = FEED_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(declarations).not.toMatch(/--text-soft|--bone-soft/);
+  });
+});

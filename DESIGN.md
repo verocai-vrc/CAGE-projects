@@ -616,7 +616,7 @@ This removes the ability to over-allocate. That costs nothing: `clampAllocation`
 | CSS | 28KB raw / 7KB gzip |
 | Fonts | 60KB total woff2 |
 | Inline SVG (faces + flags + plates) | 14KB |
-| JS delta, per milestone (M6: 22.88KB, settled; M7: ≤25KB since M6) | see below |
+| JS delta, per milestone (M6: 22.88KB, settled; M7: ≤40KB since M6) | see below |
 | Total transfer, gzipped | 150KB |
 | Raster assets | zero, favicon excepted |
 | DOM nodes on the busiest screen | 1200 |
@@ -628,6 +628,12 @@ Two developer routes were moved out of the initial chunk first rather than count
 The budget that actually protects the player is total transfer, and it closes M6 at **108.67KB gzip against 150KB**. That is the line to defend in M7, where §16.9 shows the headroom falling to single-digit KB.
 
 **Re-baselined at Loop 7.1.** The JS line above measured what the revamp cost, and the revamp is finished — measured against the M5 baseline it would charge every future loop for work that already shipped, and the career seed plus the session wiring alone spent all but 70 bytes of it. M6's cost is settled at **22.88KB raw** (M5 179,840 → M6 203,271, both measured) and is now reported rather than enforced. The live ceiling re-baselines at the M6 close and takes §16.9's own figure for M7's JS: **25KB raw since M6**. §16.9's two replacement checks — initial transfer ≤ 150KB gzip and narration chunk ≤ 13KB gzip — are both in `scripts/check-budgets.mjs`; the narration one activates when Loop 7.10 creates the chunk.
+
+**Amended at Loop 7.15: the M7 JS line was 25KB raw since M6 and is now 40KB.** The 25KB came from §16.9's estimate of "narration, beats, identity, gym, routing", written before the corner card, the commentary feed and the corner-advice model existed as code. Measured from a real build at the close of 7.15, M7's entry chunk stands at **32.89KB over the M6 baseline**, and the three loops that pushed it there each put player-facing code into the initial bundle for the first time: 7.14's `ChoiceCard` and `narration/corner.ts`, 7.15's `narration/beats.ts`, `select.ts`, `slots.ts` and `CommentaryFeed`.
+
+The alternative was to route-split `#/fight` the way 6.12 split `#/lab` and `#/kit`. That was rejected on §16.9's own terms: it endorses a route-split chunk over a larger download "for a screen the player may not reach for a minute", and fight night is the opposite of that screen — it is where every career goes, and §15.7 makes its first two seconds the best moment in the run. A bare "Loading…" line in front of the walkout is a worse game in exchange for a rounder number, which is the same trade this table already refused for character creation at 6.12.
+
+**The budget that binds is still total transfer, and it is not close.** Measured at the same build: **120.70KB gzip against 150KB**, with the narration chunk at 9.83KB against 13KB. The raw delta is an early-warning proxy for those two, so it is set where it will catch a runaway — a bundled library, a stray eager import of the narration content — rather than where it fails on the next component. §16.9's two checks remain the real gate.
 
 Every line in this table except inline SVG is enforced by `scripts/check-budgets.mjs`, run in CI against a real build. Inline SVG is enforced at source in `tests/sprite.spec.ts`, because once minified into the bundle it is indistinguishable from the components around it. The Playwright driver at `.claude/skills/run-cage/driver.mjs` walks the full flow and screenshots each checkpoint, and since Loop 6.12 also asserts the node ceiling, captures at three viewports, and runs an axe pass on every screen. Visual loops verify by screenshot — that is what the harness is for.
 

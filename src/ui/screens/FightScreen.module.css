@@ -24,3 +24,32 @@
   gap: var(--sp-2);
   margin: var(--sp-4) 0;
 }
+
+/* The tape — §16.6's demoted PlayByPlay. A <details>, so the disclosure is
+ * keyboard-operable and announced without a single line of JS, and so the
+ * browser skips rendering the log entirely while it is closed. */
+.tape {
+  margin: var(--sp-4) 0;
+  border-top: 1px solid var(--hairline);
+  padding-top: var(--sp-3);
+}
+
+.tapeSummary {
+  cursor: pointer;
+  /* Mono and tracked out: the tape is data, and it should read as the
+   * machine-generated thing it is next to the prose above it. */
+  font-family: var(--font-mono);
+  font-size: var(--t-1);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--text-soft);
+  /* A summary is a real control, so it gets a real touch target. */
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.tapeSummary:hover {
+  color: var(--text);
+}

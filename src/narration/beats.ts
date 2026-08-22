@@ -129,6 +129,26 @@ export interface Beat {
   index: number;
   /** §16.6's salience score. Mandatory beats carry one too, for ordering. */
   salience: number;
+  /**
+   * Index of the last event in `FightResult.events` that belongs to this beat.
+   *
+   * Added in Loop 7.15, and it is what makes §16.6's pacing rule enforceable:
+   * "all events belonging to that beat reveal together so the event-derived HUD
+   * never lags its own narration." The reveal clock advances a beat and sets the
+   * event cursor to `throughEvent + 1`, so the health bar and the line on screen
+   * are always describing the same moment.
+   *
+   * -1 on the synthetic `open`, which precedes every event. Non-decreasing
+   * across the returned array, and a pure function of the prefix like everything
+   * else here — a beat pushed at a boundary reports the event BEFORE the
+   * boundary, so the horn's numbers land with the horn's line rather than with
+   * the line before it.
+   *
+   * Events between one beat's `throughEvent` and the next belong to beats the
+   * per-round budget dropped. They still reveal — the tape shows everything —
+   * they simply are not narrated.
+   */
+  throughEvent: number;
   facts: BeatFacts;
 }
 
@@ -202,6 +222,8 @@ function isMandatory(kind: BeatKind): boolean {
 interface StrikeRun {
   ground: boolean;
   round: number;
+  /** Index of the most recent strike in the run — the beat's `throughEvent`. */
+  lastIndex: number;
   damage: number;
   bySide: Record<Side, number>;
   /** Longest consecutive same-side sub-streak — §16.6's "unanswered" signal. */
@@ -212,7 +234,7 @@ interface StrikeRun {
 
 function emptyRun(ground: boolean, round: number): StrikeRun {
   return {
-    ground, round, damage: 0,
+    ground, round, lastIndex: -1, damage: 0,
     bySide: { a: 0, b: 0 },
     bestStreak: 0, currentSide: null, currentStreak: 0,
   };
@@ -231,8 +253,21 @@ export function extractBeats(result: FightResult): Beat[] {
     fighterId === result.summary.fighterAId ? 'a' : 'b';
 
   const collected: Omit<Beat, 'index'>[] = [];
-  const push = (kind: BeatKind, round: number, facts: BeatFacts, salience?: number) => {
-    collected.push({ kind, round, facts, salience: salience ?? BASE_SALIENCE[kind] });
+  // Monotonic by construction: a beat can never claim to end before the beat
+  // before it did. The clamp is a guard, not a fix — every call site below
+  // passes a value that is already in order.
+  let lastThrough = -1;
+  const push = (
+    kind: BeatKind,
+    round: number,
+    through: number,
+    facts: BeatFacts,
+    salience?: number,
+  ) => {
+    lastThrough = Math.max(lastThrough, through);
+    collected.push({
+      kind, round, facts, throughEvent: lastThrough, salience: salience ?? BASE_SALIENCE[kind],
+    });
   };
 
   // §16.6: `open` is synthetic — the log contains no walkout.
@@ -244,7 +279,7 @@ export function extractBeats(result: FightResult): Beat[] {
   // same way. Nothing knowable only at the end may reach this beat, and the
   // slots an open line actually uses ({A}, {B}, {GYM_A}, {N}) resolve from the
   // fighters in Stage 2, never from beat facts.
-  push('open', 1, {});
+  push('open', 1, -1, {});
 
   let run: StrikeRun | null = null;
   // One corner beat per round — see the measurement note at the top of the file.
@@ -309,11 +344,12 @@ export function extractBeats(result: FightResult): Beat[] {
     // because 93.8% of rounds sit at the budget cap and a flat 25 loses every
     // contest. §16.1 measures 9.5 ground strikes per bout — that is not a beat
     // the broadcast should be silent about.
-    push('exchange', run.round, facts, exchangeSalience(run.damage, run.bestStreak));
+    push('exchange', run.round, run.lastIndex, facts, exchangeSalience(run.damage, run.bestStreak));
     run = null;
   };
 
-  for (const event of result.events) {
+  for (let i = 0; i < result.events.length; i++) {
+    const event = result.events[i];
     const round = (event as { round: number }).round;
 
     // Landed strikes accumulate; anything else terminates the run. checkEnd is
@@ -327,6 +363,7 @@ export function extractBeats(result: FightResult): Beat[] {
         run = emptyRun(ground, round);
       }
       const side = sideOf(event.by);
+      run.lastIndex = i;
       run.damage += event.damage;
       run.bySide[side]++;
       if (run.currentSide === side) run.currentStreak++;
@@ -347,19 +384,19 @@ export function extractBeats(result: FightResult): Beat[] {
         // a minute spent on the mat with nothing landing is the grind §16.6's
         // ground lines describe ("works from the top, looking to posture up").
         if (onTheGround && groundQuiet) {
-          push('ground', round, { side: groundSide, control: true, quiet: true });
+          push('ground', round, i, { side: groundSide, control: true, quiet: true });
           groundQuiet = false; // consumed — one ground beat per ground period
         }
         break;
 
       case 'takedown':
         if (event.success) {
-          push('takedown', round, { side: sideOf(event.by), completed: true });
+          push('takedown', round, i, { side: sideOf(event.by), completed: true });
           if (!onTheGround) groundQuiet = true;
           onTheGround = true;
           groundSide = sideOf(event.by);
         } else {
-          push('stuffed', round, { side: sideOf(event.by), completed: false });
+          push('stuffed', round, i, { side: sideOf(event.by), completed: false });
         }
         break;
 
@@ -379,12 +416,14 @@ export function extractBeats(result: FightResult): Beat[] {
           // period that ENDS without a strike landing was a grind, not a
           // scramble. It comes before the stand-up because that is the order it
           // happened in — he held him down, then the other man got up.
+          // i - 1: the grind is what happened BEFORE the man stood up, so the
+          // stand-up event itself belongs to the stand-up beat.
           if (onTheGround && groundQuiet) {
-            push('ground', round, { side: groundSide, control: true, quiet: true });
+            push('ground', round, i - 1, { side: groundSide, control: true, quiet: true });
           }
           // Only a beat when it means someone got back up. `side` is the man who
           // HAD top control, so `{Y}` is the one climbing back to his feet.
-          if (onTheGround) push('standup', round, { side: groundSide, fromGround: true });
+          if (onTheGround) push('standup', round, i, { side: groundSide, fromGround: true });
           onTheGround = false;
           groundQuiet = false;
         }
@@ -392,18 +431,18 @@ export function extractBeats(result: FightResult): Beat[] {
 
       case 'knockdown':
         knockdownsThisRound[sideOf(event.who)]++;
-        push('rocked', round, { side: sideOf(event.who) });
+        push('rocked', round, i, { side: sideOf(event.who) });
         break;
 
       case 'submissionAttempt':
-        push('submission', round, {
+        push('submission', round, i, {
           side: sideOf(event.by),
           outcome: event.escaped ? 'escaped' : 'locked',
         });
         break;
 
       case 'playerMoment':
-        push('moment', round, {
+        push('moment', round, i, {
           momentKind: event.kind,
           outcome: event.outcome,
           played: event.played,
@@ -423,7 +462,7 @@ export function extractBeats(result: FightResult): Beat[] {
         // has a completed round behind it; the `?? ` fallbacks are for the
         // type, not for a case that happens.
         const leader = previousRoundEnd?.leader ?? 'even';
-        push('corner', round, {
+        push('corner', round, i, {
           tacticId: event.tacticId,
           round,
           leader,
@@ -441,13 +480,13 @@ export function extractBeats(result: FightResult): Beat[] {
         // A round that ends with him still held down and nothing landing is the
         // same grind; the horn closes the period instead of a stand-up.
         if (onTheGround && groundQuiet) {
-          push('ground', round, { side: groundSide, control: true, quiet: true });
+          push('ground', round, i - 1, { side: groundSide, control: true, quiet: true });
         }
         const leader: Side | 'even' =
           event.scoreA > event.scoreB ? 'a' : event.scoreB > event.scoreA ? 'b' : 'even';
         const lowestStamina = Math.min(event.staminaA, event.staminaB);
         const decisive = Math.abs(event.scoreA - event.scoreB) >= 2;
-        push('roundEnd', round, {
+        push('roundEnd', round, i, {
           round,
           leader,
           scoreA: event.scoreA,
@@ -472,7 +511,7 @@ export function extractBeats(result: FightResult): Beat[] {
       }
 
       case 'finish':
-        push('finish', round, {
+        push('finish', round, i, {
           side: sideOf(event.who),
           method: event.method,
         });
@@ -485,7 +524,7 @@ export function extractBeats(result: FightResult): Beat[] {
   // the verdict lives only on FightResult.method, so `decision` is synthesised.
   const wentToDecision = !result.events.some((event) => event.t === 'finish');
   if (wentToDecision) {
-    push('decision', result.endRound, {
+    push('decision', result.endRound, result.events.length - 1, {
       verdict: result.method,
       draw: result.winnerId === null,
     });

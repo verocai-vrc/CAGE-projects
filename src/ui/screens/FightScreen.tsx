@@ -33,13 +33,46 @@ import { Walkout, prefersReducedMotion } from '../components/Walkout';
 import { faceFromSeed, serializeFaceCode } from '../portrait/faceCode';
 import { generateCoach } from '../../career/coach';
 import { cornerAdvice, type CornerSituation } from '../../narration/corner';
+import { extractBeats } from '../../narration/beats';
+import { narrateBeats, type FighterView } from '../../narration/select';
 import { loadNarration } from '../../content/narration';
 import type { NarrationLine } from '../../narration/types';
+import { CommentaryFeed, MS_PER_CHARACTER, type FeedLine } from '../components/CommentaryFeed';
 import styles from './FightScreen.module.css';
 
-const REVEAL_INTERVAL_MS = 220;
 const FIXTURE_SEED = 2026;
 const PILLAR_AXES = ['Striking', 'Grappling', 'Durability', 'Mind'] as const;
+
+/**
+ * §16.6's beat clock: `beatInterval = min(2600ms, 700ms + 26ms x line.length)`.
+ *
+ * "When a beat would arrive faster than its line can be read, it cannot" — the
+ * clock is beat-driven, so events never outrun the prose. The 700ms floor is
+ * the pause between lines and the 26ms/character term is the reading time; the
+ * 2600ms cap is what pre-empts a very long line, which then snaps to complete
+ * as it becomes history (CommentaryFeed).
+ */
+export const BEAT_INTERVAL_CAP_MS = 2600;
+export const BEAT_INTERVAL_FLOOR_MS = 700;
+
+export function beatIntervalFor(text: string | undefined): number {
+  return Math.min(
+    BEAT_INTERVAL_CAP_MS,
+    BEAT_INTERVAL_FLOOR_MS + MS_PER_CHARACTER * (text?.length ?? 0),
+  );
+}
+
+/**
+ * What narration knows about the fixture fighters.
+ *
+ * Gyms are named because §16.6's pools carry `needsGym` lines and a fight night
+ * where they can never fire is a thinner broadcast than the content pays for.
+ * Loop 7.16 reads all of this off the career instead.
+ */
+function viewOf(fighter: Fighter, gym: string): FighterView {
+  const { wins, losses, draws } = fighter.record;
+  return { name: fighter.name, nickname: fighter.nickname, gym, record: `${wins}-${losses}-${draws}` };
+}
 
 // Loop 6.3: these carried nationality: 'fixture', which rendered the neutral flag
 // on the one screen where a fighter most needs to read as a person. The sentinel
@@ -255,16 +288,36 @@ export function FightScreen() {
   // prefers-reduced-motion (Walkout.tsx), so the initial value already
   // matches "does not play at all" rather than "plays instantly".
   const [showWalkout, setShowWalkout] = useState(() => !prefersReducedMotion());
+  // §16.6: the tape is off by default. It opens itself only on the degraded
+  // path, where it is the only surface left describing the fight.
+  const [tapeOpen, setTapeOpen] = useState(false);
+  // Read once per mount, the same call the walkout gates on. §16.6 asks for
+  // whole-line reveal under reduce; the beat clock itself does not change,
+  // because pacing is readability, not motion.
+  const reduceMotion = useMemo(() => prefersReducedMotion(), []);
 
   // §16.6's lazy chunk. Fight night is the entry point that pays for it, and the
   // failure path is "commentary off, tape on" — here that means the corner
   // prompt falls back to plain cards with honest chips, never a blocked prompt.
   const [narrationPool, setNarrationPool] = useState<readonly NarrationLine[] | null>(null);
+  // 'loading' is a real third state, not a synonym for "no pool": the beat clock
+  // waits on it. Treating in-flight as failed opened the tape on every load and
+  // — because <details> reports its own state back through onToggle — latched it
+  // open once the pool arrived. It also raced beats past at the floor interval
+  // for as long as the fetch took, since an unnarrated beat has no line to time.
+  const [narrationState, setNarrationState] = useState<'loading' | 'ready' | 'failed'>('loading');
   useEffect(() => {
     let live = true;
     loadNarration().then(
-      (lines) => { if (live) setNarrationPool(lines); },
-      () => { /* degraded, not fatal (§16.6) */ },
+      (lines) => { if (!live) return; setNarrationPool(lines); setNarrationState('ready'); },
+      () => {
+        if (!live) return;
+        // §16.6's degraded path: commentary off, tape on. The tape is opened
+        // here rather than derived from the pool being absent, so the player
+        // keeps control of it the moment they touch it.
+        setNarrationState('failed');
+        setTapeOpen(true);
+      },
     );
     return () => { live = false; };
   }, []);
@@ -272,7 +325,11 @@ export function FightScreen() {
   const [tactics, setTactics] = useState<Tactics>(emptyTactics);
   const [momentOverrides, setMomentOverrides] = useState<MomentOverrides>(emptyOverrides);
   const [result, setResult] = useState<FightResult>(() => buildResult(emptyTactics, emptyOverrides));
-  const [revealCount, setRevealCount] = useState(0);
+  // §16.6: playback is re-paced from events to BEATS. This is the cursor, and
+  // the event cursor below is derived from it — never the other way round, so
+  // "all events belonging to a beat reveal together" holds by construction
+  // rather than by keeping two counters in step.
+  const [revealedBeats, setRevealedBeats] = useState(0);
   const [playing, setPlaying] = useState(true);
   // Moment indices the player has already answered (played or auto-resolved),
   // so a resolved moment doesn't re-prompt when playback continues past it.
@@ -282,7 +339,73 @@ export function FightScreen() {
   const lastTsRef = useRef<number | null>(null);
   const accumulatorRef = useRef(0);
 
-  const done = revealCount >= result.events.length;
+  // Stage 1 of §16.6, and it needs no content — beats exist whether or not the
+  // pool loaded, which is what lets the clock stay beat-paced on the degraded
+  // "commentary off, tape on" path.
+  const beats = useMemo(() => extractBeats(result), [result]);
+
+  // Stage 2. Re-derived on every re-simulation, and the already-displayed prefix
+  // is provably unchanged (§16.6's independent stream + one draw per beat), so
+  // the feed never rewrites its own history when a corner call lands.
+  const narration = useMemo(() => {
+    if (!narrationPool) return null;
+    return narrateBeats(beats, narrationPool, {
+      boutSeed: String(FIXTURE_SEED),
+      a: viewOf(fighterA, 'Ironside MMA'),
+      b: viewOf(fighterB, 'Apex Grappling Academy'),
+      facts: { temperament: fixtureCoach.temperament },
+    });
+  }, [beats, narrationPool]);
+
+  const done = revealedBeats >= beats.length;
+
+  // The next BEAT to be revealed, if it is an unhandled player moment (§7).
+  // Offered before it is revealed, since the outcome decides what follows it in
+  // the log — the player is choosing, not reading back a result.
+  //
+  // Keyed off the beat rather than off the event cursor, because the cursor now
+  // moves a beat at a time: a moment beat's `throughEvent` IS its playerMoment
+  // event, and `moment` is mandatory so the budget can never drop one. Every
+  // moment therefore still gets its prompt (tests/playback.spec.ts).
+  const pendingMoment = useMemo(() => {
+    const next = beats[revealedBeats];
+    if (next?.kind !== 'moment') return null;
+    const event = result.events[next.throughEvent];
+    if (event?.t !== 'playerMoment') return null;
+    if (handledMoments[event.index]) return null;
+    return { event, at: next.throughEvent };
+  }, [beats, revealedBeats, result, handledMoments]);
+
+  /**
+   * The event cursor, derived: everything up to and including the last revealed
+   * beat's final event.
+   *
+   * Events between one beat and the next belong to beats the per-round budget
+   * dropped — they are never narrated but they still reveal here, so the tape
+   * and the HUD stay complete.
+   */
+  const revealCount = done
+    ? result.events.length
+    : // A moment is answered BEFORE its own event is revealed, but everything up
+      // to it should already be on screen: the player decides against the state
+      // the fight is actually in, not the state it was in at the last narrated
+      // beat. Still monotonic — the moment's event index is always past the
+      // previous beat's last one.
+      pendingMoment !== null
+      ? pendingMoment.at
+      : revealedBeats === 0
+        ? 0
+        : beats[revealedBeats - 1].throughEvent + 1;
+
+  const feedLines: FeedLine[] = useMemo(
+    () =>
+      (narration ?? []).slice(0, revealedBeats).map((line) => ({
+        id: `${line.beatIndex}:${line.lineId}`,
+        voice: line.voice,
+        text: line.text,
+      })),
+    [narration, revealedBeats],
+  );
 
   // Pause playback right after revealing a roundEnd for any round before the
   // last, unless fighter A's corner has already picked a tactic for the
@@ -296,16 +419,6 @@ export function FightScreen() {
     if (tactics[fighterA.id]?.rounds[nextRound] !== undefined) return null;
     return nextRound;
   }, [result, revealCount, tactics]);
-
-  // The next event to be revealed, if it's an unhandled player moment (§7).
-  // Offered BEFORE it is revealed, since the outcome decides what follows it
-  // in the log — the player is choosing, not reading back a result.
-  const pendingMoment = useMemo(() => {
-    const next = result.events[revealCount];
-    if (next?.t !== 'playerMoment') return null;
-    if (handledMoments[next.index]) return null;
-    return next;
-  }, [result, revealCount, handledMoments]);
 
   const hud = useMemo(
     () => deriveHudState(result.events, revealCount, fighterA.id, fighterB.id),
@@ -370,36 +483,42 @@ export function FightScreen() {
       if (event.t === 'playerMoment') handled[event.index] = true;
     }
     setHandledMoments(handled);
-    setRevealCount(result.events.length);
+    // §16.6: "Skip to end reveals the remainder without narrating it." The feed
+    // is a window on the last three lines, so revealing every beat at once
+    // leaves the closing lines on it and skips the rest — which is the same
+    // behaviour the tape has always had.
+    setRevealedBeats(beats.length);
   }
 
-  // Index of the next unhandled moment, used to clamp batched reveals so a
-  // slow frame can't skip past a moment the player must answer first.
-  const nextMomentIndex = useMemo(() => {
-    for (let i = revealCount; i < result.events.length; i++) {
-      const event = result.events[i];
-      if (event.t === 'playerMoment' && !handledMoments[event.index]) return i;
-    }
-    return -1;
-  }, [result, revealCount, handledMoments]);
+  /** One beat forward, honouring the two things that must interrupt playback. */
+  function advanceOneBeat() {
+    if (done || pendingCornerRound !== null || pendingMoment !== null) return;
+    setRevealedBeats((count) => Math.min(beats.length, count + 1));
+  }
+
+  // The interval is set by the line CURRENTLY on screen — the one the player is
+  // reading — not by the one about to arrive. That is what §16.6's formula
+  // measures: how long this line needs before the next may replace it.
+  const currentInterval = beatIntervalFor(feedLines[feedLines.length - 1]?.text);
 
   useEffect(() => {
     if (showWalkout || !playing || done || pendingCornerRound !== null || pendingMoment !== null) return;
+    // Beats have no lines yet, so they would have no durations either. §16.6's
+    // load "completes before the walkout" in the normal case; this is what makes
+    // that true rather than merely likely.
+    if (narrationState === 'loading') return;
 
     function tick(ts: number) {
       if (lastTsRef.current === null) lastTsRef.current = ts;
       accumulatorRef.current += ts - lastTsRef.current;
       lastTsRef.current = ts;
 
-      let revealed = 0;
-      while (accumulatorRef.current >= REVEAL_INTERVAL_MS) {
-        accumulatorRef.current -= REVEAL_INTERVAL_MS;
-        revealed++;
-      }
-      if (revealed > 0) {
-        // Never reveal past an unanswered moment, however long the frame was.
-        const ceiling = nextMomentIndex === -1 ? result.events.length : nextMomentIndex;
-        setRevealCount((count) => Math.min(ceiling, count + revealed));
+      // One beat per interval, never a batch: a slow frame must not skip a beat,
+      // because a skipped beat is a line the player never read and a HUD jump
+      // with nothing on screen to explain it.
+      if (accumulatorRef.current >= currentInterval) {
+        accumulatorRef.current = 0;
+        setRevealedBeats((count) => Math.min(beats.length, count + 1));
       }
       frameRef.current = requestAnimationFrame(tick);
     }
@@ -410,7 +529,25 @@ export function FightScreen() {
       frameRef.current = null;
       lastTsRef.current = null;
     };
-  }, [showWalkout, playing, done, pendingCornerRound, pendingMoment, nextMomentIndex, result.events.length]);
+  }, [showWalkout, playing, done, pendingCornerRound, pendingMoment, currentInterval, beats.length, narrationState]);
+
+  // §16.6: "By keyboard: space toggles, -> advances one beat."
+  //
+  // Both are skipped when the focus is on a control, because space activates a
+  // button and the corner prompt and the moment bar are both operated that way.
+  // The M6 gate's "full career by keyboard alone" runs through this screen.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== ' ' && event.key !== 'ArrowRight') return;
+      const target = event.target as HTMLElement | null;
+      if (target && target.closest('button, a, input, select, textarea, summary, [tabindex]')) return;
+      event.preventDefault();
+      if (event.key === ' ') setPlaying((p) => !p);
+      else advanceOneBeat();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const cornerOf: Record<string, 'red' | 'blue'> = {
     [fighterA.id]: 'red',
@@ -441,6 +578,19 @@ export function FightScreen() {
           ]}
         />
       </Plate>
+
+      {/* §16.6's focal element. Above the HUD rather than beside it: the line and
+          the bars describe the same moment, and reading down from one to the
+          other is how a viewer checks that they agree.
+
+          Absent only when the lazy pool failed to load — "commentary off, tape
+          on" (§16.6). The tape is then opened by default, since it becomes the
+          only surface telling the player what happened. */}
+      {narration ? (
+        <Plate eyebrow="Commentary" corner={false}>
+          <CommentaryFeed lines={feedLines} reduceMotion={reduceMotion} />
+        </Plate>
+      ) : null}
 
       {/* §15.2: the player is always red, the opponent always blue. The corner
           class is set once per side here and every Meter under it inherits the
@@ -490,17 +640,32 @@ export function FightScreen() {
 
       {pendingMoment !== null && (
         <MomentBar
-          kind={pendingMoment.kind}
-          onResolve={(performance, played) => resolveMoment(pendingMoment.index, performance, played)}
+          kind={pendingMoment.event.kind}
+          onResolve={(performance, played) => resolveMoment(pendingMoment.event.index, performance, played)}
         />
       )}
 
-      <PlayByPlay
-        events={result.events}
-        revealCount={revealCount}
-        fighterNames={{ [fighterA.id]: fighterA.name, [fighterB.id]: fighterB.name }}
-        cornerOf={cornerOf}
-      />
+      {/* §16.6: "The mechanical PlayByPlay log becomes 'the tape' — collapsible,
+          mono, off by default, and still the surface that proves HUD and log
+          agree (Loop 6.8's audit)."
+
+          A <details> rather than a button and a flag: it is keyboard-operable
+          and screen-reader-labelled with nothing added, and while it is closed
+          the browser renders none of its children — which is most of §15.9's
+          node budget on this screen handed back. */}
+      <details
+        class={styles.tape}
+        open={tapeOpen}
+        onToggle={(event) => setTapeOpen((event.currentTarget as HTMLDetailsElement).open)}
+      >
+        <summary class={styles.tapeSummary}>Tape</summary>
+        <PlayByPlay
+          events={result.events}
+          revealCount={revealCount}
+          fighterNames={{ [fighterA.id]: fighterA.name, [fighterB.id]: fighterB.name }}
+          cornerOf={cornerOf}
+        />
+      </details>
 
       <Scorecard
         scorecards={result.scorecards}

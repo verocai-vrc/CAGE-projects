@@ -1,0 +1,86 @@
+/* CommentaryFeed — §16.6's three-line window, in the Broadcast register.
+ *
+ * ---------------------------------------------------------------------------
+ * MEASURED CONTRAST at the ACTUAL RENDERED OPACITY (§16.9's explicit ask)
+ * ---------------------------------------------------------------------------
+ *
+ * Loop 6.12 caught `Stamp` at 4.15:1 because an 8% veil was applied to a token
+ * that only had 4.64:1 to spend. The same trap is set here: the history lines
+ * are dimmed, and dimming is multiplication on a ratio that is already reduced.
+ *
+ * So the dimming is applied to --bone (17.10:1 on --canvas, 15.55:1 on
+ * --canvas-lit), never to --bone-soft, which starts at 6.06:1 and falls below
+ * AA at any veil past ~13%. Composited against both Broadcast surfaces, with
+ * the WCAG 2.1 relative-luminance formula on the exact hex values:
+ *
+ *              opacity   on --canvas-lit   on --canvas
+ *   current      1.00        15.55:1  AAA     17.10:1  AAA
+ *   previous     0.70         8.08:1  AAA      8.53:1  AAA
+ *   oldest       0.55         5.45:1  AA       5.58:1  AA
+ *
+ * tests/tokens.spec.ts re-measures these, so a palette change that eats the
+ * headroom fails a test rather than a screenshot review.
+ *
+ * The ladder is carried by SIZE as well as value: at 0.55 the oldest line is
+ * still comfortably legible, which is the point — it is history the player may
+ * want to re-read, not decoration.
+ */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  /* Fixed floor so a short line after a long one does not move the HUD under
+   * the reader's eye. Three rows are always mounted, so only the height of the
+   * text inside them varies. */
+  min-height: 7.5rem;
+  padding: var(--sp-3) 0;
+}
+
+.line {
+  margin: 0;
+  color: var(--text);
+  /* The reveal writes into an existing text node; without this a line that
+   * wraps mid-word would reflow as each character lands. */
+  overflow-wrap: break-word;
+  /* A partially-revealed line must still occupy its row: an empty <p> collapses
+   * and the feed would jump on every beat. */
+  min-height: 1em;
+}
+
+/* Oldest of the three. */
+.depth0 {
+  font-size: var(--t-2);
+  line-height: var(--lh-base);
+  opacity: 0.55;
+}
+
+/* The line before the current one. */
+.depth1 {
+  font-size: var(--t-2);
+  line-height: var(--lh-base);
+  opacity: 0.7;
+}
+
+/* The line being read now. */
+.depth2 {
+  font-size: var(--t-4);
+  line-height: var(--lh-tight);
+  opacity: 1;
+}
+
+/* Ray names the action; Kass explains it. The difference is weight and a rule,
+ * not a colour — a second colour on fight night would compete with the corner
+ * identities, which §15.2 reserves for who is doing what to whom. */
+.pbp {
+  font-family: var(--font-body);
+  font-weight: 500;
+}
+
+.colour {
+  font-family: var(--font-body);
+  font-weight: 400;
+  padding-left: var(--sp-3);
+  border-left: 2px solid var(--hairline);
+}
