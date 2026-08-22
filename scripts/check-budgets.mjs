@@ -129,22 +129,33 @@ check(
   `entry ${fmt(entryBytes)} - M6 baseline ${fmt(M6_BASELINE_JS_BYTES)}${lazyNote}`,
 );
 
-// §16.9's narration chunk. Reported as absent rather than silently skipped, so
-// the check cannot rot unnoticed.
+// §16.9's narration chunk.
 //
 // Loop 7.10 built the loader (src/content/narration.ts) and the pools, but the
 // chunk does not appear in a build until something the entry reaches actually
 // imports the loader — Vite drops an unreferenced dynamic import entirely. That
-// consumer is fight night (Loops 7.15/7.16). Until then this is correctly
-// absent, not broken: the pools are still validated in CI by
-// tests/narration.spec.ts, and tests assert the content stays out of the entry
-// bundle. The note below is what stops "absent" from quietly becoming "forgotten".
-const narrationChunks = lazyJs.filter((f) => /narration/i.test(basename(f)));
+// consumer arrived in Loop 7.14: FightScreen loads the pools for §16.7's corner
+// prompt, so this check is live from that commit on and absence is now a
+// failure rather than a note.
+//
+// The chunks are identified from the SOURCE file names rather than by matching
+// "narration" in the emitted basename, which is what Loop 7.10 reached for and
+// which never matches: content/narration.ts globs the pool files, so Vite names
+// each chunk after the JSON it came from — `action-*.js`, `frame-*.js`, and so
+// on. Reading the directory keeps the check correct when a later loop adds a
+// pool, which a hand-written list would not.
+const poolNames = readdirSync(join(ROOT, 'src', 'content', 'narration'))
+  .filter((f) => extname(f) === '.json')
+  .map((f) => basename(f, '.json'));
+const narrationChunks = lazyJs.filter((f) =>
+  poolNames.some((name) => basename(f).startsWith(`${name}-`)),
+);
 if (narrationChunks.length === 0) {
-  console.log(
-    'Note: no narration chunk in this build — §16.9\'s 13KB check is inert until\n' +
-      '      fight night imports src/content/narration.ts (Loops 7.15/7.16).\n',
+  console.error(
+    `BUDGET CHECK FAIL: no narration chunk in dist/. Expected one per pool: ${poolNames.join(', ')}.`,
   );
+  console.error('§16.6/§16.9 require the pools to load lazily, not from the entry bundle.');
+  process.exit(1);
 }
 if (narrationChunks.length > 0) {
   const narrationGzip = narrationChunks.reduce(

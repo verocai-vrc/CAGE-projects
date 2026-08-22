@@ -31,6 +31,10 @@ import { MomentBar } from '../components/MomentBar';
 import { Screen } from '../components/Screen';
 import { Walkout, prefersReducedMotion } from '../components/Walkout';
 import { faceFromSeed, serializeFaceCode } from '../portrait/faceCode';
+import { generateCoach } from '../../career/coach';
+import { cornerAdvice, type CornerSituation } from '../../narration/corner';
+import { loadNarration } from '../../content/narration';
+import type { NarrationLine } from '../../narration/types';
 import styles from './FightScreen.module.css';
 
 const REVEAL_INTERVAL_MS = 220;
@@ -91,6 +95,13 @@ const fighterB = fighterFromArchetype(
   // states, so any layout that assumes a nickname is always there breaks here.
   null,
 );
+// Loop 7.14 (§16.7): the corner speaks, so the fixture needs someone to speak.
+// Drawn from its own stream for the same reason the faces are — FIXTURE_SEED
+// seeds the simulation and the Loop 1.7 determinism test pins it. Loop 7.16
+// deletes this along with the fixture matchup and reads the real coach off
+// CareerState.
+const fixtureCoach = generateCoach(mulberry32(90210), 'fixture-coach');
+
 const emptyTactics: Tactics = {};
 
 // Corner choices are precomputed into `tactics` (DESIGN.md §6.7 / Loop 2.3
@@ -181,6 +192,60 @@ export function healthTone(health: number): 'default' | 'warn' {
   return health <= balance.knockdownHealthThreshold ? 'warn' : 'default';
 }
 
+/**
+ * The state §16.7's corner is talking into, derived from the revealed slice of
+ * the log — never tracked separately, for the same reason the HUD is not: a
+ * second running total is a second thing that can disagree with what is on
+ * screen.
+ *
+ * The fields match `corner` beat facts exactly (narration/beats.ts), so the
+ * corner pool's predicates mean the same thing on a live card as they do when
+ * the bout is replayed and narrated. Everything is from the player's point of
+ * view; the player is fighter A.
+ *
+ * `hurt`/`opponentHurt` read the round that just ENDED, which is the one the
+ * coach is reacting to.
+ */
+export function deriveCornerSituation(
+  events: FightEvent[],
+  revealCount: number,
+  aId: string,
+  bId: string,
+  nextRound: number,
+): CornerSituation {
+  let scoreA = 0;
+  let scoreB = 0;
+  let staminaA = 100;
+  let knockdownsThisRound = { a: 0, b: 0 };
+  let knockdownsLastRound = { a: 0, b: 0 };
+
+  for (let i = 0; i < revealCount && i < events.length; i++) {
+    const event = events[i];
+    if (event.t === 'knockdown') {
+      if (event.who === aId) knockdownsThisRound.a++;
+      else if (event.who === bId) knockdownsThisRound.b++;
+    } else if (event.t === 'roundEnd') {
+      scoreA = event.scoreA;
+      scoreB = event.scoreB;
+      staminaA = event.staminaA;
+      knockdownsLastRound = knockdownsThisRound;
+      knockdownsThisRound = { a: 0, b: 0 };
+    }
+  }
+
+  const leader: 'a' | 'b' | 'even' = scoreA > scoreB ? 'a' : scoreB > scoreA ? 'b' : 'even';
+  return {
+    round: nextRound,
+    leader,
+    ahead: leader === 'a',
+    behind: leader === 'b',
+    decisive: Math.abs(scoreA - scoreB) >= 2,
+    tired: staminaA <= 40,
+    hurt: knockdownsLastRound.a > 0,
+    opponentHurt: knockdownsLastRound.b > 0,
+  };
+}
+
 const emptyOverrides: MomentOverrides = {};
 
 export function FightScreen() {
@@ -190,6 +255,19 @@ export function FightScreen() {
   // prefers-reduced-motion (Walkout.tsx), so the initial value already
   // matches "does not play at all" rather than "plays instantly".
   const [showWalkout, setShowWalkout] = useState(() => !prefersReducedMotion());
+
+  // §16.6's lazy chunk. Fight night is the entry point that pays for it, and the
+  // failure path is "commentary off, tape on" — here that means the corner
+  // prompt falls back to plain cards with honest chips, never a blocked prompt.
+  const [narrationPool, setNarrationPool] = useState<readonly NarrationLine[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadNarration().then(
+      (lines) => { if (live) setNarrationPool(lines); },
+      () => { /* degraded, not fatal (§16.6) */ },
+    );
+    return () => { live = false; };
+  }, []);
 
   const [tactics, setTactics] = useState<Tactics>(emptyTactics);
   const [momentOverrides, setMomentOverrides] = useState<MomentOverrides>(emptyOverrides);
@@ -235,6 +313,24 @@ export function FightScreen() {
   );
   const pillarsA = useMemo(() => computePillars(fighterA.attributes), []);
   const pillarsB = useMemo(() => computePillars(fighterB.attributes), []);
+
+  // §16.7's prompt. Keyed off the round rather than off the result, so a
+  // re-simulation triggered by an earlier corner call or a played moment cannot
+  // change what the coach is saying about the round now being called — the
+  // stream is derived from `boutSeed:corner:round` inside cornerAdvice.
+  const advice = useMemo(() => {
+    if (pendingCornerRound === null || !narrationPool) return null;
+    return cornerAdvice({
+      pool: narrationPool,
+      temperament: fixtureCoach.temperament,
+      acuity: fixtureCoach.acuity,
+      fightIQ: fighterA.attributes.fightIQ,
+      situation: deriveCornerSituation(
+        result.events, revealCount, fighterA.id, fighterB.id, pendingCornerRound,
+      ),
+      boutSeed: String(FIXTURE_SEED),
+    });
+  }, [pendingCornerRound, narrationPool, result, revealCount]);
 
   function chooseCornerTactic(tactic: TacticId) {
     if (pendingCornerRound === null) return;
@@ -383,7 +479,13 @@ export function FightScreen() {
       </div>
 
       {pendingCornerRound !== null && (
-        <CornerChoice fighterName={fighterA.name} nextRound={pendingCornerRound} onChoose={chooseCornerTactic} />
+        <CornerChoice
+          fighterName={fighterA.name}
+          nextRound={pendingCornerRound}
+          advice={advice}
+          coachName={fixtureCoach.name}
+          onChoose={chooseCornerTactic}
+        />
       )}
 
       {pendingMoment !== null && (

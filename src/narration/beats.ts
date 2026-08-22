@@ -260,6 +260,14 @@ export function extractBeats(result: FightResult): Beat[] {
   // both report it as their `side`, which is what lets a line say who is
   // holding whom down instead of "someone is on top of someone".
   let groundSide: Side = 'a';
+  // What the LAST completed round looked like, kept so the `corner` beat can
+  // describe the situation the coach is talking into (§16.7: "the recommendation
+  // matches the situation the beat extractor computed"). Only ever read
+  // BACKWARDS — a corner call for round N reads round N-1 — so the prefix
+  // property holds: nothing here can be knowable only later in the bout.
+  let previousRoundEnd: { leader: Side | 'even'; decisive: boolean; staminaA: number } | null = null;
+  let knockdownsThisRound: Record<Side, number> = { a: 0, b: 0 };
+  let knockdownsLastRound: Record<Side, number> = { a: 0, b: 0 };
 
   /** Close the open strike run, if any, into an `exchange` or `ground` beat. */
   const flushRun = () => {
@@ -383,6 +391,7 @@ export function extractBeats(result: FightResult): Beat[] {
         break;
 
       case 'knockdown':
+        knockdownsThisRound[sideOf(event.who)]++;
         push('rocked', round, { side: sideOf(event.who) });
         break;
 
@@ -401,12 +410,32 @@ export function extractBeats(result: FightResult): Beat[] {
         });
         break;
 
-      case 'cornerCall':
-        if (cornerNarratedInRound !== round) {
-          cornerNarratedInRound = round;
-          push('corner', round, { tacticId: event.tacticId });
-        }
+      case 'cornerCall': {
+        if (cornerNarratedInRound === round) break;
+        cornerNarratedInRound = round;
+        // `cornerCall` fires once per fighter and fight.ts emits side 'a'
+        // first, so the first of the round is the PLAYER'S corner whenever the
+        // player has called one — which is the only corner FightScreen offers.
+        // Every fact below is therefore read from fighter A's point of view,
+        // and §16.7's lines are written in those terms.
+        //
+        // `cornerCall` is only emitted for round > 1, so a corner beat always
+        // has a completed round behind it; the `?? ` fallbacks are for the
+        // type, not for a case that happens.
+        const leader = previousRoundEnd?.leader ?? 'even';
+        push('corner', round, {
+          tacticId: event.tacticId,
+          round,
+          leader,
+          ahead: leader === 'a',
+          behind: leader === 'b',
+          decisive: previousRoundEnd?.decisive ?? false,
+          tired: (previousRoundEnd?.staminaA ?? 100) <= 40,
+          hurt: knockdownsLastRound.a > 0,
+          opponentHurt: knockdownsLastRound.b > 0,
+        });
         break;
+      }
 
       case 'roundEnd': {
         // A round that ends with him still held down and nothing landing is the
@@ -417,6 +446,7 @@ export function extractBeats(result: FightResult): Beat[] {
         const leader: Side | 'even' =
           event.scoreA > event.scoreB ? 'a' : event.scoreB > event.scoreA ? 'b' : 'even';
         const lowestStamina = Math.min(event.staminaA, event.staminaB);
+        const decisive = Math.abs(event.scoreA - event.scoreB) >= 2;
         push('roundEnd', round, {
           round,
           leader,
@@ -425,8 +455,17 @@ export function extractBeats(result: FightResult): Beat[] {
           // The sub-conditions §16.6's matrix names: plain / fatigue /
           // lead-or-comeback / scorecard.
           fatigue: lowestStamina <= 40,
-          decisive: Math.abs(event.scoreA - event.scoreB) >= 2,
+          decisive,
+          // The horn has no actor, but the SCORECARD does: `side` is the man
+          // ahead on the cards, so a scorecard line can say "{X} has banked two
+          // and {Y} needs a finish" without being authored twice under a
+          // `leader` predicate. Omitted on an even round, which is what keeps
+          // {X} lines off a round nobody won (slots.ts's canFill).
+          ...(leader === 'even' ? {} : { side: leader }),
         });
+        previousRoundEnd = { leader, decisive, staminaA: event.staminaA };
+        knockdownsLastRound = knockdownsThisRound;
+        knockdownsThisRound = { a: 0, b: 0 };
         onTheGround = false;
         groundQuiet = false;
         break;

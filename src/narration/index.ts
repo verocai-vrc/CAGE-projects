@@ -15,3 +15,4 @@ export * from './manifest';
 export * from './beats';
 export * from './slots';
 export * from './select';
+export * from './corner';

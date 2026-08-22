@@ -137,7 +137,7 @@ function voiceAllowed(line: NarrationLine, beat: Beat, state: SelectorState): bo
  * 2 matches, only priority-2 candidates are eligible. That is how 'he is out
  * cold' beats 'that landed clean' without weight-fiddling."
  */
-function topPriorityOnly(lines: NarrationLine[]): NarrationLine[] {
+export function topPriorityOnly(lines: NarrationLine[]): NarrationLine[] {
   if (lines.length === 0) return lines;
   const top = Math.max(...lines.map((line) => line.priority ?? 0));
   return lines.filter((line) => (line.priority ?? 0) === top);
@@ -149,7 +149,7 @@ function topPriorityOnly(lines: NarrationLine[]): NarrationLine[] {
  * Takes the roll rather than the RNG, so it is structurally impossible for
  * selection to consume a second draw.
  */
-function pickWeighted(lines: NarrationLine[], roll: number): NarrationLine {
+export function pickWeighted(lines: NarrationLine[], roll: number): NarrationLine {
   const total = lines.reduce((sum, line) => sum + (line.weight ?? 1), 0);
   let remaining = roll * total;
   for (const line of lines) {
@@ -166,6 +166,23 @@ export interface NarrateOptions {
   boutSeed: string;
   a: FighterView;
   b: FighterView;
+  /**
+   * Bout-level facts, merged UNDER every beat's own facts for predicate
+   * evaluation (a beat fact of the same name wins).
+   *
+   * Added in Loop 7.14 for exactly one thing, and it is worth stating why
+   * rather than leaving it as a general-purpose hook. §16.7's corner speaks in
+   * the coach's temperament — "a `gambler` and a `calm` coach visibly differ in
+   * both recommendation and wording at identical fight state" — but temperament
+   * is a property of the CAREER, not of the event log. beats.ts is pure over
+   * `FightResult` and must stay that way, so a fact it cannot know has to
+   * arrive from the caller instead.
+   *
+   * It is safe for determinism because these are constants for the whole bout:
+   * they cannot differ between a first simulation and a corner-call
+   * re-simulation, so the displayed prefix is still stable.
+   */
+  facts?: BeatFacts;
   /**
    * Override the derived stream.
    *
@@ -203,11 +220,17 @@ export function narrateBeats(
     else byKind.set(line.on, [line]);
   }
 
+  const boutFacts = options.facts;
+
   for (const beat of beats) {
     // RULE 1. Drawn here, before any filtering, and never again in this
     // iteration. Every path below — including the total-failure fallback —
     // consumes exactly this one draw.
     const roll = rng.next();
+
+    // Beat facts win on a name collision: the log is always more specific than
+    // a bout-level constant.
+    const facts = boutFacts ? { ...boutFacts, ...beat.facts } : beat.facts;
 
     if (beat.round !== state.currentRound) {
       state.currentRound = beat.round;
@@ -224,7 +247,7 @@ export function narrateBeats(
       side: beat.facts.side === 'a' || beat.facts.side === 'b' ? beat.facts.side : undefined,
     };
 
-    const chosen = selectLine(beat, byKind.get(beat.kind) ?? [], state, context, roll);
+    const chosen = selectLine(beat, facts, byKind.get(beat.kind) ?? [], state, context, roll);
 
     // Record state AFTER the choice, so the window and cooldowns are a pure
     // function of the prefix (rule 2).
@@ -260,6 +283,7 @@ export function narrateBeats(
  */
 function selectLine(
   beat: Beat,
+  facts: BeatFacts,
   pool: NarrationLine[],
   state: SelectorState,
   context: SlotContext,
@@ -270,7 +294,7 @@ function selectLine(
   // must permit it.
   const eligible = pool.filter(
     (line) =>
-      predicateHolds(line.when, beat.facts) &&
+      predicateHolds(line.when, facts) &&
       canFill(line, context) &&
       voiceAllowed(line, beat, state),
   );

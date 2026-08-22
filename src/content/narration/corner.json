@@ -1,0 +1,75 @@
+{
+  "lines": [
+    { "id": "co-ca-press", "on": "corner", "when": { "temperament": { "eq": "calm" }, "tacticId": { "eq": "pressPace" } }, "voice": "pbp", "cooldown": "fight", "text": "Same pace. Do not chase him. Make him come to the jab." },
+    { "id": "co-ca-shoot", "on": "corner", "when": { "temperament": { "eq": "calm" }, "tacticId": { "eq": "shootTakedowns" } }, "voice": "pbp", "cooldown": "fight", "text": "Take him down when he sets his feet. No rush." },
+    { "id": "co-ca-lead", "on": "corner", "when": { "temperament": { "eq": "calm" }, "tacticId": { "eq": "protectLead" } }, "voice": "pbp", "cooldown": "fight", "text": "Hands high, chin down. Do not give him anything cheap." },
+    { "id": "co-ca-head", "on": "corner", "when": { "temperament": { "eq": "calm" }, "tacticId": { "eq": "headhunt" } }, "voice": "pbp", "cooldown": "fight", "text": "One clean shot when it is there. Do not force it." },
+    { "id": "co-ca-bal", "on": "corner", "when": { "temperament": { "eq": "calm" }, "tacticId": { "eq": "balanced" } }, "voice": "pbp", "cooldown": "fight", "text": "Nothing changes. Keep doing what you have been doing." },
+
+    { "id": "co-fu-press", "on": "corner", "when": { "temperament": { "eq": "furious" }, "tacticId": { "eq": "pressPace" } }, "voice": "pbp", "cooldown": "fight", "text": "Get on him! Right now! Do not let him breathe!" },
+    { "id": "co-fu-shoot", "on": "corner", "when": { "temperament": { "eq": "furious" }, "tacticId": { "eq": "shootTakedowns" } }, "voice": "pbp", "cooldown": "fight", "text": "Put him on his back and do not let him up!" },
+    { "id": "co-fu-lead", "on": "corner", "when": { "temperament": { "eq": "furious" }, "tacticId": { "eq": "protectLead" } }, "voice": "pbp", "cooldown": "fight", "text": "Do not give him anything! Make him earn every inch!" },
+    { "id": "co-fu-head", "on": "corner", "when": { "temperament": { "eq": "furious" }, "tacticId": { "eq": "headhunt" } }, "voice": "pbp", "cooldown": "fight", "text": "Take his head off! I want this over right now!" },
+    { "id": "co-fu-bal", "on": "corner", "when": { "temperament": { "eq": "furious" }, "tacticId": { "eq": "balanced" } }, "voice": "pbp", "cooldown": "fight", "text": "Stay switched on! Same fight, more of it! Go!" },
+
+    { "id": "co-an-press", "on": "corner", "when": { "temperament": { "eq": "analytical" }, "tacticId": { "eq": "pressPace" } }, "voice": "pbp", "cooldown": "fight", "text": "He drops the right hand stepping back. Press and make him step back." },
+    { "id": "co-an-shoot", "on": "corner", "when": { "temperament": { "eq": "analytical" }, "tacticId": { "eq": "shootTakedowns" } }, "voice": "pbp", "cooldown": "fight", "text": "His hips are heavy on the shot. Change levels off the jab." },
+    { "id": "co-an-lead", "on": "corner", "when": { "temperament": { "eq": "analytical" }, "tacticId": { "eq": "protectLead" } }, "voice": "pbp", "cooldown": "fight", "text": "Take the centre, keep the fence behind him, give nothing away." },
+    { "id": "co-an-head", "on": "corner", "when": { "temperament": { "eq": "analytical" }, "tacticId": { "eq": "headhunt" } }, "voice": "pbp", "cooldown": "fight", "text": "He blinks on the lead hook. Set it up and sit down." },
+    { "id": "co-an-bal", "on": "corner", "when": { "temperament": { "eq": "analytical" }, "tacticId": { "eq": "balanced" } }, "voice": "pbp", "cooldown": "fight", "text": "If it is working, do not solve a problem you do not have." },
+
+    { "id": "co-ga-press", "on": "corner", "when": { "temperament": { "eq": "gambler" }, "tacticId": { "eq": "pressPace" } }, "voice": "pbp", "cooldown": "fight", "text": "Forget the cards. Walk him down and make it ugly." },
+    { "id": "co-ga-shoot", "on": "corner", "when": { "temperament": { "eq": "gambler" }, "tacticId": { "eq": "shootTakedowns" } }, "voice": "pbp", "cooldown": "fight", "text": "Go and get a leg. If it fails we go again." },
+    { "id": "co-ga-lead", "on": "corner", "when": { "temperament": { "eq": "gambler" }, "tacticId": { "eq": "protectLead" } }, "voice": "pbp", "cooldown": "fight", "text": "Play it safe if you want. I would rather you took it." },
+    { "id": "co-ga-head", "on": "corner", "when": { "temperament": { "eq": "gambler" }, "tacticId": { "eq": "headhunt" } }, "voice": "pbp", "cooldown": "fight", "text": "Forget the points. One clean shot and we all go home early." },
+    { "id": "co-ga-bal", "on": "corner", "when": { "temperament": { "eq": "gambler" }, "tacticId": { "eq": "balanced" } }, "voice": "pbp", "cooldown": "fight", "text": "Fine. Keep it level and wait for the opening." },
+
+    { "id": "co-ca-press-behind", "on": "corner", "when": { "temperament": { "eq": "calm" }, "tacticId": { "eq": "pressPace" }, "behind": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "You need these rounds now. Steady pressure, not a brawl." },
+    { "id": "co-ca-shoot-hurt", "on": "corner", "when": { "temperament": { "eq": "calm" }, "tacticId": { "eq": "shootTakedowns" }, "hurt": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "You took one. Tie him up and take him down." },
+    { "id": "co-ca-lead-ahead", "on": "corner", "when": { "temperament": { "eq": "calm" }, "tacticId": { "eq": "protectLead" }, "ahead": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "You are ahead. Do not be a hero, take it to the horn." },
+    { "id": "co-ca-head-opphurt", "on": "corner", "when": { "temperament": { "eq": "calm" }, "tacticId": { "eq": "headhunt" }, "opponentHurt": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "He is hurt. One good shot, but keep your hands up." },
+    { "id": "co-ca-bal-late", "on": "corner", "when": { "temperament": { "eq": "calm" }, "tacticId": { "eq": "balanced" }, "round": { "gte": 3 } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "Last round. Nothing clever. Do what has been working." },
+
+    { "id": "co-fu-press-opphurt", "on": "corner", "when": { "temperament": { "eq": "furious" }, "tacticId": { "eq": "pressPace" }, "opponentHurt": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "He is done! Walk him down and take it away from him!" },
+    { "id": "co-fu-shoot-behind", "on": "corner", "when": { "temperament": { "eq": "furious" }, "tacticId": { "eq": "shootTakedowns" }, "behind": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "You are losing! Put him down and hold him there!" },
+    { "id": "co-fu-lead-ahead", "on": "corner", "when": { "temperament": { "eq": "furious" }, "tacticId": { "eq": "protectLead" }, "ahead": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "You are up! Do not let him steal this one back!" },
+    { "id": "co-fu-head-late", "on": "corner", "when": { "temperament": { "eq": "furious" }, "tacticId": { "eq": "headhunt" }, "round": { "gte": 3 } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "Last round! Swing! I do not want the judges involved!" },
+    { "id": "co-fu-bal-hurt", "on": "corner", "when": { "temperament": { "eq": "furious" }, "tacticId": { "eq": "balanced" }, "hurt": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "Clear your head! Breathe! Then get back after him!" },
+
+    { "id": "co-an-press-late", "on": "corner", "when": { "temperament": { "eq": "analytical" }, "tacticId": { "eq": "pressPace" }, "round": { "gte": 3 } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "Final round. He fades at the fence. Take him there." },
+    { "id": "co-an-shoot-ahead", "on": "corner", "when": { "temperament": { "eq": "analytical" }, "tacticId": { "eq": "shootTakedowns" }, "ahead": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "You are up. His sprawl is late now. Shoot the double." },
+    { "id": "co-an-lead-decisive", "on": "corner", "when": { "temperament": { "eq": "analytical" }, "tacticId": { "eq": "protectLead" }, "ahead": { "eq": true }, "decisive": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "You are clear on my card. Give him nothing and go home." },
+    { "id": "co-an-head-opphurt", "on": "corner", "when": { "temperament": { "eq": "analytical" }, "tacticId": { "eq": "headhunt" }, "opponentHurt": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "He is hurt and his chin lifts. Straight down the middle." },
+    { "id": "co-an-bal-behind", "on": "corner", "when": { "temperament": { "eq": "analytical" }, "tacticId": { "eq": "balanced" }, "behind": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "You are behind by one round. Nothing drastic. Land more." },
+
+    { "id": "co-ga-press-hurt", "on": "corner", "when": { "temperament": { "eq": "gambler" }, "tacticId": { "eq": "pressPace" }, "hurt": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "You are hurt, so make him hurt. Nobody wins backing up." },
+    { "id": "co-ga-shoot-late", "on": "corner", "when": { "temperament": { "eq": "gambler" }, "tacticId": { "eq": "shootTakedowns" }, "round": { "gte": 3 } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "Last round. Go and get a takedown and steal it." },
+    { "id": "co-ga-lead-ahead", "on": "corner", "when": { "temperament": { "eq": "gambler" }, "tacticId": { "eq": "protectLead" }, "ahead": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "You are ahead, sure. Boring wins still count, I suppose." },
+    { "id": "co-ga-head-behind", "on": "corner", "when": { "temperament": { "eq": "gambler" }, "tacticId": { "eq": "headhunt" }, "behind": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "You are behind. Cards will not save you. Swing for it." },
+    { "id": "co-ga-bal-opphurt", "on": "corner", "when": { "temperament": { "eq": "gambler" }, "tacticId": { "eq": "balanced" }, "opponentHurt": { "eq": true } }, "voice": "pbp", "priority": 1, "cooldown": "fight", "text": "He is wobbling and you want balanced? Fine. Your call." },
+
+    { "id": "co-ca-feed-1", "on": "corner", "when": { "temperament": { "eq": "calm" } }, "voice": "pbp", "weight": 0.35, "cooldown": "fight", "text": "The corner is calm. No shouting, just a short instruction." },
+    { "id": "co-ca-feed-2", "on": "corner", "when": { "temperament": { "eq": "calm" } }, "voice": "pbp", "weight": 0.35, "cooldown": "fight", "text": "One sentence from the corner and the stool is gone." },
+    { "id": "co-ca-feed-3", "on": "corner", "when": { "temperament": { "eq": "calm" } }, "voice": "pbp", "weight": 0.35, "cooldown": "fight", "text": "Water, a breath, and the same instruction as last round." },
+    { "id": "co-ca-feed-4", "on": "corner", "when": { "temperament": { "eq": "calm" } }, "voice": "colour", "weight": 0.35, "cooldown": "fight", "text": "That corner never raises its voice, and the fighter hears every word of it." },
+    { "id": "co-ca-feed-5", "on": "corner", "when": { "temperament": { "eq": "calm" } }, "voice": "colour", "weight": 0.35, "cooldown": "fight", "text": "Calm corners produce calm fighters. You can see it in how he walks out." },
+
+    { "id": "co-fu-feed-1", "on": "corner", "when": { "temperament": { "eq": "furious" } }, "voice": "pbp", "weight": 0.35, "cooldown": "fight", "text": "The corner is up and shouting through the fence." },
+    { "id": "co-fu-feed-2", "on": "corner", "when": { "temperament": { "eq": "furious" } }, "voice": "pbp", "weight": 0.35, "cooldown": "fight", "text": "You can hear that corner from the back of the building." },
+    { "id": "co-fu-feed-3", "on": "corner", "when": { "temperament": { "eq": "furious" } }, "voice": "pbp", "weight": 0.35, "cooldown": "fight", "text": "That corner wants a finish and is not hiding it." },
+    { "id": "co-fu-feed-4", "on": "corner", "when": { "temperament": { "eq": "furious" } }, "voice": "colour", "weight": 0.35, "cooldown": "fight", "text": "Shouting is not coaching, but it does tell you what the corner is worried about." },
+    { "id": "co-fu-feed-5", "on": "corner", "when": { "temperament": { "eq": "furious" } }, "voice": "colour", "weight": 0.35, "cooldown": "fight", "text": "He heard about half of that. The half he heard was the loud half." },
+
+    { "id": "co-an-feed-1", "on": "corner", "when": { "temperament": { "eq": "analytical" } }, "voice": "pbp", "weight": 0.35, "cooldown": "fight", "text": "The corner is drawing something on his own forearm." },
+    { "id": "co-an-feed-2", "on": "corner", "when": { "temperament": { "eq": "analytical" } }, "voice": "pbp", "weight": 0.35, "cooldown": "fight", "text": "Short, specific instruction from the corner. He is nodding." },
+    { "id": "co-an-feed-3", "on": "corner", "when": { "temperament": { "eq": "analytical" } }, "voice": "pbp", "weight": 0.35, "cooldown": "fight", "text": "The corner names one shot, and nothing else at all." },
+    { "id": "co-an-feed-4", "on": "corner", "when": { "temperament": { "eq": "analytical" } }, "voice": "colour", "weight": 0.35, "cooldown": "fight", "text": "That corner has spotted something the rest of us have not seen yet." },
+    { "id": "co-an-feed-5", "on": "corner", "when": { "temperament": { "eq": "analytical" } }, "voice": "colour", "weight": 0.35, "cooldown": "fight", "text": "Good corners give one instruction. Great ones give the right instruction, and only that." },
+
+    { "id": "co-ga-feed-1", "on": "corner", "when": { "temperament": { "eq": "gambler" } }, "voice": "pbp", "weight": 0.35, "cooldown": "fight", "text": "The corner wants him swinging, and he is nodding along." },
+    { "id": "co-ga-feed-2", "on": "corner", "when": { "temperament": { "eq": "gambler" } }, "voice": "pbp", "weight": 0.35, "cooldown": "fight", "text": "That instruction was one word and it was not defence." },
+    { "id": "co-ga-feed-3", "on": "corner", "when": { "temperament": { "eq": "gambler" } }, "voice": "pbp", "weight": 0.35, "cooldown": "fight", "text": "The corner shrugs and tells him to go and get it." },
+    { "id": "co-ga-feed-4", "on": "corner", "when": { "temperament": { "eq": "gambler" } }, "voice": "colour", "weight": 0.35, "cooldown": "fight", "text": "That corner would rather lose looking for it than win waiting for the cards." },
+    { "id": "co-ga-feed-5", "on": "corner", "when": { "temperament": { "eq": "gambler" } }, "voice": "colour", "weight": 0.35, "cooldown": "fight", "text": "There is a version of this where that advice is brilliant. There is another version." }
+  ]
+}

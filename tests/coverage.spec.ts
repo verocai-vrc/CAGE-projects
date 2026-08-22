@@ -1,4 +1,4 @@
-// Loop 7.13 — the coverage matrix (DESIGN.md §16.6).
+// Loops 7.13/7.14 — the coverage matrix (DESIGN.md §16.6).
 //
 // §16.6: "A test walks the `BeatKind` union and the reachability manifest and
 // fails on any kind below its floor." Loop 7.10 built the half of that which
@@ -6,10 +6,10 @@
 // line — and left the matrix itself for the loops that write the pools. This is
 // that test.
 //
-// It is deliberately split by which loop owns each kind. 7.13 authors the eight
-// ACTION kinds and asserts their floors hard; the five FRAME kinds are 7.14's,
-// and are listed here as `todo` rather than as failures, so the matrix reads as
-// one table and finishing 7.14 is a matter of deleting the todos.
+// 7.13 authored the eight ACTION kinds; 7.14 authored the five FRAME kinds and
+// deleted the `todo`s that stood in for them. All thirteen are asserted hard
+// now, and every scoping that existed only because half the matrix was missing
+// is gone with them.
 //
 // Three checks here are not floors and matter more than the counts:
 //
@@ -32,6 +32,7 @@ import { extractBeats } from '../src/narration/beats';
 import { narrateBeats, predicateHolds } from '../src/narration/select';
 import type { FighterView } from '../src/narration/slots';
 import { slotsIn, type BeatKind, type NarrationLine } from '../src/narration/types';
+import { CORNER_TACTICS, coachInstruction, isCardLine, type CornerSituation } from '../src/narration/corner';
 
 const pool: readonly NarrationLine[] = await loadNarration();
 const linesOn = (kind: BeatKind) => pool.filter((line) => line.on === kind);
@@ -47,6 +48,12 @@ function linesWhere(kind: BeatKind, fact: string, value: string | boolean): Narr
 // --- the sample --------------------------------------------------------------
 
 const TACTIC_IDS: TacticId[] = ['pressPace', 'shootTakedowns', 'protectLead', 'headhunt', 'balanced'];
+
+/** A corner beat with nothing notable about it — the base cell of §16.7's grid. */
+const NEUTRAL_SITUATION: CornerSituation = {
+  round: 2, leader: 'even', ahead: false, behind: false,
+  decisive: false, tired: false, hurt: false, opponentHurt: false,
+};
 
 const NAMED: FighterView = { name: 'Marcus Vance', nickname: 'The Anvil', gym: 'Ironside MMA', record: '12-3' };
 const OTHER: FighterView = { name: 'Kenji Tanaka', nickname: 'Cold Front', gym: 'Apex Athletic', record: '9-1' };
@@ -81,6 +88,16 @@ function bout(n: number): FightResult {
 const SAMPLE = 400;
 
 /**
+ * §16.7's corner speaks in the coach's temperament, and temperament is a
+ * property of the career rather than of the event log — so it arrives as a
+ * bout-level fact (`NarrateOptions.facts`) rather than out of beats.ts. Rotated
+ * across the sample so all four corners are exercised; production supplies the
+ * one the career generated.
+ */
+const TEMPERAMENTS = ['calm', 'furious', 'analytical', 'gambler'] as const;
+const temperamentFor = (n: number) => TEMPERAMENTS[n % TEMPERAMENTS.length];
+
+/**
  * Every bout in the sample, narrated with both fighters fully named.
  *
  * The bout seed is `bout-${n}` rather than `result.seed`, and that is load-
@@ -93,7 +110,9 @@ const SAMPLE = 400;
  */
 const narrated = Array.from({ length: SAMPLE }, (_, n) => {
   const beats = extractBeats(bout(n));
-  return { beats, lines: narrateBeats(beats, pool, { boutSeed: `bout-${n}`, a: NAMED, b: OTHER }) };
+  const facts = { temperament: temperamentFor(n) };
+  const lines = narrateBeats(beats, pool, { boutSeed: `bout-${n}`, a: NAMED, b: OTHER, facts });
+  return { beats, lines, facts };
 });
 
 // --- §16.6's coverage matrix -------------------------------------------------
@@ -164,24 +183,129 @@ describe("§16.6's coverage matrix — action beats (Loop 7.13)", () => {
     }
   });
 
-  it.todo('open has at least 14 lines — Loop 7.14');
-  it.todo('roundEnd has at least 24 lines, >=6 per sub-condition — Loop 7.14');
-  it.todo('finish has at least 18 lines, >=6 per method — Loop 7.14');
-  it.todo('decision has at least 12 lines, >=3 per verdict — Loop 7.14');
-  it.todo('corner has at least 10 lines — Loop 7.14');
-  it.todo('the pool carries at least 60 colour lines — Loop 7.14');
+});
+
+// --- §16.6's coverage matrix, frame beats (Loop 7.14) ------------------------
+
+/** The five kinds Loop 7.14 authors, with §16.6's floors. */
+const FRAME_FLOORS: Partial<Record<BeatKind, number>> = {
+  roundEnd: 24,
+  finish: 18,
+  open: 14,
+  decision: 12,
+  corner: 10,
+};
+
+/** Lines whose `when` constrains `fact` at all, however it compares. */
+function linesConstraining(kind: BeatKind, fact: string): NarrationLine[] {
+  return linesOn(kind).filter((line) => line.when?.[fact] !== undefined);
+}
+
+describe("§16.6's coverage matrix — frame beats and the corner (Loop 7.14)", () => {
+  for (const [kind, floor] of Object.entries(FRAME_FLOORS) as [BeatKind, number][]) {
+    it(`${kind} has at least ${floor} lines`, () => {
+      expect(linesOn(kind).length, `${kind} has ${linesOn(kind).length}`).toBeGreaterThanOrEqual(floor);
+    });
+  }
+
+  it('roundEnd carries at least 6 lines in each of its four sub-conditions', () => {
+    // §16.6: ">=6 in each of plain / fatigue / lead-or-comeback / scorecard".
+    //
+    // The four are cut by the facts beats.ts computes at the horn rather than by
+    // a label on the line, so a sub-condition cannot silently drift away from
+    // the thing it claims to describe:
+    //
+    //   plain      neither man is gassed and the cards are close
+    //   fatigue    the lower of the two staminas is at or under 40
+    //   lead       two points or more apart on the running cards
+    //   scorecard  one point apart — the round somebody just nicked
+    const subConditions: [string, NarrationLine[]][] = [
+      ['plain', linesWhere('roundEnd', 'fatigue', false).filter((line) => {
+        const clause = line.when?.decisive;
+        return !!clause && 'eq' in clause && clause.eq === false;
+      })],
+      ['fatigue', linesWhere('roundEnd', 'fatigue', true)],
+      ['lead-or-comeback', linesWhere('roundEnd', 'decisive', true)],
+      ['scorecard', linesConstraining('roundEnd', 'leader')],
+    ];
+    for (const [name, lines] of subConditions) {
+      expect(lines.length, `roundEnd/${name} has ${lines.length}`).toBeGreaterThanOrEqual(6);
+    }
+  });
+
+  it('finish carries at least 6 lines per method', () => {
+    for (const method of ['KO', 'TKO', 'SUB']) {
+      const lines = linesWhere('finish', 'method', method);
+      expect(lines.length, `finish/${method} has ${lines.length}`).toBeGreaterThanOrEqual(6);
+    }
+  });
+
+  it('no finish line is in the colour voice', () => {
+    // Not a floor — a reachability rule that only looks like a style note.
+    // §16.6: colour "never [fires] as the first line on a `finish`", and a
+    // finish beat produces exactly one line, so a colour finish line can never
+    // be selected at all (select.ts's voiceAllowed). Authoring one would put
+    // dead content inside a floor that is supposed to be live.
+    const colourFinishes = linesOn('finish').filter((line) => line.voice === 'colour');
+    expect(colourFinishes.map((line) => line.id)).toEqual([]);
+  });
+
+  it('decision carries at least 3 lines per verdict', () => {
+    for (const verdict of ['UD', 'SD', 'MD', 'DRAW']) {
+      const lines = linesWhere('decision', 'verdict', verdict);
+      expect(lines.length, `decision/${verdict} has ${lines.length}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('the corner covers all four temperaments x all five tactics (§16.7)', () => {
+    // The floor §16.6 states for `corner` is 10. §16.7 needs more than a floor:
+    // the prompt shows five cards every time it opens, so EVERY cell has to be
+    // fillable or a card renders with no instruction on it. cornerAdvice
+    // degrades to the bare label rather than throwing, which would make this a
+    // silent hole — hence walking all twenty here.
+    for (const temperament of TEMPERAMENTS) {
+      for (const tactic of CORNER_TACTICS) {
+        const line = coachInstruction(pool, temperament, tactic, NEUTRAL_SITUATION, 0.5);
+        expect(line, `no corner line for ${temperament} x ${tactic}`).not.toBeNull();
+      }
+    }
+  });
+
+  it('every corner card line names its tactic and carries no slot', () => {
+    // A card line without a `tacticId` clause would be shown under a tactic it
+    // says nothing about; a card line with a `{SLOT}` would render the template
+    // verbatim, since the prompt has no slot context. Both are caught here
+    // rather than by a reader noticing it in a screenshot.
+    for (const line of linesOn('corner')) {
+      if (!isCardLine(line)) continue;
+      expect(slotsIn(line.text), `corner card line '${line.id}' uses a slot`).toEqual([]);
+    }
+  });
+
+  it('the pool carries at least 60 colour lines', () => {
+    // §16.6's floor table: "plus >=60 lines tagged voice: 'colour'".
+    const colour = pool.filter((line) => line.voice === 'colour');
+    expect(colour.length, `the pool has ${colour.length} colour lines`).toBeGreaterThanOrEqual(60);
+  });
 });
 
 // --- predicates and reachability ---------------------------------------------
 
 describe('every line is one a real bout can actually reach', () => {
-  /** Every fact name each beat kind emits, measured over the sample. */
+  /**
+   * Every fact name each beat kind can be predicated on, measured over the
+   * sample: the beat's own facts, plus the bout-level constants the harness
+   * supplies. Both are real — the selector evaluates a predicate against the
+   * merge — and a line predicating on `temperament` is legitimate for exactly
+   * that reason, even though beats.ts has never heard of it.
+   */
   const factsByKind = new Map<BeatKind, Set<string>>();
-  for (const { beats } of narrated) {
+  for (const { beats, facts: boutFacts } of narrated) {
     for (const beat of beats) {
       let set = factsByKind.get(beat.kind);
       if (!set) factsByKind.set(beat.kind, (set = new Set()));
       for (const fact of Object.keys(beat.facts)) set.add(fact);
+      for (const fact of Object.keys(boutFacts)) set.add(fact);
     }
   }
 
@@ -226,7 +350,9 @@ describe('every line is one a real bout can actually reach', () => {
     // three lines all fire would be demanding luck, not coverage. So lines are
     // grouped by the exact beats they compete for, and a group is only held to
     // the bar once it has four airings per line in it.
-    const allBeats = narrated.flatMap(({ beats }) => beats);
+    const allBeats = narrated.flatMap(({ beats, facts: boutFacts }) =>
+      beats.map((beat) => ({ ...beat, facts: { ...boutFacts, ...beat.facts } })),
+    );
     const groups = new Map<string, NarrationLine[]>();
     for (const line of pool) {
       if (line.id.startsWith('fallback-')) continue;
@@ -262,6 +388,11 @@ function wordCount(text: string): number {
 }
 
 describe('the two voices (§16.6)', () => {
+  // §16.6's ranges are written for the commentary team, and §16.7 puts a third
+  // speaker in the same pool — the coach, on `corner` beats. His lines are held
+  // to the same lengths anyway rather than carved out: the constraint that
+  // actually matters is that a line fits one beat of the feed, and that is the
+  // same constraint whoever is talking.
   it('Ray plays it by play: 6-14 words, present tense', () => {
     for (const line of pool.filter((line) => line.voice === 'pbp')) {
       const words = wordCount(line.text);
@@ -286,6 +417,10 @@ describe('the two voices (§16.6)', () => {
     const all = narrated.flatMap(({ lines }) => lines);
     const share = all.filter((line) => line.voice === 'colour').length / all.length;
     expect(share, `colour share was ${(share * 100).toFixed(1)}%`).toBeGreaterThan(0.15);
+    // The ceiling matters as much as the floor: colour is the second voice, not
+    // the main one, and a pool that fired it every other beat would read as one
+    // man musing rather than as a broadcast.
+    expect(share, `colour share was ${(share * 100).toFixed(1)}%`).toBeLessThan(0.45);
   });
 });
 
@@ -293,19 +428,18 @@ describe('the two voices (§16.6)', () => {
 
 describe('what a bout sounds like', () => {
   it('no line repeats inside a single bout', () => {
-    // The Verify item for this loop, checked over 400 bouts rather than the five
-    // read by eye. Every authored line carries cooldown 'fight' for exactly
-    // this; the fallback pool is 'none' by necessity, and is weighted down so
-    // far that it effectively never wins a contested beat.
-    // Scoped to the kinds this loop authors. The frame kinds narrate from the
-    // unconditional fallback until 7.14 lands their pools, and an unconditional
-    // line is by definition allowed to repeat — `fallback-roundEnd` fires every
-    // round of every bout. 7.14 deletes this scoping.
-    const owned = new Set(Object.keys(ACTION_FLOORS));
-    for (const [n, { beats, lines }] of narrated.entries()) {
+    // The Verify item for 7.13, checked over 400 bouts rather than the five read
+    // by eye. Every authored line carries cooldown 'fight' for exactly this; the
+    // fallback pool is 'none' by necessity, and is weighted down so far that it
+    // effectively never wins a contested beat.
+    //
+    // 7.13 scoped this to the action kinds because the frame kinds still
+    // narrated from the unconditional fallback, which is by definition allowed
+    // to repeat. 7.14 landed those pools, so the scoping is gone and this now
+    // covers every line a bout can fire.
+    for (const [n, { lines }] of narrated.entries()) {
       const seen = new Set<string>();
       for (const line of lines) {
-        if (!owned.has(beats[line.beatIndex].kind)) continue;
         expect(seen.has(line.lineId), `bout ${n} repeated line '${line.lineId}'`).toBe(false);
         seen.add(line.lineId);
       }
@@ -325,17 +459,14 @@ describe('what a bout sounds like', () => {
 
   it('leans on the authored pools rather than the fallbacks', () => {
     // The fallback lines exist to make the selector total, not to narrate. If
-    // they are carrying real load, a predicate somewhere is over-narrow.
-    // Frame kinds have no authored pool until 7.14 and legitimately narrate
-    // from the fallbacks, so this measures only the beats 7.13 owns.
-    const owned = new Set(Object.keys(ACTION_FLOORS));
-    const ownedLines = narrated.flatMap(({ beats, lines }) =>
-      lines.filter((line) => owned.has(beats[line.beatIndex].kind)),
-    );
-    const ownedFallbacks = ownedLines.filter((line) => line.lineId.startsWith('fallback-'));
+    // they are carrying real load, a predicate somewhere is over-narrow. 7.13
+    // scoped this to the action kinds; with 7.14's frame and corner pools in,
+    // it measures the whole bout.
+    const all = narrated.flatMap(({ lines }) => lines);
+    const fallbacks = all.filter((line) => line.lineId.startsWith('fallback-'));
     expect(
-      ownedFallbacks.length / ownedLines.length,
-      `fallbacks carried ${((ownedFallbacks.length / ownedLines.length) * 100).toFixed(2)}% of action beats`,
+      fallbacks.length / all.length,
+      `fallbacks carried ${((fallbacks.length / all.length) * 100).toFixed(2)}% of all beats`,
     ).toBeLessThan(0.02);
   });
 

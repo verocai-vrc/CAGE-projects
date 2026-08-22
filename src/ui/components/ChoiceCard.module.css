@@ -1,0 +1,86 @@
+/* ChoiceCard — §16.7's corner card. Draws only from tokens (§15.8's rule for the
+ * component kit), takes no register and no corner colour: it inherits both from
+ * whatever ancestor it is mounted under, which on fight night is .corner-red
+ * inside .reg-broadcast. */
+
+.root {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  flex: 1 1 220px;
+  min-width: 0;
+  min-height: 44px; /* touch target, as Button */
+  padding: var(--sp-3) var(--sp-4);
+  text-align: left;
+  background: transparent;
+  border: 1px solid var(--hairline);
+  border-left: 3px solid var(--hairline);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease);
+}
+
+.root:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  border-color: var(--text-soft);
+}
+
+.root:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* The recommendation is a rule and a word, never a fill. A filled card would read
+ * as the primary action and make following the corner feel endorsed by the game
+ * rather than by the coach — §16.7's "following good advice is not a buff". */
+.recommended {
+  border-left-color: var(--mark);
+}
+
+.flag {
+  font-family: var(--font-display);
+  font-size: var(--t-1);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  /* --mark-text, not --mark: in The Broadcast --mark is the corner fill at
+   * 4.07:1, which fails AA at this size. §15.2's named failure mode. */
+  color: var(--mark-text);
+}
+
+/* The coach speaking. Quoted rather than italic — an italic face is not in the
+ * three subsets §15.3 ships, and a synthesised oblique is worse than quotes. */
+.instruction {
+  font-size: var(--t-3);
+  line-height: var(--lh-base);
+}
+
+.instruction::before {
+  content: '\201C';
+}
+
+.instruction::after {
+  content: '\201D';
+}
+
+.label {
+  font-family: var(--font-display);
+  font-size: var(--t-2);
+  letter-spacing: var(--track-display);
+  text-transform: uppercase;
+  color: var(--text-soft);
+}
+
+/* The chip is mono because it is a stated cost, and costs are data. */
+.chip {
+  font-family: var(--font-mono);
+  font-size: var(--t-1);
+  line-height: var(--lh-data);
+  color: var(--text-soft);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  padding: 0 var(--sp-1);
+}
