@@ -827,6 +827,7 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
       {pendingMoment !== null && (
         <MomentBar
           kind={pendingMoment.event.kind}
+          seed={`${boutSeed}:moment:${pendingMoment.event.index}`}
           onResolve={(performance, played) => resolveMoment(pendingMoment.event.index, performance, played)}
         />
       )}

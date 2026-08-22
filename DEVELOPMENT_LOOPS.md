@@ -840,6 +840,34 @@ Sequencing rule: **7.1 through 7.3 come first and are not negotiable.** They are
 - Save survives a reload at every point in the loop, including mid-bout.
 - M1 lab gates still hold after 7.2's and 7.3's balance changes.
 
+**Gate outcome (all verify items pass).** Measured, not asserted:
+
+| Check | Result |
+|---|---|
+| §16.9's two split budgets | initial transfer **122.49 / 150KB** gzip; narration chunk **9.83 / 13KB** gzip |
+| Every other §15.9 budget | 7/7 pass — `npm run budget`, from a real build |
+| §16.6 coverage matrix | all 13 kinds at or above floor; pool **297 lines, 75 `colour`** against floors of 204 / 60 |
+| Reachability manifest, both directions | green |
+| Replay determinism | a career from one seed reproduces identical opponents, bouts and narration, twice (`tests/bout.spec.ts`) |
+| Purity | `/engine`, `/narration`, and **zero `Math.random` anywhere**; one clock read, in `career/daily.ts` |
+| axe, serious+critical | 0 across all 7 screens |
+| Full career by keyboard alone | title → 25 fights → retirement card, no mouse — and a fight is now a screen, so that includes the walkout, the moments, the skip, the result and the way back |
+| Full career under `prefers-reduced-motion` | 25 fights, whole lines, no walkout |
+| Save survives a reload | at the hub, in camp, **mid-bout**, and on the aftermath |
+| M1 lab gates after 7.2/7.3's balance changes | field-average win rate max **51.4%** (ceiling ~60); finish rate **68.4%** (band 55–85); wrestler beats striker **55.0%** |
+| DOM nodes, busiest player-facing screen | **878 / 1200** — the career card with a full 25-fight ledger |
+| Test suite | 654 green |
+
+**Two defects the gate caught and this loop fixed:**
+
+1. **`Math.random` in `MomentBar`'s risk ladder.** Its comment argued it was UI-local — "it decides how well the player performed, never whether the moment was won" — and that was wrong. A busted climb calls `onResolve(-1)`, which becomes a *persisted* `momentOverride` and re-simulates the bout. So a played moment put a clock-shaped hole in §16.2's "the same career seed replays a whole career", and in §8.5's daily, where two players making identical choices must get identical results. Seeded from the bout seed now.
+2. **The gate item "zero `Math.random`/`Date` outside the daily-date helper" was enforced nowhere.** `eslint.config.js` scopes its purity rules to `/engine` and `/narration`, which is Appendix B's rule and not this one — a whole-`src/` claim cannot be checked by two directory-scoped rules. `tests/purity.spec.ts` now checks it at source, which is how defect 1 was found rather than argued about.
+
+**Two findings handed forward to M8:**
+
+- **The career card is the new busiest screen**, at 878/1200 nodes with a 25-fight ledger, and it is the only screen whose node count grows with play. The driver measured a *fresh* career's card until this loop, which was measuring an empty one; it now measures the card at career length. M8's `#/ladder` and `#/offers` are the next lists that grow.
+- **CSS gzip is at 6.31 / 7KB** with five new screens to come (§16.3's inventory). The raw line has more room (27.26 / 28KB after the dev-surface exclusion), but gzip is the one that binds, and at ~700 bytes of headroom M8 cannot add five screens' worth of new CSS without either reusing the kit far more aggressively than 7.x did or moving the line.
+
 **Exit artifact: M7 is done.** Two people fight, someone calls it, and the player remembers it afterwards.
 
 ---

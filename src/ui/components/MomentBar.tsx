@@ -29,6 +29,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Plate } from './Plate';
 import { Button } from './Button';
 import type { MomentKind, MomentPerformance } from '../../engine/types';
+import { mulberry32, seedFromString, type RNG } from '../../engine/rng';
 import styles from './MomentBar.module.css';
 
 type Mechanic = 'timing' | 'ladder';
@@ -72,10 +73,27 @@ const COPY: Record<MomentKind, MomentCopy> = {
 
 interface MomentBarProps {
   kind: MomentKind;
+  /**
+   * A stream key for this moment's own gamble, unique per bout and per moment
+   * (Loop 7.18).
+   *
+   * The risk ladder rolls to decide whether a climb busts, and that roll used
+   * `Math.random`. It looked local — the engine still decides whether the moment
+   * is WON — but it is not: a bust calls `onResolve(-1)`, which becomes a
+   * persisted `momentOverride` and re-simulates the bout. So an unseeded roll
+   * put a clock-shaped hole in §16.2's "the same career seed replays a whole
+   * career", and in §8.5's daily, where two players making identical choices
+   * have to get identical results.
+   *
+   * Optional so a caller with no bout context (the component gallery) still
+   * renders; without it the ladder falls back to a fixed stream, which is
+   * deterministic and wrong for nobody, because nothing there is replayed.
+   */
+  seed?: string;
   onResolve: (performance: MomentPerformance, played: boolean) => void;
 }
 
-export function MomentBar({ kind, onResolve }: MomentBarProps) {
+export function MomentBar({ kind, seed, onResolve }: MomentBarProps) {
   const copy = COPY[kind];
   const mechanic = MECHANIC[kind];
 
@@ -86,7 +104,7 @@ export function MomentBar({ kind, onResolve }: MomentBarProps) {
         {mechanic === 'timing' ? (
           <TimingBar copy={copy} onResolve={onResolve} />
         ) : (
-          <RiskLadder copy={copy} onResolve={onResolve} />
+          <RiskLadder copy={copy} seed={seed} onResolve={onResolve} />
         )}
       </Plate>
     </div>
@@ -104,6 +122,8 @@ const TARGET_HALF_WIDTH = 0.18; // zone spans centre +/- this, as a fraction
 
 interface MechanicProps {
   copy: MomentCopy;
+  /** This moment's stream key — see MomentBarProps.seed. */
+  seed?: string;
   onResolve: (performance: MomentPerformance, played: boolean) => void;
 }
 
@@ -186,16 +206,25 @@ const RUNG_PERFORMANCE = [0, 0.35, 0.7, 1];
 // Chance the next climb busts, per rung about to be attempted.
 const BUST_CHANCE = [0, 0.15, 0.35, 0.55];
 
-function RiskLadder({ copy, onResolve }: MechanicProps) {
+function RiskLadder({ copy, seed, onResolve }: MechanicProps) {
   const [rung, setRung] = useState(0);
   const [busted, setBusted] = useState(false);
+  // One stream per moment, created once and drawn from per climb — so the
+  // sequence of busts is a function of the seed and the player's choices, and
+  // of nothing else. A ref rather than state: drawing from it must not be a
+  // render, and re-creating it on one would reset the gamble mid-climb.
+  const rngRef = useRef<RNG | null>(null);
+  if (rngRef.current === null) {
+    rngRef.current = mulberry32(seedFromString(`${seed ?? 'moment'}:ladder`));
+  }
 
   function climb() {
-    // The ladder's own gamble is UI-local: it decides how well the player
-    // performed, never whether the moment was won. Math.random is fine here
-    // (this is /ui, not /engine) — the engine roll that actually resolves the
-    // moment stays seeded and deterministic.
-    if (Math.random() < BUST_CHANCE[rung]) {
+    // The ladder's gamble decides how well the player performed, never whether
+    // the moment was won — the engine roll that resolves it is separate and has
+    // always been seeded. This one is seeded too as of Loop 7.18: it feeds a
+    // persisted override, so an unseeded draw here would make a replayed career
+    // diverge from the one that was played.
+    if (rngRef.current!.next() < BUST_CHANCE[rung]) {
       setBusted(true);
       onResolve(-1, true); // pushed too far and got caught
       return;

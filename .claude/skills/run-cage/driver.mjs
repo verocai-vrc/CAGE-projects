@@ -812,6 +812,146 @@ await page.click('#aftermath-screen a[href="#/"] button');
 await page.waitForSelector('#career-screen', { timeout: 10_000 });
 assertGate(true, '7.16: the aftermath hands the player back to the hub');
 
+// === M7 EXIT GATE (Loop 7.18) ==============================================
+//
+// §16's promise, walked end to end: "Two people fight, someone calls it, and the
+// player remembers it afterwards." The three checks below are the three halves
+// of that sentence — the bout is the career's, the commentary reads it, and the
+// ledger keeps it — plus the viewport sweep §16.9 asks for on the feed.
+//
+// Not here, and deliberately: `#/offers` and `#/scout/:i`. §16.3's route table
+// puts both in M8 (Loop 8.5), so the walk goes hub -> the hub's own offer ->
+// fight night, which is every screen M7 built.
+console.log('\n=== M7 EXIT GATE ===\n');
+console.log('--- hub -> offer -> fight night -> aftermath -> ledger, by clicking ---');
+await page.setViewportSize({ width: 1000, height: 900 });
+await page.goto(BASE_URL + '/');
+await page.evaluate(() => localStorage.clear());
+await page.reload();
+await page.waitForSelector('#career-screen');
+await page.click('button:has-text("Skip: random prospect")');
+await page.waitForTimeout(150);
+
+// Three bouts, so the ledger has something to be read back from.
+let m7Fights = 0;
+for (let i = 0; i < 3; i++) {
+  if (!(await playFight(page))) break;
+  m7Fights++;
+}
+assertGate(m7Fights === 3, 'M7: three bouts played entirely by clicking', `${m7Fights} bouts`);
+
+await page.waitForTimeout(900);
+const m7Ledger = await page.evaluate(() => {
+  const raw = localStorage.getItem('cage:save');
+  const history = raw ? JSON.parse(raw).career.fightHistory : [];
+  return history.map((f) => ({
+    seed: f.seed,
+    name: f.opponentName,
+    face: f.opponentFaceCode,
+    headline: f.headline,
+  }));
+});
+assertGate(
+  m7Ledger.length === m7Fights && m7Ledger.every((e) => e.seed && e.name && e.face && e.headline),
+  'M7: every bout left a full ledger entry (§16.5)',
+  `${m7Ledger.length} entries, e.g. "${(m7Ledger[0]?.headline ?? '').slice(0, 60)}"`,
+);
+const hubLedgerRows = await page.evaluate(
+  () => document.querySelectorAll('#career-screen ol li').length,
+);
+assertGate(hubLedgerRows === m7Fights, 'M7: the hub reads the ledger back', `${hubLedgerRows} rows`);
+
+// --- the commentary feed, at three viewports (§16.9) ------------------------
+console.log('\n--- the commentary feed at 360 / 768 / 1280 ---');
+await page.click('#career-screen button:has-text("Accept the offer")');
+await page.waitForSelector('#fight-screen', { timeout: 10_000 });
+await skipWalkout(page);
+// Let a few beats land so the window has all three rows filled.
+const feedDeadline = Date.now() + 40_000;
+while (Date.now() < feedDeadline) {
+  const auto = page.locator('#fight-screen button:has-text("Auto-resolve")');
+  if ((await auto.count()) > 0) await auto.click({ timeout: 2000 }).catch(() => {});
+  const filled = await page.evaluate(() => {
+    const feed = document.querySelector('[aria-label="Commentary"]');
+    if (!feed) return 0;
+    return [...feed.querySelectorAll('p')].filter((n) => (n.textContent ?? '').length > 0).length;
+  });
+  if (filled >= 3) break;
+  await page.waitForTimeout(400);
+}
+
+for (const width of [360, 768, 1280]) {
+  await page.setViewportSize({ width, height: 1000 });
+  await page.waitForTimeout(250);
+  const feed = await page.evaluate(() => {
+    const root = document.querySelector('[aria-label="Commentary"]');
+    if (!root) return null;
+    const rows = [...root.querySelectorAll('p')];
+    return {
+      rows: rows.length,
+      lines: rows.map((n) => n.textContent),
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    };
+  });
+  assertGate(feed !== null && feed.rows === 3, `M7: the feed is three rows at ${width}px`);
+  assertGate(
+    feed !== null && feed.scrollWidth <= feed.clientWidth,
+    `M7: no horizontal scroll on fight night at ${width}px`,
+    feed ? `${feed.scrollWidth} / ${feed.clientWidth}` : 'no feed',
+  );
+  await page.screenshot({ path: path.join(SHOT_DIR, `gate-m7-feed-${width}w.png`), fullPage: true });
+  console.log(`  SCREENSHOT gate-m7-feed-${width}w.png — "${(feed?.lines?.[2] ?? '').slice(0, 70)}"`);
+}
+await page.setViewportSize({ width: 1000, height: 900 });
+
+// The tape is off by default (§16.6) and still agrees with the HUD when opened.
+const tapeState = await page.evaluate(() => {
+  const details = document.querySelector('#fight-screen details');
+  return { present: !!details, open: details?.open ?? null };
+});
+assertGate(
+  tapeState.present && tapeState.open === false,
+  'M7: the tape is present and collapsed by default (§16.6)',
+  JSON.stringify(tapeState),
+);
+
+// Finish the bout, and reload standing on the aftermath — the last screen in
+// the loop without a reload check on it.
+await page.click('#fight-screen button:has-text("Skip to end")');
+await page.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 10_000 });
+await page.click('#fight-screen button:has-text("Result")');
+await page.waitForSelector('#aftermath-screen', { timeout: 10_000 });
+await page.waitForTimeout(900);
+
+const beforeAftermathReload = await page.evaluate(() => {
+  const raw = localStorage.getItem('cage:save');
+  return raw ? JSON.parse(raw).career.fightHistory.length : -1;
+});
+await page.reload();
+await page.waitForTimeout(600);
+const afterAftermathReload = await page.evaluate(() => {
+  const raw = localStorage.getItem('cage:save');
+  return {
+    fights: raw ? JSON.parse(raw).career.fightHistory.length : -1,
+    screen: document.querySelector('[id$="-screen"]')?.id ?? 'none',
+  };
+});
+// §16.2: the aftermath's deltas are SESSION state and are gone on reload, so
+// the right behaviour is to land on the hub with the career intact — not to
+// render a report screen with nothing to report.
+assertGate(
+  afterAftermathReload.fights === beforeAftermathReload,
+  'M7: the career survives a reload taken on the aftermath',
+  `${beforeAftermathReload} fights -> ${afterAftermathReload.fights}`,
+);
+assertGate(
+  afterAftermathReload.screen === 'career-screen',
+  'M7: a reload on the aftermath resolves to the hub, not to an empty report',
+  afterAftermathReload.screen,
+);
+await page.waitForSelector('#career-screen');
+
 console.log('\n--- full career by keyboard alone ---');
 await page.goto(BASE_URL + '/');
 await page.evaluate(() => localStorage.clear());
