@@ -4,7 +4,6 @@ import { useHashRoute } from './router';
 import { FightScreen } from './ui/screens/FightScreen';
 import { CampScreen } from './ui/screens/CampScreen';
 import { CareerScreen } from './ui/screens/CareerScreen';
-import { CareerCardScreen } from './ui/screens/CareerCardScreen';
 import { AftermathScreen } from './ui/screens/AftermathScreen';
 import { ChargenWrapper } from './ui/screens/ChargenWrapper';
 import { Sprite } from './ui/sprite/Sprite';
@@ -16,9 +15,23 @@ import { Sprite } from './ui/sprite/Sprite';
 // a §15.9 JS-delta ceiling of 20KB. A dynamic import moves them into their own
 // chunks: still reachable at their routes, no longer part of what a player
 // downloads to reach fight night. See scripts/check-budgets.mjs for the numbers.
+//
+// Loop 7.17 adds `#/card`, and it is a PLAYER route rather than a developer one,
+// so the reasoning has to be its own. §16.9: "A route-split chunk is strictly
+// better than a larger download for a screen the player may not reach for a
+// minute." The retirement card is exactly that screen — most sessions never
+// reach it, and the ones that do arrive after twenty minutes at a static
+// summary, which is the cheapest possible place in the game to spend a chunk
+// fetch. It is also now the heaviest screen in the build: §16.5's ledger renders
+// a row and a portrait per fight, up to the 25-fight cap.
+//
+// This is the trade §15.9 refused for character creation at Loop 6.12 — "a
+// loading state on the first thing every new career does" — and the difference
+// is which end of the run it sits at.
 const DEFERRED_SCREENS: Record<string, () => Promise<{ default: ComponentType }>> = {
   '/lab': () => import('./lab/LabScreen').then((m) => ({ default: m.LabScreen })),
   '/kit': () => import('./ui/screens/KitScreen').then((m) => ({ default: m.KitScreen })),
+  '/card': () => import('./ui/screens/CareerCardScreen').then((m) => ({ default: m.CareerCardScreen })),
 };
 
 /** Loads a deferred screen's chunk on first navigation to its route. Renders a
@@ -51,7 +64,6 @@ function Routed() {
   // hub. §16.3's full route table and its `resolveRoute` rule are Loop 8.1's.
   if (route === '/aftermath') return <AftermathScreen />;
   if (route === '/camp') return <CampScreen />;
-  if (route === '/card') return <CareerCardScreen />;
   if (route === '/chargen') return <ChargenWrapper />;
 
   return <CareerScreen />;

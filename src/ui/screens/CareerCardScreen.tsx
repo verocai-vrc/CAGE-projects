@@ -17,6 +17,8 @@ import { Button } from '../components/Button';
 import { FormRow } from '../components/FormRow';
 import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
+import { Ledger } from '../components/Ledger';
+import { deriveRival, highlightsOf, ledgerOf } from '../../career/ledger';
 import { Stamp } from '../components/Stamp';
 import styles from './CareerCardScreen.module.css';
 
@@ -37,6 +39,9 @@ export function CareerCardScreen() {
 
   const { player, fightHistory } = career;
   const wear = faceWear(player, player.record, fightHistory);
+  const ledger = ledgerOf(fightHistory, player.id);
+  const rival = deriveRival(fightHistory, player.id);
+  const highlights = highlightsOf(fightHistory, player.id);
 
   async function copyShareText() {
     const text = formatShareText(card!, player!.name);
@@ -80,6 +85,34 @@ export function CareerCardScreen() {
         <FormRow label="Career purse" value={`$${card.purse.toLocaleString('en-US')}`} />
         <FormRow label="Grade" value={card.grade} />
       </Sheet>
+
+      {/* §8.5, finally: "three highlight fight-moments" and "the rival you never
+          beat". Both derived from the ledger — nothing extra is persisted to
+          produce either. */}
+      {highlights.length > 0 && (
+        <Sheet title="Three you remember">
+          {highlights.map((summary, i) => (
+            <p key={i}>{summary.headline}</p>
+          ))}
+        </Sheet>
+      )}
+
+      {rival && (
+        <Sheet title="The one that got away">
+          <p>
+            {rival.nickname ? `${rival.name} “${rival.nickname}”` : rival.name} —{' '}
+            {rival.meetings - rival.losses}-{rival.losses} in{' '}
+            {rival.meetings} {rival.meetings === 1 ? 'meeting' : 'meetings'}.
+          </p>
+          {rival.headline && <p>{rival.headline}</p>}
+        </Sheet>
+      )}
+
+      {ledger.length > 0 && (
+        <Sheet title="The record" variant="carbon">
+          <Ledger entries={ledger} />
+        </Sheet>
+      )}
 
       <Sheet title="Shareable result" variant="carbon">
         <pre class={styles.shareText}>{formatShareText(card, player.name)}</pre>

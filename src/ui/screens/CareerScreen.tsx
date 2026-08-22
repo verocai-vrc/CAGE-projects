@@ -23,6 +23,7 @@ import { originRng, rollCareerSeed } from '../../career/seed';
 import { buildDailySetup, todayDateString } from '../../career/daily';
 import { sponsorPurseMultiplier } from '../../career/life';
 import { newActiveBout } from '../../career/bout';
+import { deriveRival, ledgerOf } from '../../career/ledger';
 import { useCageStore } from '../../state/store';
 import { navigate } from '../../router';
 import { Button } from '../components/Button';
@@ -31,6 +32,7 @@ import { FormRow } from '../components/FormRow';
 import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
 import { Stamp } from '../components/Stamp';
+import { Ledger } from '../components/Ledger';
 
 export function CareerScreen() {
   const career = useCageStore((s) => s.career);
@@ -110,7 +112,8 @@ export function CareerScreen() {
   const offer = offerQuality(
     career.ranking, career.hype, balance, sponsorPurseMultiplier(career.lifeBars),
   );
-  const lastSummary = career.fightHistory[career.fightHistory.length - 1] ?? null;
+  const ledger = ledgerOf(career.fightHistory, career.player.id);
+  const rival = deriveRival(career.fightHistory, career.player.id);
 
   return (
     <Screen register="file" id="career-screen" eyebrow="Career file" title={career.player.name} plate="home">
@@ -162,16 +165,28 @@ export function CareerScreen() {
         </Sheet>
       )}
 
-      {lastSummary && (
-        <Sheet variant="carbon" title="Last time out">
+      {/* §16.5's ledger. Five on the hub — enough to recognise the run without
+          turning the career file into a scrolling feed; the career card shows
+          the whole thing. */}
+      {ledger.length > 0 && (
+        <Sheet variant="carbon" title="Recent fights">
+          <Ledger entries={ledger} limit={5} />
+        </Sheet>
+      )}
+
+      {/* §8.5's "rival you never beat", promised since M3 and derived here from
+          the ledger rather than tracked. */}
+      {rival && (
+        <Sheet title="Unfinished business">
           <FormRow
-            label="Result"
-            value={
-              lastSummary.winnerId === null
-                ? `Draw by ${lastSummary.method}`
-                : `${lastSummary.winnerId === career.player.id ? 'Win' : 'Loss'} by ${lastSummary.method}, round ${lastSummary.endRound}`
-            }
+            label="Rival"
+            value={rival.nickname ? `${rival.name} “${rival.nickname}”` : rival.name}
           />
+          <FormRow
+            label="Record against"
+            value={`${rival.meetings - rival.losses}-${rival.losses} in ${rival.meetings} ${rival.meetings === 1 ? 'meeting' : 'meetings'}`}
+          />
+          {rival.headline && <p>{rival.headline}</p>}
         </Sheet>
       )}
     </Screen>

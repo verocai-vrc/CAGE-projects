@@ -1,0 +1,85 @@
+/* Ledger — §16.5's record of who the player fought, and what was said about it.
+ *
+ * A ruled list on the File's paper: this is a page in a career file, not a feed.
+ * Every colour is a token pair tokens.css already measures — the result letter
+ * uses the register's own mark rather than a corner colour, because the ledger
+ * is read on paper (The File) where the corner-text variants are the wrong
+ * correction (§15.2, and the defect Loop 6.12 found). */
+
+.root {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1.5rem 32px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.row:last-child {
+  border-bottom: none;
+}
+
+/* The headline spans the full width under the name, so a long sentence wraps
+ * into the row rather than squeezing the columns. */
+.headline {
+  grid-column: 1 / -1;
+  font-size: var(--t-2);
+  line-height: var(--lh-base);
+  color: var(--text-soft);
+}
+
+/* A loss and a draw are the default here, so only a win carries a class — the
+ * component falls back to no modifier for the other two rather than repeating
+ * the inherited colour twice. */
+.result {
+  font-family: var(--font-mono);
+  font-size: var(--t-3);
+  font-weight: 700;
+  color: var(--text-soft);
+}
+
+.win { color: var(--mark-text); }
+
+.face {
+  display: block;
+  line-height: 0;
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  min-width: 0;
+}
+
+.name {
+  font-family: var(--font-display);
+  font-size: var(--t-3);
+  letter-spacing: var(--track-display);
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.nickname {
+  font-size: var(--t-2);
+  color: var(--text-soft);
+}
+
+/* Mono, because a method and a round number are data. */
+.method {
+  font-family: var(--font-mono);
+  font-size: var(--t-1);
+  line-height: var(--lh-data);
+  color: var(--text-soft);
+}
+
+.empty {
+  color: var(--text-soft);
+}

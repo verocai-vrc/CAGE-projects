@@ -659,6 +659,13 @@ export function simulateFight(
       scorecardTotals,
       knockdownsA,
       knockdownsB,
+      // §16.5's ledger fields. Empty here for the same reason `seed` is: the
+      // engine has fighter A and fighter B, not a player and an opponent, and
+      // it has never heard of narration. career/bout.ts stamps all four.
+      opponentName: '',
+      opponentFaceCode: '',
+      opponentNickname: null,
+      headline: '',
     },
   };
 }

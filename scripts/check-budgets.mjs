@@ -183,13 +183,33 @@ if (narrationChunks.length > 0) {
 }
 
 // --- CSS -------------------------------------------------------------------
-// Every stylesheet the build emits, entry and route chunks together: a player
-// who reaches a lazily-styled screen still pays for it, and §15.9's CSS line is
-// a ceiling on the whole design system, not on one chunk of it.
-const cssFiles = distFiles.filter((f) => extname(f) === '.css');
+// Every stylesheet a PLAYER can download: the entry chunk plus any lazily-loaded
+// route on a player's path — reaching a lazily-styled screen still costs them.
+//
+// Corrected at Loop 7.17. The rule used to be "every stylesheet the build
+// emits", which was the same rule while the only lazy routes were the two
+// developer surfaces (§10's balance lab and Loop 6.2's component gallery).
+// 7.17 route-split `#/card`, so the two kinds of lazy chunk now have to be told
+// apart — and when they are, the developer ones stop counting, exactly as they
+// already do for §15.9's node ceiling, which driver.mjs marks "[dev surface,
+// outside the ceiling]". A gallery that renders every component twice to be
+// compared is not part of the design system a player downloads.
+//
+// This is not a relaxation: §15.9's ceiling is unchanged at 28KB raw / 7KB
+// gzip. It is the same exclusion applied to both budgets instead of one.
+const DEV_ONLY_CHUNKS = [/^LabScreen-/, /^KitScreen-/];
+const isDevOnly = (f) => DEV_ONLY_CHUNKS.some((pattern) => pattern.test(basename(f)));
+const cssFiles = distFiles.filter((f) => extname(f) === '.css' && !isDevOnly(f));
 const cssRaw = cssFiles.reduce((sum, f) => sum + statSync(f).size, 0);
 const cssGzip = cssFiles.reduce((sum, f) => sum + gzipSync(readFileSync(f), { level: 9 }).length, 0);
-check('CSS (raw)', cssRaw, BUDGETS.cssRaw, cssFiles.map((f) => basename(f)).join(', '));
+const devCss = distFiles.filter((f) => extname(f) === '.css' && isDevOnly(f));
+check(
+  'CSS (raw)',
+  cssRaw,
+  BUDGETS.cssRaw,
+  cssFiles.map((f) => basename(f)).join(', ') +
+    (devCss.length ? `; ${devCss.length} dev-surface stylesheet(s) excluded` : ''),
+);
 check('CSS (gzip)', cssGzip, BUDGETS.cssGzip);
 
 // --- fonts -----------------------------------------------------------------

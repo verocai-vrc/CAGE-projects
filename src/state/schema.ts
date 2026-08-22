@@ -133,6 +133,13 @@ export const FightSummarySchema = z.object({
   scorecardTotals: z.array(z.object({ judgeId: z.string(), a: z.number(), b: z.number() })),
   knockdownsA: z.number().int().min(0),
   knockdownsB: z.number().int().min(0),
+  // Loop 7.17 (§16.5): the ledger. Bounded rather than free strings — a
+  // headline is one narration line and a name is a name, and an unbounded field
+  // in a save is how a save stops being ~3KB across a career.
+  opponentName: z.string().max(60),
+  opponentFaceCode: z.string().max(24),
+  opponentNickname: z.string().max(40).nullable(),
+  headline: z.string().max(140),
 });
 
 export const FightResultSchema = z.object({

@@ -35,6 +35,7 @@ import { sponsorPurseMultiplier } from '../../career/life';
 import { classifyCut, initialCutProgress } from '../../career/weightcut';
 import { careerRng } from '../../career/seed';
 import { runBout, type ActiveBout } from '../../career/bout';
+import { headlineFrom, withLedger } from '../../career/ledger';
 import { useCageStore, type AftermathReport, type CareerState } from '../../state/store';
 import { resolveGym } from '../../career/gym';
 import { currentRoute, navigate } from '../../router';
@@ -637,7 +638,14 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
    */
   function finishBout() {
     const injuryRng = careerRng(career.seed, 'injury', bout.index);
-    const after = applyAftermath(career, fighterA, result, offer, balance, injuryRng);
+    // §16.5's ledger, stamped from the narration the player actually read. On
+    // the degraded path (§16.6, pool failed to load) the headline is empty and
+    // the entry still records who it was and what happened.
+    const filed = withLedger(result, {
+      opponent: fighterB,
+      headline: narration ? headlineFrom(beats, narration) : '',
+    });
+    const after = applyAftermath(career, fighterA, filed, offer, balance, injuryRng);
     const retired = checkRetirement(after, balance);
     const outcome: 'win' | 'loss' | 'draw' =
       result.winnerId === fighterA.id ? 'win' : result.winnerId === fighterB.id ? 'loss' : 'draw';

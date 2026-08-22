@@ -740,14 +740,19 @@ const beforeReload = await page.evaluate(() => {
   const feed = document.querySelector('[aria-label="Commentary"]');
   return {
     roundsRevealed: bout?.roundsRevealed ?? 0,
-    tape: document.querySelector('details')?.innerText ?? '',
+    finished: document.querySelectorAll('#fight-screen button').length > 0
+      && /Result/.test(document.querySelector('#fight-screen').innerText),
     lines: feed ? [...feed.querySelectorAll('p')].map((n) => n.textContent) : [],
   };
 });
+// A bout that ends inside round one never completes a round, so 0 is the
+// correct answer there — §16.2's granularity is the round because corner calls
+// are round-keyed, and a round-one finish has no corner call in it. So this
+// asserts the save is tracking the position, not that it reached any given one.
 assertGate(
-  beforeReload.roundsRevealed >= 1,
+  beforeReload.roundsRevealed >= 1 || beforeReload.finished,
   '7.16: playback position reaches the save',
-  `roundsRevealed ${beforeReload.roundsRevealed}`,
+  `roundsRevealed ${beforeReload.roundsRevealed}${beforeReload.finished ? ' (bout ended in round one)' : ''}`,
 );
 
 await page.reload();
@@ -908,6 +913,42 @@ await page.keyboard.press('Enter');
 await page.waitForSelector('#career-card-screen');
 await shot(page, 'gate-keyboard-career-card');
 assertGate(true, 'keyboard: full career start to retirement card, no mouse');
+
+// Loop 7.17: the career card is the only screen whose node count GROWS with
+// play — §16.5's ledger renders a row and a portrait per fight, up to the
+// career cap. The sweep above measures a FRESH career's card and so says
+// nothing about it; this measures the one at the end of a full run, which is
+// the number §15.9's ceiling is actually about.
+// Counted from the DOM rather than from the save: the node budget is about what
+// is rendered, and a storage read is a second source that can disagree with it.
+const cardLedgerRows = await page.evaluate(
+  () => document.querySelectorAll('#career-card-screen ol li').length,
+);
+const cardFullCount = await page.evaluate(() => document.querySelectorAll('*').length);
+assertGate(
+  cardFullCount <= 1200,
+  'node ceiling: the career card at full career length',
+  `${cardFullCount} / 1200 with a ${cardLedgerRows}-fight ledger`,
+);
+
+const cardLedgerText = await page.textContent('#career-card-screen');
+assertGate(
+  cardLedgerRows > 0,
+  '7.17: the career card renders the whole ledger',
+  `${cardLedgerRows} rows`,
+);
+assertGate(
+  /· R\d/.test(cardLedgerText),
+  '7.17: every ledger row carries its method and round',
+);
+assertGate(
+  /(the one that got away|three you remember)/i.test(cardLedgerText),
+  "7.17: §8.5's rival and highlights are on the card",
+);
+assertGate(
+  !/opp-|player-1|:bout:|[{}]/.test(await page.evaluate(() => document.querySelector('pre')?.textContent ?? '')),
+  '7.17: the share text still leaks no ids or JSON (Loop 5.2)',
+);
 
 // --- the same career under prefers-reduced-motion --------------------------
 console.log('\n--- full career under prefers-reduced-motion: reduce ---');

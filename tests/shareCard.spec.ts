@@ -40,6 +40,10 @@ function fightSummary(overrides: Partial<FightSummary>): FightSummary {
     scorecardTotals: [],
     knockdownsA: 0,
     knockdownsB: 0,
+    opponentName: 'Fixture Opponent',
+    opponentFaceCode: '000000000000',
+    opponentNickname: null,
+    headline: '',
     ...overrides,
   };
 }

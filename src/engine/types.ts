@@ -187,6 +187,27 @@ export interface FightSummary {
   // from FightSummary + condition.injuries, never a persisted wear object).
   knockdownsA: number;
   knockdownsB: number;
+
+  // --- the ledger (§16.5, Loop 7.17) ----------------------------------------
+  //
+  // "What makes the player remember beating them six fights later." Four
+  // compact fields, and every one of them is written by the CAREER, not by the
+  // engine — `simulateFight` knows there are two fighters and not which of them
+  // the player is, exactly as it does not know the seed it was handed. Both are
+  // stamped one layer up, in career/bout.ts.
+  //
+  // The engine therefore emits empty strings here, the same way it emits
+  // `seed: ''`. §2's rule is untouched: no event log, no `Beat[]`, no
+  // `WearLayers` is ever persisted — this is what makes remembering a fight
+  // affordable without any of them.
+
+  /** The opponent's name, as it read on the night. */
+  opponentName: string;
+  /** Their `FaceCode`, so the ledger can show the face and not just the name. */
+  opponentFaceCode: string;
+  opponentNickname: string | null;
+  /** The narration line that fired at the bout's highest-salience beat. */
+  headline: string;
 }
 
 // simulateFight's return value — the engine's public output (DESIGN.md §4.4).
