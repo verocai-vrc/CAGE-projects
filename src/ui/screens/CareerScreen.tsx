@@ -165,6 +165,24 @@ export function CareerScreen() {
         </Sheet>
       )}
 
+      {/* Loop 8.1 (§16.3 row 6): the hub is where a run branches, so it is the
+          screen that has to name the branches. One is missing and it is the
+          reason the driver typed a hash to reach the card mid-career: §16.3
+          lists the card's entry as "retirement; hub (active career)", and only
+          the retired half was ever built.
+          Loop 8.4's `#/life`, 8.5's `#/offers`, 8.6's `#/ladder` and 8.8's
+          `#/settings` join this row as they are built. A "quit to title" belongs
+          here too and is deliberately absent: `#/` still renders this screen
+          until Loop 8.2 builds `TitleScreen`, so the control would be a link
+          back to where the player already is. */}
+      {!career.retired && (
+        <Sheet title="Elsewhere">
+          <a href="#/card">
+            <Button variant="ghost">Career card</Button>
+          </a>
+        </Sheet>
+      )}
+
       {/* §16.5's ledger. Five on the hub — enough to recognise the run without
           turning the career file into a scrolling feed; the career card shows
           the whole thing. */}

@@ -33,9 +33,20 @@ interface RevealScreenProps {
   origin: Origin;
   face: string;
   onBeginCareer: () => void;
+  /**
+   * Loop 8.1 (§16.3 row 5): "← re-roll the montage". The reveal is the last
+   * screen before a career is committed and it was the last screen with no way
+   * out — a player who read their statline and did not like it had the URL bar
+   * and nothing else.
+   *
+   * It is a callback rather than a `back` href because the reveal is a step
+   * inside `ChargenWrapper` rather than a route of its own: going back means
+   * discarding the six choices, not changing the hash.
+   */
+  onRedoMontage: () => void;
 }
 
-export function RevealScreen({ origin, face, onBeginCareer }: RevealScreenProps) {
+export function RevealScreen({ origin, face, onBeginCareer, onRedoMontage }: RevealScreenProps) {
   const attributes = attributesFromOrigin(origin);
   const pillars = computePillars(attributes);
   const values = [pillars.striking, pillars.grappling, pillars.durability, pillars.mind];
@@ -67,6 +78,9 @@ export function RevealScreen({ origin, face, onBeginCareer }: RevealScreenProps)
 
       <Button variant="primary" block onClick={onBeginCareer}>
         Begin pro career
+      </Button>
+      <Button variant="ghost" block onClick={onRedoMontage}>
+        Run the montage again
       </Button>
     </Screen>
   );

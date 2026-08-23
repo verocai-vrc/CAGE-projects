@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
-import { useHashRoute } from './router';
+import { currentRoute, navigate, useHashRoute } from './router';
+import { HUB_ROUTE, resolveRoute, TITLE_ROUTE } from './routes';
+import { useCageStore } from './state/store';
 import { FightScreen } from './ui/screens/FightScreen';
 import { CampScreen } from './ui/screens/CampScreen';
 import { CareerScreen } from './ui/screens/CareerScreen';
@@ -55,17 +57,69 @@ function DeferredScreen({ route }: { route: string }) {
   return <Screen />;
 }
 
+/**
+ * Loop 8.1 (§16.3): "the route is derived, never trusted."
+ *
+ * Every screen used to carry its own precondition as a `useEffect` that
+ * redirected AFTER it had rendered — and four screens carried none at all. The
+ * hash is now run through `resolveRoute` before anything mounts, so an illegal
+ * route never renders even once, and the hash is corrected to match what is on
+ * screen (with `replace`, because a redirect is a state and not a place the
+ * player visited).
+ *
+ * The correction runs in an effect rather than during render because writing to
+ * `location` is a side effect; the render itself uses the resolved route
+ * immediately, so there is no frame where the illegal screen is visible.
+ */
+function useResolvedRoute(): string {
+  const stale = useHashRoute();
+  const career = useCageStore((s) => s.career);
+  const hasAftermath = useCageStore((s) => s.lastAftermath !== null);
+
+  // The race Loop 7.16 documented inside `FightScreen`, inherited here along
+  // with the answer to it. `finishBout` clears `activeBout` and navigates to
+  // `#/aftermath` in one handler: the store write re-renders this tree BEFORE
+  // the browser delivers `hashchange`, so `useHashRoute`'s state still says
+  // `/fight` while the bout it needs is already gone — and the resolver would
+  // "correct" that to the hub, over the top of the result the player is on their
+  // way to.
+  //
+  // `location.hash` is already `#/aftermath` at that moment; it is the EVENT
+  // that lags, not the value. Reading it directly during render is what makes a
+  // navigation in flight win over a state change that races it, and it costs
+  // nothing: `useHashRoute` still drives the re-render, this just reads the
+  // fresher of the two sources it is choosing between.
+  const requested = currentRoute() || stale;
+
+  const resolved = resolveRoute(career, requested, { hasAftermath });
+
+  useEffect(() => {
+    if (resolved === requested) return;
+    navigate(resolved, { replace: true });
+  }, [resolved, requested]);
+
+  return resolved;
+}
+
 function Routed() {
-  const route = useHashRoute();
+  const route = useResolvedRoute();
 
   if (route in DEFERRED_SCREENS) return <DeferredScreen route={route} />;
   if (route === '/fight') return <FightScreen />;
-  // Loop 7.16: the career's own loop now runs hub -> #/fight -> #/aftermath ->
-  // hub. §16.3's full route table and its `resolveRoute` rule are Loop 8.1's.
+  // Loop 7.16: the career's own loop runs hub -> #/fight -> #/aftermath -> hub.
   if (route === '/aftermath') return <AftermathScreen />;
   if (route === '/camp') return <CampScreen />;
   if (route === '/chargen') return <ChargenWrapper />;
 
+  // `#/hub` is §16.3's canonical hub route and `#/` is the title. Loop 8.2
+  // builds `TitleScreen`; until it does, `#/` renders the career file's
+  // no-career branch, which is §16.3's own description of the title row — "*is*
+  // the empty state." `resolveRoute` already sends a career-bearing player from
+  // `#/` nowhere, so both routes land here and the screen shows the right half.
+  if (route === HUB_ROUTE || route === TITLE_ROUTE) return <CareerScreen />;
+
+  // Unreachable: resolveRoute only ever returns a key from its own table, and
+  // every key above is handled. Rendering the title is the safe terminal.
   return <CareerScreen />;
 }
 

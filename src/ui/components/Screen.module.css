@@ -51,10 +51,44 @@
 /* The scene plate (§15.6) sits behind the header's own text, never behind
  * the body content below — ScenePlate.module.css positions itself absolute
  * within this relative anchor and stays at z-index 0. */
+.back,
 .eyebrow,
 .title {
   position: relative;
   z-index: 1;
+}
+
+/* Loop 8.1 (§16.3): the back path, in the mono administrative voice the eyebrow
+ * already speaks — it borrows that voice rather than inventing a token, which is
+ * what keeps five more screens' worth of M8 CSS inside §16.9's gzip headroom.
+ * `--text` rather than `--text-soft` because it is an interactive control and
+ * has to clear 4.5:1 in both registers; the eyebrow beside it is static text. */
+.back {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: var(--t-1);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--text);
+  text-decoration: none;
+  margin-bottom: var(--sp-3);
+  /* ≥44px tall including the margin below, so it is a real touch target at
+   * 360px without a box that reads as a button (§15.8: this is an annotation). */
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) 0;
+}
+
+/* The <button> variant is the same annotation, so it must not arrive wearing
+ * native form chrome. `text-align: left` because a button centres by default and
+ * the anchor beside it does not. */
+button.back {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+}
+
+.back:hover {
+  text-decoration: underline;
 }
 
 .eyebrow {

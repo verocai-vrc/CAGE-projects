@@ -31,6 +31,23 @@ interface ScreenProps {
    * behind the body content below it, so it can never sit under dense data.
    */
   plate?: ScenePlateName;
+  /**
+   * Loop 8.1 (§16.3): the named back path. "Every screen below has a named back
+   * path; that is a hard requirement of this section, not a nicety."
+   *
+   * It lives here rather than in each screen for the same reason the register
+   * class does — every screen roots in `Screen`, so putting it here is what
+   * makes the requirement structural instead of a promise four screens already
+   * broke. Fight night is the one screen that omits it, by design (§16.3: "the
+   * one irreversible screen in the game").
+   *
+   * An `href` renders a real `<a>`, because a route change must middle-click,
+   * focus, and read to a screen reader as a link. An `onClick` renders a
+   * `<button>` instead, for a screen whose "back" is a step within itself rather
+   * than a route — chargen's six moments are one route with several steps, and a
+   * link to the route it is already on would be a lie (§16.3 rows 3–5).
+   */
+  back?: { label: string; href: string; onClick?: never } | { label: string; href?: never; onClick: () => void };
   children: ComponentChildren;
 }
 
@@ -39,7 +56,7 @@ const REGISTER_CLASS: Record<Register, string> = {
   broadcast: 'reg-broadcast',
 };
 
-export function Screen({ register, id, eyebrow, title, wide, plate, children }: ScreenProps) {
+export function Screen({ register, id, eyebrow, title, wide, plate, back, children }: ScreenProps) {
   const classes = [
     styles.root,
     REGISTER_CLASS[register],
@@ -54,9 +71,22 @@ export function Screen({ register, id, eyebrow, title, wide, plate, children }: 
   return (
     <div id={id} class={classes}>
       <div class={styles.column}>
-        {(title || eyebrow) && (
+        {(title || eyebrow || back) && (
           <header class={styles.header}>
             {plate && <ScenePlate plate={plate} />}
+            {/* Above the eyebrow, in the mono administrative voice: on a filed
+                document the route back is a marginal annotation, not a control
+                competing with the title. */}
+            {back &&
+              (back.href !== undefined ? (
+                <a class={styles.back} href={`#${back.href}`}>
+                  <span aria-hidden="true">←</span> {back.label}
+                </a>
+              ) : (
+                <button type="button" class={styles.back} onClick={back.onClick}>
+                  <span aria-hidden="true">←</span> {back.label}
+                </button>
+              ))}
             {eyebrow && <span class={styles.eyebrow}>{eyebrow}</span>}
             {title && <h1 class={styles.title}>{title}</h1>}
           </header>

@@ -41,6 +41,50 @@ async function shot(page, label) {
 // every unplayed moment — so a scripted career is the same career a player
 // would get, just without the 50 seconds of prose.
 
+// --- Loop 8.1: resolveRoute and the end of dead ends -----------------------
+//
+// §16.3's verify: "reach and leave every screen by clicking only — zero
+// `page.goto` calls remain in the driver except the initial load." The gotos
+// that remain below are the ones that are not navigation: a cold open (clear
+// storage, load the app fresh), a reload, and the gate sections that
+// deliberately deep-link to a route to prove `resolveRoute` handles arriving
+// cold at it. Those are the point of the check, not an evasion of it.
+//
+// Everything that used to be a *navigation* by hash is a click now, which is
+// only possible because every screen finally has a control that performs it.
+
+/**
+ * Leave whatever screen we are on for the career hub, by clicking.
+ *
+ * Three affordances reach it and which one is present depends on the screen:
+ * `Screen`'s back path (camp, the card, the lab), the aftermath's primary
+ * button, or the hub link on a screen that renders one. Trying them in order
+ * means a caller does not have to know where it is.
+ */
+async function goHub(p) {
+  const exits = [
+    '#camp-screen a[href="#/hub"]',
+    '#career-card-screen a[href="#/hub"]',
+    '#aftermath-screen a[href="#/hub"] button',
+    '#fight-screen a[href="#/hub"] button',
+    '#lab-screen a[href="#/hub"]',
+    'a[href="#/hub"]',
+  ];
+  for (const selector of exits) {
+    const exit = p.locator(selector).first();
+    if ((await exit.count()) > 0) {
+      await exit.click();
+      await p.waitForSelector('#career-screen', { timeout: 10_000 });
+      return true;
+    }
+  }
+  // Already on the hub is a legitimate answer, not a failure.
+  if ((await p.locator('#career-screen').count()) > 0) return true;
+  console.error('NAVIGATION FAIL: no clickable way back to the hub from this screen');
+  process.exitCode = 1;
+  return false;
+}
+
 /** Dismiss §15.7's walkout, which is skippable by any input. */
 async function skipWalkout(p) {
   const walkout = await p.locator('[class*="Walkout"], [class*="walkout"]').count();
@@ -64,7 +108,7 @@ async function playFight(p) {
   await p.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 10_000 });
   await p.click('#fight-screen button:has-text("Result")');
   await p.waitForSelector('#aftermath-screen', { timeout: 10_000 });
-  await p.click('#aftermath-screen a[href="#/"] button, #aftermath-screen a[href="#/card"] button');
+  await p.click('#aftermath-screen a[href="#/hub"] button, #aftermath-screen a[href="#/card"] button');
   await p.waitForTimeout(150);
   return true;
 }
@@ -125,7 +169,7 @@ for (let i = 0; i < 6; i++) {
     .textContent('#chargen-wrapper [class*="caption"]:has-text("Moment")')
     .catch(() => null);
   console.log('moment progress:', momentText);
-  const buttons = page.locator('#chargen-wrapper button');
+  const buttons = page.locator('#chargen-wrapper section button');
   const count = await buttons.count();
   if (count === 0) break;
   await buttons.first().click();
@@ -200,7 +244,10 @@ await shot(page, 'camp-after-resolve');
 // Viewport sweep — §15.9/Loop 6.7: legible and non-scrolling at 360/768/1280,
 // with BudgetSplit's dividers still ≥44px touch targets at mobile width.
 console.log('--- camp screen viewport sweep ---');
-await page.goto(BASE_URL + '/#/camp');
+// Loop 8.1: back to the hub by camp's own back path, then into camp by the
+// hub's own link. Neither existed as a control before this loop.
+await goHub(page);
+await page.click('a[href="#/camp"]');
 await page.waitForSelector('#camp-screen');
 for (const width of [360, 768, 1280]) {
   await page.setViewportSize({ width, height: 900 });
@@ -228,9 +275,7 @@ for (const width of [360, 768, 1280]) {
 await page.setViewportSize({ width: 1000, height: 900 });
 
 console.log('--- back to career, fight loop ---');
-await page.click('a[href="#/"]').catch(() => {});
-await page.goto(BASE_URL + '/#/');
-await page.waitForSelector('#career-screen');
+await goHub(page);
 
 let fightsPlayed = 0;
 for (let i = 0; i < 6; i++) {
@@ -245,7 +290,13 @@ const careerText = await page.textContent('#career-screen');
 console.log('career screen text snapshot:', careerText.replace(/\s+/g, ' ').trim());
 
 console.log('--- career card + share ---');
-await page.goto(BASE_URL + '/#/card');
+// §16.3 row 14's entry column: "retirement; hub (active career)". Only the
+// retired half was built, which is why the driver used to type this hash — Loop
+// 8.1 adds the mid-career link the table always specified.
+// Both branches of the hub link to the card — "View career card" once retired,
+// "Career card" while active — so one selector covers a run of either length.
+await goHub(page);
+await page.click('#career-screen a[href="#/card"]');
 await page.waitForSelector('#career-card-screen');
 await shot(page, 'career-card');
 const cardText = await page.textContent('#career-card-screen');
@@ -255,20 +306,30 @@ console.log('--- fight night, reached from the hub (Loop 7.16) ---');
 // The fixture matchup is gone: `#/fight` with no accepted bout now redirects to
 // the hub. The only way onto this screen is the career's own, which is the
 // point of the loop.
-await page.goto(BASE_URL + '/#/');
-await page.waitForSelector('#career-screen');
+await goHub(page);
 await page.click('#career-screen button:has-text("Accept the offer"), #career-screen button:has-text("Back to the bout")');
 await page.waitForSelector('#fight-screen');
 await shot(page, 'fight-screen-start');
 await page.waitForTimeout(4500);
 await shot(page, 'fight-screen-playing');
 // Leave it unfinished — the gate sections below need a live bout to render.
-await page.goto(BASE_URL + '/#/');
+//
+// Loop 8.1: this stays a `goto`, and it is the one navigation in the driver that
+// has to. §16.3: "Fight night has no back path on purpose... it is the only
+// exception to the back-path rule and it must be the only one." A live bout has
+// no control that leaves it, so the driver cannot click its way out of one, and
+// adding a control so the driver could would delete the exception.
+await page.goto(BASE_URL + '/#/hub');
+await page.waitForSelector('#career-screen');
 
 console.log('--- component kit (#/kit) ---');
 // Loop 6.2's verify: the kit must render correctly in both registers from the same
 // props, and Meter's value column must not jitter as it counts. Both registers are
 // on one page, handed one identical prop set, so a screenshot compares them directly.
+//
+// The kit is a dev surface with no link into it (§16.3 gives the lab the same
+// treatment: "hidden, typed"). Typing the hash is how a player would reach it
+// too, so the goto IS the affordance being tested — but the way OUT is a click.
 await page.goto(BASE_URL + '/#/kit');
 await page.waitForSelector('#kit-screen');
 await page.locator('#kit-file').screenshot({ path: path.join(SHOT_DIR, '15-kit-file.png') });
@@ -360,6 +421,8 @@ if (debutWear.length !== 0) {
 }
 
 console.log('--- lab screen ---');
+// §16.3 row 16: "hidden, typed" going in — so the goto is the entry the table
+// specifies — "← title" coming out, which is new in Loop 8.1.
 await page.goto(BASE_URL + '/#/lab');
 await page.waitForTimeout(500);
 await shot(page, 'lab-screen');
@@ -376,6 +439,179 @@ await page.waitForSelector('#career-screen h1');
 const skipHeader = await page.textContent('#career-screen h1');
 console.log('skip path header:', skipHeader);
 await shot(page, 'skip-path-started');
+
+// ===========================================================================
+// LOOP 8.1 — resolveRoute and the end of dead ends (DESIGN.md §16.3)
+//
+// Two things to prove, and the second is the one that was never true:
+//
+//   1. An illegal or unknown route resolves rather than rendering. The unit
+//      table (tests/routes.spec.ts) asserts the FUNCTION; this asserts the app
+//      is actually wired to it, which is a different claim.
+//   2. Every screen can be reached AND LEFT by clicking. Five screens rendered
+//      no navigation of any kind before this loop — the driver navigated by
+//      hash because there was nothing to click.
+// ===========================================================================
+console.log('\n=== LOOP 8.1 GATE — routing and back paths (§16.3) ===');
+
+// --- resolveRoute is live: illegal routes never render ---------------------
+console.log('\n--- illegal and unknown routes resolve ---');
+{
+  // A career exists at this point (the skip path just started one), so the
+  // legality column is the interesting half of §16.3's table.
+  const routeCases = [
+    { hash: '#/garbage', expectId: '#career-screen', why: 'an unknown route does not silently render the hub it typed' },
+    { hash: '#/offers', expectId: '#career-screen', why: 'a route in §16.3 but not yet built is as unknown as a typo' },
+    { hash: '#/fight', expectId: '#career-screen', why: '#/fight with no active bout (the loop names this case)' },
+    { hash: '#/aftermath', expectId: '#career-screen', why: '#/aftermath with no unacknowledged result' },
+    { hash: '#/camp', expectId: '#camp-screen', why: '#/camp with a career is legal' },
+    { hash: '#/card', expectId: '#career-card-screen', why: '#/card with a career is legal' },
+  ];
+  for (const rc of routeCases) {
+    await page.goto(BASE_URL + '/' + rc.hash);
+    await page.waitForTimeout(250);
+    const rendered = (await page.locator(rc.expectId).count()) > 0;
+    const landedHash = await page.evaluate(() => window.location.hash);
+    assertGate(rendered, rc.why, rc.hash + ' -> ' + landedHash);
+  }
+
+  // The hash is corrected too, not just the render — a stale bookmark still
+  // reading #/garbage in the URL bar is a dead end waiting to be re-opened.
+  // §16.3: the route is derived, never trusted.
+  await page.goto(BASE_URL + '/#/garbage');
+  await page.waitForTimeout(250);
+  const correctedHash = await page.evaluate(() => window.location.hash);
+  assertGate(
+    correctedHash !== '#/garbage',
+    'an illegal route rewrites the hash rather than leaving it wrong',
+    '#/garbage -> ' + correctedHash,
+  );
+}
+
+// --- every screen can be left by clicking ----------------------------------
+console.log('\n--- back paths: reach and leave every screen by clicking ---');
+{
+  // Reached by a click from the hub, left by a click. §16.3's back column, one
+  // row at a time. Fight night is absent on purpose and asserted separately.
+  const walks = [
+    { label: 'camp', into: 'a[href="#/camp"]', id: '#camp-screen' },
+    { label: 'career card', into: '#career-screen a[href="#/card"]', id: '#career-card-screen' },
+  ];
+  for (const walk of walks) {
+    await goHub(page);
+    await page.click(walk.into);
+    await page.waitForSelector(walk.id, { timeout: 10000 });
+    const back = page.locator(walk.id + ' a[href="#/hub"]').first();
+    const hasBack = (await back.count()) > 0;
+    assertGate(hasBack, walk.label + ' renders a back path', walk.id);
+    if (hasBack) {
+      await back.click();
+      const home = await page
+        .waitForSelector('#career-screen', { timeout: 10000 })
+        .then(() => true)
+        .catch(() => false);
+      assertGate(home, walk.label + ' back path returns to the hub by clicking');
+    }
+  }
+
+  // The lab: typed in (§16.3 row 16, "hidden, typed"), clicked out.
+  await page.goto(BASE_URL + '/#/lab');
+  await page.waitForSelector('#lab-screen', { timeout: 10000 });
+  const labBack = page.locator('#lab-screen a[href^="#/"]').first();
+  const labHasBack = (await labBack.count()) > 0;
+  assertGate(labHasBack, 'the lab renders a back path (§16.3 row 16)');
+  if (labHasBack) {
+    await labBack.click();
+    await page.waitForTimeout(250);
+    assertGate((await page.locator('#lab-screen').count()) === 0, 'the lab back path leaves the lab by clicking');
+  }
+
+  // The kit: same treatment. Not in §16.3's table, but a route with no way out
+  // is a dead end whether or not the design names it.
+  await page.goto(BASE_URL + '/#/kit');
+  await page.waitForSelector('#kit-screen', { timeout: 10000 });
+  assertGate(
+    (await page.locator('#kit-screen a[href^="#/"]').count()) > 0,
+    'the component kit renders a back path',
+  );
+}
+
+// --- chargen steps back, one moment at a time ------------------------------
+console.log('\n--- chargen back paths (§16.3 rows 3-5) ---');
+{
+  await page.goto(BASE_URL + '/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('#career-screen');
+  await page.click('a[href="#/chargen"]');
+  await page.waitForSelector('#chargen-wrapper');
+
+  // Row 3: the portrait step leaves chargen entirely ("← new run (abandons)").
+  assertGate(
+    (await page.locator('#chargen-wrapper button:has-text("Title")').count()) > 0,
+    'the portrait step renders a back path (§16.3 row 3)',
+  );
+
+  await page.click('#chargen-wrapper button:has-text("Confirm face")');
+  await page.waitForSelector('#chargen-wrapper [class*="caption"]:has-text("Moment")');
+  const momentOne = await page.textContent('#chargen-wrapper [class*="caption"]:has-text("Moment")');
+
+  // Row 4 at moment 1: back returns to the portrait step, not out of chargen.
+  assertGate(
+    (await page.locator('#chargen-wrapper button:has-text("The mirror")').count()) > 0,
+    'moment 1 steps back to the portrait, not out of chargen (§16.3 row 4)',
+  );
+
+  // Row 4 at moment 2+: back drops the last choice and re-asks it. Index 1 is
+  // the first OPTION button — index 0 is the back control itself.
+  await page.locator('#chargen-wrapper section button').first().click();
+  await page.waitForTimeout(150);
+  const momentTwo = await page.textContent('#chargen-wrapper [class*="caption"]:has-text("Moment")');
+  const stepBack = page.locator('#chargen-wrapper button:has-text("Previous moment")').first();
+  const canStepBack = (await stepBack.count()) > 0;
+  assertGate(canStepBack, 'moment 2 offers a step back to moment 1 (§16.3 row 4)');
+  if (canStepBack) {
+    await stepBack.click();
+    await page.waitForTimeout(150);
+    const momentAfter = await page.textContent('#chargen-wrapper [class*="caption"]:has-text("Moment")');
+    assertGate(
+      momentAfter === momentOne && momentAfter !== momentTwo,
+      'stepping back re-asks the previous moment',
+      momentTwo + ' -> ' + momentAfter,
+    );
+  }
+}
+
+// --- fight night is the ONLY screen with no back path ----------------------
+console.log('\n--- the one exception, and that it stays the only one ---');
+{
+  await page.goto(BASE_URL + '/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('#career-screen');
+  await page.click('button:has-text("Skip: random prospect")');
+  await page.waitForTimeout(200);
+  await page.click('#career-screen button:has-text("Accept the offer")');
+  await page.waitForSelector('#fight-screen', { timeout: 10000 });
+  await skipWalkout(page);
+  await page.waitForTimeout(400);
+
+  // §16.3: "Fight night has no back path on purpose. It is the one irreversible
+  // screen in the game ... it must be the only one."
+  const fightExits = await page.locator('#fight-screen a[href^="#/"]').count();
+  assertGate(fightExits === 0, 'fight night offers no way out of a live bout, by design', fightExits + ' links');
+
+  // The exception is scoped to a LIVE bout: finishing it hands the player on to
+  // the aftermath, which does have one.
+  await page.click('#fight-screen button:has-text("Skip to end")');
+  await page.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 10000 });
+  await page.click('#fight-screen button:has-text("Result")');
+  await page.waitForSelector('#aftermath-screen', { timeout: 10000 });
+  const aftermathExits = await page.locator('#aftermath-screen a[href^="#/"]').count();
+  assertGate(aftermathExits > 0, 'the aftermath hands the player back (§16.3 row 12)', aftermathExits + ' links');
+  await goHub(page);
+}
+
 
 // ===========================================================================
 // M6 EXIT GATE (Loop 6.12)
@@ -407,7 +643,10 @@ const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf-
 // screen", which is a ceiling on what the game renders, not on a gallery that
 // deliberately renders 24 portraits and every component twice to be compared.
 const SCREENS = [
-  { route: '/', id: '#career-screen', label: 'career-hub' },
+  // Loop 8.1: the hub is '/hub' now (§16.3). '/' is the title, which until
+  // Loop 8.2 builds TitleScreen renders the career file's no-career branch —
+  // and `resolveRoute` sends a career-bearing player from '/' on to '/hub'.
+  { route: '/hub', id: '#career-screen', label: 'career-hub', needsCareer: true },
   { route: '/chargen', id: '#chargen-wrapper', label: 'chargen' },
   { route: '/camp', id: '#camp-screen', label: 'camp', needsCareer: true },
   { route: '/card', id: '#career-card-screen', label: 'career-card', needsCareer: true },
@@ -418,7 +657,7 @@ const SCREENS = [
 
 /** Start a career via the skip path so the career-gated screens have state. */
 async function ensureCareer(p) {
-  await p.goto(BASE_URL + '/#/');
+  await p.goto(BASE_URL + '/#/hub');
   await p.waitForSelector('#career-screen');
   const skip = p.locator('button:has-text("Skip: random prospect")');
   if (await skip.count()) {
@@ -436,7 +675,7 @@ async function ensureCareer(p) {
  * adds the bout.
  */
 async function ensureBout(p) {
-  await p.goto(BASE_URL + '/#/');
+  await p.goto(BASE_URL + '/#/hub');
   await p.waitForSelector('#career-screen');
   const accept = p.locator('#career-screen button:has-text("Accept the offer"), #career-screen button:has-text("Back to the bout")');
   if ((await accept.count()) > 0 && !(await accept.first().isDisabled())) {
@@ -585,8 +824,7 @@ await divider.focus();
 for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
 await page.click('#camp-screen button:has-text("Resolve week")');
 await page.waitForTimeout(200);
-await page.goto(BASE_URL + '/#/');
-await page.waitForSelector('#career-screen');
+await goHub(page);
 
 // saveCareer debounces at 500ms — wait past it, the way a real player closing
 // a tab a second later would.
@@ -808,7 +1046,7 @@ assertGate(
   JSON.stringify(savedAfter.seeds),
 );
 
-await page.click('#aftermath-screen a[href="#/"] button');
+await page.click('#aftermath-screen a[href="#/hub"] button');
 await page.waitForSelector('#career-screen', { timeout: 10_000 });
 assertGate(true, '7.16: the aftermath hands the player back to the hub');
 
@@ -985,18 +1223,19 @@ assertGate(weekBefore !== weekAfter, 'keyboard: camp week resolved without a mou
 
 // Fights, by keyboard, until the retirement trigger fires.
 await page.keyboard.press('Escape');
-const kbBackHome = await tabTo(page, (el) => el.href === '#/' || /Back|Career file|CAGE/.test(el.text));
+// Loop 8.1 closes M6's handed-forward finding: "#/camp has no back path, so
+// the keyboard run reaches the hub by hash rather than by control." It has one
+// now — Screen's back path, first in the tab order because it is first in the
+// header — so this is an assertion rather than a NOTE.
+const kbBackHome = await tabTo(page, (el) => el.href === '#/hub' || /Career file/.test(el.text));
 if (kbBackHome) {
   await page.keyboard.press('Enter');
   await page.waitForTimeout(200);
 }
-// CampScreen has no back affordance yet (that is Loop 8.1's job) — fall back to
-// the hash, which is still not a click, and note it in the output.
-if ((await page.locator('#career-screen').count()) === 0) {
-  console.log('  NOTE  #/camp has no keyboard-reachable back path — Loop 8.1 (§16.3) owns that.');
-  await page.goto(BASE_URL + '/#/');
-  await page.waitForSelector('#career-screen');
-}
+assertGate(
+  (await page.locator('#career-screen').count()) > 0,
+  'keyboard: leave camp for the hub by control, not by hash (§16.3)',
+);
 
 let kbFights = 0;
 for (let i = 0; i < 40; i++) {
@@ -1040,8 +1279,7 @@ for (let i = 0; i < 40; i++) {
   kbFights++;
 }
 if ((await page.locator('#career-card-screen').count()) > 0) {
-  await page.goto(BASE_URL + '/#/');
-  await page.waitForSelector('#career-screen');
+  await goHub(page);
 }
 const kbRetired = (await page.locator('#career-screen:has-text("Career over")').count()) > 0;
 assertGate(kbRetired, 'keyboard: career reached retirement', `${kbFights} fights, all by Enter`);
@@ -1120,7 +1358,7 @@ assertGate(
 // §15.7: reduced motion must CUT to the end state, not slow it down — the
 // walkout never mounts at all, so the HUD is present immediately rather than
 // 2.5s later. Measured at 400ms, well inside the sequence's normal runtime.
-await rmPage.goto(BASE_URL + '/#/');
+await rmPage.goto(BASE_URL + '/#/hub');
 await rmPage.waitForSelector('#career-screen');
 await rmPage.click('#career-screen button:has-text("Accept the offer"), #career-screen button:has-text("Back to the bout")');
 await rmPage.waitForSelector('#fight-screen');
@@ -1133,7 +1371,7 @@ assertGate(rmWalkoutNodes === 0, 'reduced motion: the walkout never mounts', `${
 assertGate(rmHudPresent > 0, 'reduced motion: the HUD is up immediately', `${rmHudPresent} meters at 400ms`);
 await rmPage.screenshot({ path: path.join(SHOT_DIR, 'gate-reduced-motion-fight.png'), fullPage: true });
 
-await rmPage.goto(BASE_URL + '/#/');
+await rmPage.goto(BASE_URL + '/#/hub');
 await rmPage.waitForSelector('#career-screen');
 let rmFights = 0;
 for (let i = 0; i < 40; i++) {
@@ -1143,8 +1381,7 @@ for (let i = 0; i < 40; i++) {
   rmFights++;
 }
 if ((await rmPage.locator('#career-card-screen').count()) > 0) {
-  await rmPage.goto(BASE_URL + '/#/');
-  await rmPage.waitForSelector('#career-screen');
+  await goHub(rmPage);
 }
 const rmRetired = (await rmPage.locator('#career-screen:has-text("Career over")').count()) > 0;
 assertGate(rmRetired, 'reduced motion: career reached retirement', `${rmFights} fights`);

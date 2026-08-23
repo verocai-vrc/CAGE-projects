@@ -13,9 +13,8 @@
 // lands on the hub instead, which is right: the aftermath is a moment in a run,
 // not a place in it.
 
-import { useEffect } from 'preact/hooks';
 import { useCageStore } from '../../state/store';
-import { currentRoute, navigate } from '../../router';
+import { HUB_ROUTE } from '../../routes';
 import { Button } from '../components/Button';
 import { FormRow } from '../components/FormRow';
 import { Screen } from '../components/Screen';
@@ -40,24 +39,19 @@ export function AftermathScreen() {
   const report = useCageStore((state) => state.lastAftermath);
   const retired = useCageStore((state) => state.career.retired);
 
-  // Nothing to report means the player got here by reloading or by typing the
-  // hash. §16.3's `resolveRoute` (Loop 8.1) will own this rule for every screen;
-  // until then each screen states its own precondition.
-  useEffect(() => {
-    if (report) return;
-    // Same guard as fight night's, for the same reason: a redirect that fires
-    // while the app is already on its way somewhere else is a redirect that
-    // wins a race it should not be in.
-    if (currentRoute() !== '/aftermath') return;
-    navigate('/', { replace: true });
-  }, [report]);
-
+  // Loop 8.1: the redirect that used to live here is gone. `resolveRoute` reads
+  // `hasAftermath` and never routes here without one, so the screen no longer
+  // renders once and then corrects itself — and it no longer needs the
+  // `currentRoute()` race guard that made that correction safe.
+  //
+  // The branch below stays as the empty state §16.3 asks every screen for: it is
+  // what a direct render shows, not a navigation.
   if (!report) {
     return (
       <Screen register="file" id="aftermath-screen" title="Aftermath">
         <Sheet>
           <p>No recent fight to report.</p>
-          <a href="#/"><Button variant="primary">Back to the career file</Button></a>
+          <a href={`#${HUB_ROUTE}`}><Button variant="primary">Back to the career file</Button></a>
         </Sheet>
       </Screen>
     );
@@ -100,7 +94,7 @@ export function AftermathScreen() {
       )}
 
       {!retired && (
-        <a href="#/"><Button variant="primary">Back to the career file</Button></a>
+        <a href={`#${HUB_ROUTE}`}><Button variant="primary">Back to the career file</Button></a>
       )}
     </Screen>
   );

@@ -12,6 +12,7 @@ import {
   type WinRateMatrixRow,
 } from './report';
 import { Screen } from '../ui/components/Screen';
+import { TITLE_ROUTE } from '../routes';
 
 const SIMS_PER_PAIRING = 10_000;
 
@@ -35,7 +36,16 @@ export function LabScreen() {
   }
 
   return (
-    <Screen register="file" id="lab-screen" eyebrow="Internal · not player-facing" title="Balance lab" wide>
+    <Screen
+      register="file"
+      id="lab-screen"
+      eyebrow="Internal · not player-facing"
+      title="Balance lab"
+      wide
+      // §16.3 row 16: hidden and typed, but it exits to the title like everything
+      // else. A dev route with no way out is still a dead end.
+      back={{ href: TITLE_ROUTE, label: 'Title' }}
+    >
       <button type="button" onClick={run} disabled={running}>
         {running ? 'Running...' : `Run ${SIMS_PER_PAIRING.toLocaleString()} sims per pairing`}
       </button>

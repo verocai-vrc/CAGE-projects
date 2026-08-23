@@ -25,6 +25,7 @@ import { Portrait } from '../portrait/Portrait';
 import { faceFromSeed, serializeFaceCode } from '../portrait/faceCode';
 import { faceWear, NO_WEAR } from '../portrait/wear';
 import { Screen, type Register } from '../components/Screen';
+import { TITLE_ROUTE } from '../../routes';
 import { Sheet } from '../components/Sheet';
 import { Stamp } from '../components/Stamp';
 import styles from './KitScreen.module.css';
@@ -341,6 +342,9 @@ export function KitScreen() {
           id={`kit-${register}`}
           eyebrow="Component kit · not player-facing"
           title={register === 'file' ? 'The File' : 'The Broadcast'}
+          // Loop 8.1: one back path for the page, on the first of the two
+          // registers it renders — a second would be the same exit twice.
+          back={register === 'file' ? { href: TITLE_ROUTE, label: 'Title' } : undefined}
         >
           <KitBody sweep={sweep} budgetAllocation={budgetAllocation} setBudgetAllocation={setBudgetAllocation} />
         </Screen>

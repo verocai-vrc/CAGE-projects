@@ -18,6 +18,7 @@ import { payGymDues, resolveGym, trainingPartnerCeiling } from '../../career/gym
 import { resolveWeightCutWeek } from '../../career/weightcut';
 import { balance } from '../../content';
 import { useCageStore } from '../../state/store';
+import { HUB_ROUTE } from '../../routes';
 import { BudgetSplit, type BudgetPillar } from '../components/BudgetSplit';
 import { Button } from '../components/Button';
 import { Meter } from '../components/Meter';
@@ -37,6 +38,11 @@ const EMPTY_ALLOCATION: Required<CampAllocation> = {
   rest: 0,
   life: 0,
 };
+
+// §16.3 row 7: camp's exit is the hub. M6 Loop 6.12 handed this forward as a
+// finding — "`#/camp` has no back path, so the keyboard run reaches the hub by
+// hash rather than by control" — and this is the loop that owns it.
+const CAMP_BACK = { href: HUB_ROUTE, label: 'Career file' };
 
 export function CampScreen() {
   const career = useCageStore((s) => s.career);
@@ -84,9 +90,13 @@ export function CampScreen() {
     setAllocation(EMPTY_ALLOCATION);
   }
 
+  // Loop 8.1: `resolveRoute` sends a player with no career to the title before
+  // this screen mounts, so the branch below is unreachable through the router.
+  // It stays as a type narrowing and as the honest answer if the screen is ever
+  // rendered directly — §16.3 gives every screen an empty state, not a crash.
   if (!career.player) {
     return (
-      <Screen register="file" id="camp-screen" title="Camp" plate="gym">
+      <Screen register="file" id="camp-screen" title="Camp" plate="gym" back={CAMP_BACK}>
         <Sheet>
           <p>No active fighter — start a career first.</p>
         </Sheet>
@@ -101,6 +111,7 @@ export function CampScreen() {
       eyebrow={`Week ${career.week + 1} · ${career.player.name}`}
       title="Camp"
       plate="gym"
+      back={CAMP_BACK}
     >
       <Sheet title="Standing" caption={`Week ${career.week + 1}`}>
         <Meter label="Training partners" value={career.lifeBars.trainingPartners} />

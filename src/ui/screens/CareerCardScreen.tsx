@@ -20,7 +20,17 @@ import { Sheet } from '../components/Sheet';
 import { Ledger } from '../components/Ledger';
 import { deriveRival, highlightsOf, ledgerOf } from '../../career/ledger';
 import { Stamp } from '../components/Stamp';
+import { HUB_ROUTE } from '../../routes';
 import styles from './CareerCardScreen.module.css';
+
+// §16.3 row 14: "← hub; → title". The card is reachable mid-career as a progress
+// report and at the end as the artifact, so the hub is the back path in both
+// cases — a retired career's hub is the one that offers the card again.
+//
+// The "→ title" half waits for Loop 8.2: until `TitleScreen` exists, `#/` still
+// renders the career file, so that control would be a second route to the screen
+// the back path already reaches.
+const CARD_BACK = { href: HUB_ROUTE, label: 'Career file' };
 
 export function CareerCardScreen() {
   const career = useCageStore((s) => s.career);
@@ -29,7 +39,7 @@ export function CareerCardScreen() {
   const card = computeCareerCardData(career);
   if (!card || !career.player) {
     return (
-      <Screen register="file" id="career-card-screen" title="Career card">
+      <Screen register="file" id="career-card-screen" title="Career card" back={CARD_BACK}>
         <Sheet>
           <p>No career on record — start one first.</p>
         </Sheet>
@@ -57,7 +67,7 @@ export function CareerCardScreen() {
   }
 
   return (
-    <Screen register="file" id="career-card-screen" eyebrow="Career card" title={player.name}>
+    <Screen register="file" id="career-card-screen" eyebrow="Career card" title={player.name} back={CARD_BACK}>
       <Sheet title={player.name} caption={card.archetype}>
         <div class={styles.faces}>
           <div class={styles.face}>

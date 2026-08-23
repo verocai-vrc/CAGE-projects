@@ -889,6 +889,31 @@ Sequencing rule: **7.1 through 7.3 come first and are not negotiable.** They are
 - Driver: reach and leave every screen by clicking only — zero `page.goto` calls remain in the driver except the initial load.
 - Test: `#/garbage` resolves to the title.
 
+**Outcome (all verify items pass).** Measured, not asserted:
+
+| Check | Result |
+|---|---|
+| §16.3 route table, as data | `tests/routes.spec.ts` — 52 cases across 5 career states, incl. `#/fight` with no bout and `#/camp` with no player |
+| `#/garbage` | resolves away, and **rewrites the hash** — a stale bookmark is corrected, not just re-rendered |
+| Back path on every screen | camp, career card, reveal, chargen (3 steps), lab, kit — all reached and left **by clicking**, in the driver |
+| Fight night's exception | 0 exit links during a live bout; 1 on the aftermath it hands to |
+| §15.9 budgets | 7/7 pass — CSS gzip **6.37 / 7KB**, total transfer **122.61 / 150KB** |
+| axe, serious+critical | 0 across all 7 screens |
+| DOM nodes, busiest player-facing screen | 461 / 1200 (fight night, 12s in) |
+| Full career by keyboard alone | 25 fights — and camp now exits **by control**, closing M6's handed-forward finding |
+| Test suite | 706 green (654 + 52) |
+
+**Three things this loop found, and what it did about them:**
+
+1. **Every screen's precondition was a `useEffect` that redirected after rendering.** `FightScreen` and `AftermathScreen` each carried one; the other five carried none. Both are deleted — `resolveRoute` runs before anything mounts, so an illegal route never renders even once.
+2. **The race those guards existed for is real and `resolveRoute` inherits it.** `finishBout` clears `activeBout` and navigates to `#/aftermath` in one handler: the store write re-renders before `hashchange` fires, so `useHashRoute` still says `/fight` while the bout is already gone — and a naive resolver "corrects" that to the hub, over the top of the result the player is owed. `useResolvedRoute` reads `location.hash` directly during render, which is already correct at that moment; it is the *event* that lags, not the value.
+3. **§16.3's back-path requirement was enforced nowhere.** M6's gate handed `#/camp`'s missing exit forward rather than failing on it, because nothing measured for it. `tests/routes.spec.ts` now checks it at source, and asserts that fight night stays the only screen without one.
+
+**Two notes handed forward to Loop 8.2:**
+
+- **`#/` is temporarily stricter than §16.3's table.** The table says the title is "always legal"; until `TitleScreen` exists, `#/` and `#/hub` would render the same screen and the table's load-bearing promise — "an unknown route resolves to the title rather than silently rendering the hub" — would be unobservable. So a career-bearing player at `#/` is sent to `#/hub`, making `#/` the no-career state, which is §16.3's own description of the title row. 8.2 relaxes `legal` back to `() => true` and changes nothing else in `routes.ts`. Two controls are deliberately absent for the same reason: "quit to title" on the hub and on the career card, both of which would link to where the player already is.
+- **CSS raw is at 27.65 / 28KB**, 350 bytes of headroom, with four screens still to come. M7 flagged the gzip line (6.37 / 7KB) as the binding one; the raw line is now tighter. The back path cost ~60 bytes by borrowing the eyebrow's mono voice rather than inventing a token, and the remaining screens have to be at least that frugal or §15.9's CSS line moves.
+
 **Exit artifact:** no screen you can get stuck on.
 
 ### Loop 8.2 — Title screen and its branches

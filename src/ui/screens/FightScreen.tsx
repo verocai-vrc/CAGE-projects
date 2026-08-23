@@ -38,7 +38,8 @@ import { runBout, type ActiveBout } from '../../career/bout';
 import { headlineFrom, withLedger } from '../../career/ledger';
 import { useCageStore, type AftermathReport, type CareerState } from '../../state/store';
 import { resolveGym } from '../../career/gym';
-import { currentRoute, navigate } from '../../router';
+import { navigate } from '../../router';
+import { HUB_ROUTE } from '../../routes';
 import { PlayByPlay } from '../components/PlayByPlay';
 import { FighterIdentity } from '../components/FighterIdentity';
 import { Meter } from '../components/Meter';
@@ -266,29 +267,20 @@ export function FightScreen() {
 
   const { player, activeBout } = career;
 
-  // §16.3 will make this a `resolveRoute` rule (Loop 8.1). Until then the screen
-  // owns its own precondition, because arriving here with no bout is reachable
-  // today — by typing the hash, or by reloading after the aftermath cleared it.
+  // Loop 8.1 (§16.3): the redirect this screen used to own is gone —
+  // `resolveRoute` makes `#/fight` illegal without an `activeBout` and never
+  // routes here without one. The race the old guard existed for moved with it,
+  // to `useResolvedRoute` in app.tsx, which answers it the same way.
   //
-  // The route guard is load-bearing, not defensive. `finishBout` clears
-  // `activeBout` and navigates to `#/aftermath` in the same handler; the store
-  // write re-renders this component before the browser has delivered the
-  // `hashchange`, so without the guard the bout ending fires this redirect and
-  // sends the player to the hub instead of to their own result. `currentRoute`
-  // reads `location.hash`, which IS already updated at that point — the event is
-  // what lags, not the value.
-  useEffect(() => {
-    if (player && activeBout) return;
-    if (currentRoute() !== '/fight') return;
-    navigate('/', { replace: true });
-  }, [player, activeBout]);
-
+  // The branch stays as the empty state, and as the type narrowing `Bout` needs.
+  // It carries a link because §16.3 gives every screen a way out — fight night's
+  // "no back path by design" is about a bout in progress, and there is no bout.
   if (!player || !activeBout) {
     return (
       <Screen register="broadcast" id="fight-screen" title="Fight night">
         <Plate eyebrow="No bout" title="Nothing scheduled">
           <p>There is no fight to watch. Accept an offer from the career file first.</p>
-          <a href="#/"><Button variant="primary">Back to the career file</Button></a>
+          <a href={`#${HUB_ROUTE}`}><Button variant="primary">Back to the career file</Button></a>
         </Plate>
       </Screen>
     );

@@ -1,0 +1,186 @@
+// routes.ts — Loop 8.1: DESIGN.md §16.3's one navigation rule.
+//
+// "The route is derived, never trusted." Before this loop the app had seventeen
+// answers to "what happens on reload here", because every screen carried its own
+// precondition as a `useEffect` that redirected after it had already rendered:
+// FightScreen's guard, AftermathScreen's guard, CareerScreen's no-career branch,
+// and — for CampScreen, CareerCardScreen, RevealScreen and LabScreen — no answer
+// at all. `resolveRoute` is the single pure function that replaces all of them.
+//
+// It returns the requested route if that route is legal for the career state,
+// and the nearest legal ancestor otherwise. Reload, deep link, typo and stale
+// bookmark all go through the same rule.
+//
+// PURE. No store read, no `location`, no clock. The career comes in as an
+// argument so the whole table is testable as data — which is exactly what
+// tests/routes.spec.ts does.
+
+import type { CareerState } from './state/store';
+
+/**
+ * The title. §16.3 row 1: "always legal", and it *is* the empty state, so a
+ * career that does not exist has somewhere to land that is not an error.
+ */
+export const TITLE_ROUTE = '/';
+
+/** The career hub. §16.3 row 6: legal iff a career exists. */
+export const HUB_ROUTE = '/hub';
+
+/**
+ * Every route the app can render today, with the predicate that makes it legal
+ * and the route to fall back to when it is not.
+ *
+ * This is §16.3's table, minus the six screens that do not exist yet — `#/new`
+ * (8.3), `#/life` (8.4), `#/offers` and `#/scout/:i` (8.5), `#/ladder` (8.6),
+ * `#/settings` (8.8). They are added here as they are built, and nowhere else:
+ * adding a screen to the app means adding a row to this table, which is the
+ * property that stops the next dead end from being introduced by accident.
+ */
+interface RouteRule {
+  /** Legal for this career state? */
+  legal: (career: CareerState, ctx: RouteContext) => boolean;
+  /** Where an illegal request goes — §16.3's "nearest legal ancestor". */
+  fallback: (career: CareerState) => string;
+}
+
+/**
+ * The parts of the session that are not career state but do decide legality.
+ *
+ * Only one so far: the aftermath report, which lives in the store outside
+ * `career` because §16.2 makes it session state — the deltas across one
+ * `applyAftermath` call, unrecoverable once the career has moved on. A reload on
+ * `#/aftermath` therefore has nothing to show, and the rule says so here rather
+ * than in a `useEffect` inside the screen.
+ */
+export interface RouteContext {
+  hasAftermath: boolean;
+}
+
+export const emptyRouteContext: RouteContext = { hasAftermath: false };
+
+/** A career exists once chargen (or a skip/daily roll) has committed a fighter. */
+function hasCareer(career: CareerState): boolean {
+  return career.player !== null;
+}
+
+/** Where a career-bearing player belongs when the route they asked for is not
+ *  available to them: the hub if they have a career, the title if they do not. */
+function homeFor(career: CareerState): string {
+  return hasCareer(career) ? HUB_ROUTE : TITLE_ROUTE;
+}
+
+const ROUTES: Record<string, RouteRule> = {
+  /**
+   * §16.3 row 1 says the title is "always legal", and it will be — once Loop 8.2
+   * builds `TitleScreen` and there is something at `#/` other than the career
+   * file. Until then `#/` and `#/hub` would render the same screen, and the
+   * table's most load-bearing promise would be unobservable: "an unknown route
+   * resolves to the title rather than silently rendering the hub" is only a
+   * claim about anything if the two are distinguishable.
+   *
+   * So the rule is temporarily stricter than the table: a career-bearing player
+   * at `#/` is sent to `#/hub`, which makes `#/` the no-career state — §16.3's
+   * own description of the title row, "*is* the empty state". Loop 8.2 relaxes
+   * `legal` back to `() => true` and changes nothing else here.
+   */
+  [TITLE_ROUTE]: { legal: (career) => !hasCareer(career), fallback: () => HUB_ROUTE },
+
+  [HUB_ROUTE]: { legal: hasCareer, fallback: () => TITLE_ROUTE },
+
+  // §16.3 rows 3–4. Chargen abandons rather than resumes: no partial chargen is
+  // saved, so it is legal from anywhere — including over the top of a finished
+  // career, which is how a player starts a second run today. Loop 8.3's `#/new`
+  // becomes its front door; the route itself does not change.
+  '/chargen': { legal: () => true, fallback: () => TITLE_ROUTE },
+
+  // §16.3 row 7. Camp needs a fighter to train and a career that has not ended.
+  '/camp': {
+    legal: (career) => hasCareer(career) && !career.retired,
+    fallback: homeFor,
+  },
+
+  // §16.3 row 11. Fight night is the one screen whose precondition is an object
+  // rather than a flag: the accepted bout. Without one there is nothing to
+  // simulate, and re-deriving one would silently start a fight the player never
+  // agreed to.
+  '/fight': {
+    legal: (career) => hasCareer(career) && career.activeBout !== null,
+    fallback: homeFor,
+  },
+
+  // §16.3 row 12: "legal while an unacknowledged result exists". That is exactly
+  // `lastAftermath`, and it is session state, so a reload here lands on the hub —
+  // correct, because the aftermath is a moment in a run and not a place in it.
+  '/aftermath': {
+    legal: (career, ctx) => hasCareer(career) && ctx.hasAftermath,
+    fallback: homeFor,
+  },
+
+  // §16.3 row 14: "always legal with a career". A retired player's card is the
+  // end of their run; an active player's is a progress report.
+  '/card': { legal: hasCareer, fallback: () => TITLE_ROUTE },
+
+  // §16.3 row 16: hidden, typed, always legal. Same for the component kit, which
+  // is not in §16.3's table because it is not a game screen — it is Loop 6.2's
+  // verification surface and the driver's, and it must stay reachable.
+  '/lab': { legal: () => true, fallback: () => TITLE_ROUTE },
+  '/kit': { legal: () => true, fallback: () => TITLE_ROUTE },
+};
+
+/** Every route the app knows how to render. Exported for the driver and for
+ *  tests that want to assert the table is complete rather than sampled. */
+export const KNOWN_ROUTES: readonly string[] = Object.keys(ROUTES);
+
+/**
+ * Normalise a raw hash into a route key.
+ *
+ * Trailing slashes and an empty hash both mean the title. Everything else is
+ * matched exactly — a route that is not in the table is not a route, which is
+ * what makes `#/garbage` resolve to the title instead of silently rendering the
+ * hub (§16.3).
+ */
+function normalise(requested: string): string {
+  const trimmed = requested.replace(/\/+$/, '');
+  return trimmed === '' ? TITLE_ROUTE : trimmed;
+}
+
+/**
+ * §16.3's whole navigation model.
+ *
+ * @param career   the career state the route has to be legal for
+ * @param requested the route the player asked for — from the hash, a link, a
+ *                  bookmark, or a typo
+ * @param ctx      session state that decides legality but is not persisted
+ * @returns the route to actually render
+ */
+export function resolveRoute(
+  career: CareerState,
+  requested: string,
+  ctx: RouteContext = emptyRouteContext,
+): string {
+  const route = normalise(requested);
+  const rule = ROUTES[route];
+
+  // §16.3: "An unknown route resolves to the title rather than silently
+  // rendering the hub, which is what happens today." A typo in the hash used to
+  // look exactly like a successful navigation, because every unmatched route
+  // fell through to the career file.
+  //
+  // `homeFor`, not a bare title: while `#/` is the no-career state (see the
+  // TITLE_ROUTE rule above) sending a career-bearing player there would just
+  // bounce them on to the hub, and a two-hop redirect is a route that is not a
+  // fixed point. Loop 8.2 makes this an unconditional title.
+  if (!rule) return homeFor(career);
+
+  if (rule.legal(career, ctx)) return route;
+
+  const fallback = rule.fallback(career);
+  // One hop, then a guaranteed terminal. A fallback chain that could loop is a
+  // hang rather than a redirect, so a fallback that is not itself legal ends at
+  // `homeFor`, whose two outcomes are each legal by construction: the hub needs
+  // a career and is only chosen when there is one, the title needs there not to
+  // be one and is only chosen when there is not.
+  const fallbackRule = ROUTES[fallback];
+  if (fallbackRule && fallbackRule.legal(career, ctx)) return fallback;
+  return homeFor(career);
+}

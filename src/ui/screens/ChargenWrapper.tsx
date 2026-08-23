@@ -25,6 +25,8 @@ import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
 import { PortraitEditor } from '../portrait/PortraitEditor';
 import { useCageStore } from '../../state/store';
+import { navigate } from '../../router';
+import { HUB_ROUTE, TITLE_ROUTE } from '../../routes';
 import { RevealScreen } from './RevealScreen';
 
 export function ChargenWrapper() {
@@ -50,23 +52,70 @@ export function ChargenWrapper() {
   function beginProCareer() {
     if (!origin || !face) return;
     setCareer(startCareer(origin, seed, 'player-1', 'Your Fighter', { face }));
-    window.location.hash = '#/';
+    navigate(HUB_ROUTE);
   }
 
+  /**
+   * Loop 8.1 (§16.3 rows 3–5): a step back through chargen.
+   *
+   * Moment N returns to moment N−1 by dropping the last choice; moment 1 returns
+   * to the portrait step; the portrait step leaves chargen entirely. The reveal
+   * returns to moment 6 the same way, which is §16.3's "← re-roll the montage" —
+   * the player re-reads the last choice they made rather than the whole run,
+   * because dropping all six would be a restart wearing a back arrow.
+   *
+   * Nothing is persisted at any point: §16.3 row 3, "no partial chargen is
+   * saved". So stepping back only ever moves this component's own state.
+   */
+  function stepBack() {
+    if (chosen.length > 0) {
+      setChosen((prev) => prev.slice(0, -1));
+      return;
+    }
+    if (face !== null) {
+      setFace(null);
+      return;
+    }
+    navigate(TITLE_ROUTE);
+  }
+
+  // §16.3 rows 3–5's back column, resolved to one label per step. Chargen is one
+  // route with several steps, so the affordance is a control over local state
+  // rather than a link — but it reads and behaves like every other back path.
+  const backLabel =
+    chosen.length > 0 ? 'Previous moment' : face !== null ? 'The mirror' : 'Title';
+
   if (done && origin && face) {
-    return <RevealScreen origin={origin} face={face} onBeginCareer={beginProCareer} />;
+    return (
+      <RevealScreen
+        origin={origin}
+        face={face}
+        onBeginCareer={beginProCareer}
+        onRedoMontage={stepBack}
+      />
+    );
   }
 
   if (face === null) {
     return (
-      <Screen register="file" id="chargen-wrapper" title="Who's in the mirror">
+      <Screen
+        register="file"
+        id="chargen-wrapper"
+        title="Who's in the mirror"
+        back={{ label: backLabel, onClick: stepBack }}
+      >
         <PortraitEditor rng={faceRng} onConfirm={setFace} />
       </Screen>
     );
   }
 
   return (
-    <Screen register="file" id="chargen-wrapper" title="Where it all started">
+    <Screen
+      register="file"
+      id="chargen-wrapper"
+      title="Where it all started"
+      back={{ label: backLabel, onClick: stepBack }}
+    >
       {moment && (
         <Sheet caption={`Moment ${momentIndex + 1} of ${amateurMoments.length}`}>
           <p style={{ marginBottom: 'var(--sp-4)' }}>{moment.prompt}</p>
