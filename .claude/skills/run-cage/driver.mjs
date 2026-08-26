@@ -56,10 +56,13 @@ async function shot(page, label) {
 /**
  * Leave whatever screen we are on for the career hub, by clicking.
  *
- * Three affordances reach it and which one is present depends on the screen:
+ * Four affordances reach it and which one is present depends on the screen:
  * `Screen`'s back path (camp, the card, the lab), the aftermath's primary
- * button, or the hub link on a screen that renders one. Trying them in order
- * means a caller does not have to know where it is.
+ * button, the hub link on a screen that renders one, or — since Loop 8.2 — the
+ * title's "continue" button, which is a BUTTON rather than a link because it
+ * asks `resolveRoute` where the run actually is instead of hard-coding a
+ * destination. Trying them in order means a caller does not have to know where
+ * it is.
  */
 async function goHub(p) {
   const exits = [
@@ -68,6 +71,10 @@ async function goHub(p) {
     '#aftermath-screen a[href="#/hub"] button',
     '#fight-screen a[href="#/hub"] button',
     '#lab-screen a[href="#/hub"]',
+    // Loop 8.2: the title's continue. Ahead of the generic hub-link selector
+    // because the title renders no `a[href="#/hub"]` at all — it resumes
+    // through the resolver, so there is no hash to match on.
+    '#title-screen button:has-text("Continue career")',
     'a[href="#/hub"]',
   ];
   for (const selector of exits) {
@@ -134,8 +141,11 @@ page.on('pageerror', (err) => consoleErrors.push('PAGEERROR: ' + String(err)));
 await page.goto(BASE_URL + '/');
 await page.evaluate(() => localStorage.clear());
 await page.reload();
-await page.waitForSelector('#career-screen');
-await shot(page, 'career-start');
+// Loop 8.2: a cold open lands on the TITLE now, not on the career file's
+// no-career branch. That branch is gone — `#/hub` is legal only with a career,
+// so a player without one is resolved to `#/`, where the three ways in live.
+await page.waitForSelector('#title-screen');
+await shot(page, 'title-no-save');
 
 console.log('--- chargen wrapper flow ---');
 await page.click('a[href="#/chargen"]');
@@ -433,7 +443,7 @@ console.log('--- skip path ---');
 await page.goto(BASE_URL + '/');
 await page.evaluate(() => localStorage.clear());
 await page.reload();
-await page.waitForSelector('#career-screen');
+await page.waitForSelector('#title-screen');
 await page.click('button:has-text("Skip: random prospect")');
 await page.waitForSelector('#career-screen h1');
 const skipHeader = await page.textContent('#career-screen h1');
@@ -459,13 +469,24 @@ console.log('\n--- illegal and unknown routes resolve ---');
 {
   // A career exists at this point (the skip path just started one), so the
   // legality column is the interesting half of §16.3's table.
+  //
+  // Loop 8.2 splits this table in two, and the split is the loop's whole point.
+  // An UNKNOWN route (a typo, a not-yet-built screen) now resolves to the TITLE
+  // in every career state — §16.3's literal reading, which 8.1 could not deliver
+  // because `#/` was illegal for a career-bearing player and a title fallback
+  // would have bounced on to the hub. An ILLEGAL-but-known route still falls
+  // back to the hub, because it has a nearest legal ancestor and the title is
+  // not it. Before this loop both rendered `#career-screen` and the difference
+  // was unobservable.
   const routeCases = [
-    { hash: '#/garbage', expectId: '#career-screen', why: 'an unknown route does not silently render the hub it typed' },
-    { hash: '#/offers', expectId: '#career-screen', why: 'a route in §16.3 but not yet built is as unknown as a typo' },
-    { hash: '#/fight', expectId: '#career-screen', why: '#/fight with no active bout (the loop names this case)' },
-    { hash: '#/aftermath', expectId: '#career-screen', why: '#/aftermath with no unacknowledged result' },
+    { hash: '#/garbage', expectId: '#title-screen', why: 'an unknown route resolves to the title, not the hub it typed' },
+    { hash: '#/offers', expectId: '#title-screen', why: 'a route in §16.3 but not yet built is as unknown as a typo' },
+    { hash: '#/new', expectId: '#title-screen', why: "8.3's route is not built yet, so it is unknown" },
+    { hash: '#/fight', expectId: '#career-screen', why: '#/fight with no active bout falls back to the hub (the loop names this case)' },
+    { hash: '#/aftermath', expectId: '#career-screen', why: '#/aftermath with no unacknowledged result falls back to the hub' },
     { hash: '#/camp', expectId: '#camp-screen', why: '#/camp with a career is legal' },
     { hash: '#/card', expectId: '#career-card-screen', why: '#/card with a career is legal' },
+    { hash: '#/', expectId: '#title-screen', why: '§16.3 row 1: the title is legal WITH a career too, since 8.2' },
   ];
   for (const rc of routeCases) {
     await page.goto(BASE_URL + '/' + rc.hash);
@@ -542,7 +563,7 @@ console.log('\n--- chargen back paths (§16.3 rows 3-5) ---');
   await page.goto(BASE_URL + '/');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.waitForSelector('#career-screen');
+  await page.waitForSelector('#title-screen');
   await page.click('a[href="#/chargen"]');
   await page.waitForSelector('#chargen-wrapper');
 
@@ -588,7 +609,7 @@ console.log('\n--- the one exception, and that it stays the only one ---');
   await page.goto(BASE_URL + '/');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  await page.waitForSelector('#career-screen');
+  await page.waitForSelector('#title-screen');
   await page.click('button:has-text("Skip: random prospect")');
   await page.waitForTimeout(200);
   await page.click('#career-screen button:has-text("Accept the offer")');
@@ -610,6 +631,245 @@ console.log('\n--- the one exception, and that it stays the only one ---');
   const aftermathExits = await page.locator('#aftermath-screen a[href^="#/"]').count();
   assertGate(aftermathExits > 0, 'the aftermath hands the player back (§16.3 row 12)', aftermathExits + ' links');
   await goHub(page);
+}
+
+console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row 1) ===');
+
+// The loop's verify: "all four branches screenshot at three viewports; the
+// discarded branch triggers from a hand-written version-2 envelope in
+// `localStorage`; 'continue' resumes at the correct screen via `resolveRoute`."
+//
+// tests/title.spec.ts asserts which branch is SELECTED, as a pure table. This
+// section asserts each selected branch actually RENDERS its way forward, and
+// shoots it at 360/768/1280. The two halves are complementary: a screenshot of
+// the wrong branch still looks like a screen, and a passing table proves nothing
+// about a control that was never wired.
+{
+  const VIEWPORTS = [360, 768, 1280];
+
+  /** Put storage in a chosen state, cold-open the title, and shoot it. */
+  async function titleBranchShot(label, setup, expectText) {
+    await page.goto(BASE_URL + '/');
+    await page.evaluate(() => localStorage.clear());
+    if (setup) await setup();
+    await page.goto(BASE_URL + '/#/');
+    await page.reload();
+    await page.waitForSelector('#title-screen', { timeout: 10_000 });
+    const text = await page.textContent('#title-screen');
+    assertGate(
+      expectText.test(text),
+      `title branch "${label}" renders its own copy`,
+      text.replace(/\s+/g, ' ').slice(0, 80),
+    );
+    for (const width of VIEWPORTS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(150);
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      if (width === 360) {
+        assertGate(
+          scrollWidth <= clientWidth + 1,
+          `no horizontal scroll @360px: title/${label}`,
+          `scrollWidth ${scrollWidth} vs clientWidth ${clientWidth}`,
+        );
+      }
+      const shotPath = path.join(SHOT_DIR, `gate-title-${label}-${width}w.png`);
+      await page.screenshot({ path: shotPath, fullPage: true });
+    }
+    console.log(`  SCREENSHOTS gate-title-${label}-{360,768,1280}w.png`);
+    await page.setViewportSize({ width: 1000, height: 900 });
+  }
+
+  // 1. No save — a first run. The three ways in, which used to live on the hub.
+  await titleBranchShot('no-save', null, /New career/);
+  const waysIn = await page.evaluate(() => ({
+    chargen: !!document.querySelector('#title-screen a[href="#/chargen"]'),
+    skip: /Skip: random prospect/.test(document.querySelector('#title-screen').innerText),
+    daily: /Today.s prospect/.test(document.querySelector('#title-screen').innerText),
+  }));
+  assertGate(
+    waysIn.chargen && waysIn.skip && waysIn.daily,
+    '§9.3: all three ways in are on the title',
+    JSON.stringify(waysIn),
+  );
+
+  // 2. Discarded — the hand-written envelope the loop names. Version 2 against a
+  //    SAVE_VERSION of 10: a save from an older build, which is the realistic
+  //    shape of this failure rather than a corrupted byte.
+  await titleBranchShot(
+    'discarded',
+    async () => {
+      await page.evaluate(() => {
+        localStorage.setItem(
+          'cage:save',
+          JSON.stringify({ version: 2, career: { seed: 'from-an-older-build', player: null } }),
+        );
+      });
+    },
+    /could not be read/,
+  );
+  const discardedText = await page.textContent('#title-screen');
+  assertGate(
+    !/[Ee]rror:|SyntaxError|at \w+ \(/.test(discardedText),
+    '§16.2: a discarded save gets a plain explanation, not a stack trace',
+  );
+  assertGate(
+    (await page.locator('#title-screen a[href="#/chargen"]').count()) > 0,
+    'the discarded branch still offers a way to start again',
+  );
+
+  // 3. In progress — a live career. Started by clicking, then re-entered cold so
+  //    the branch is reached through hydration rather than through the store it
+  //    was just written to.
+  await page.goto(BASE_URL + '/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('#title-screen');
+  await page.click('button:has-text("Skip: random prospect")');
+  await page.waitForSelector('#career-screen', { timeout: 10_000 });
+  await page.waitForTimeout(700); // saveCareer debounces at 500ms
+  await page.goto(BASE_URL + '/#/');
+  await page.reload();
+  await page.waitForSelector('#title-screen', { timeout: 10_000 });
+  const inProgress = await page.textContent('#title-screen');
+  assertGate(/Career in progress/.test(inProgress), 'title branch "in-progress" renders its own copy');
+  // "Continue" names what it resumes: the record and the week are on the screen.
+  assertGate(
+    /Week \d+/.test(inProgress),
+    'the in-progress branch says which week it resumes',
+    inProgress.replace(/\s+/g, ' ').slice(0, 90),
+  );
+  assertGate(/\d+-\d+-\d+/.test(inProgress), 'the in-progress branch shows the record it resumes');
+  for (const width of VIEWPORTS) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(SHOT_DIR, `gate-title-in-progress-${width}w.png`), fullPage: true });
+  }
+  console.log('  SCREENSHOTS gate-title-in-progress-{360,768,1280}w.png');
+  await page.setViewportSize({ width: 1000, height: 900 });
+
+  // 3b. "Continue" resumes at the correct screen VIA resolveRoute — the loop's
+  //     third verify, checked by clicking rather than by reading the resolver.
+  await page.click('#title-screen button:has-text("Continue career")');
+  const resumedHub = await page
+    .waitForSelector('#career-screen', { timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  assertGate(resumedHub, "'continue' with no live bout resumes at the hub");
+
+  // And with a bout accepted, the same button resumes at fight night instead —
+  // the case that would need a second copy of §16.3's rule if the title branched
+  // on `activeBout` itself instead of asking the resolver.
+  const accept = page.locator('#career-screen button:has-text("Accept the offer")');
+  if ((await accept.count()) > 0 && !(await accept.first().isDisabled())) {
+    await accept.first().click();
+    await page.waitForSelector('#fight-screen', { timeout: 10_000 });
+    await page.waitForTimeout(700);
+    await page.goto(BASE_URL + '/#/');
+    await page.reload();
+    await page.waitForSelector('#title-screen', { timeout: 10_000 });
+    const boutText = await page.textContent('#title-screen');
+    assertGate(
+      /Back to the bout/.test(boutText),
+      'the title names a live bout rather than offering a generic continue',
+    );
+    await page.click('#title-screen button:has-text("Back to the bout")');
+    const resumedFight = await page
+      .waitForSelector('#fight-screen', { timeout: 10_000 })
+      .then(() => true)
+      .catch(() => false);
+    assertGate(resumedFight, "'continue' with a live bout resumes at fight night, via resolveRoute");
+    await skipWalkout(page);
+    await page.click('#fight-screen button:has-text("Skip to end")');
+    await page.waitForSelector('#fight-screen button:has-text("Result")', { timeout: 15_000 });
+    await page.click('#fight-screen button:has-text("Result")');
+    await page.waitForSelector('#aftermath-screen', { timeout: 10_000 });
+    await goHub(page);
+  }
+
+  // 4. Finished — a retired career. Retirement is reached by playing the career
+  //    out rather than by writing a retired save by hand: a hand-written one
+  //    would prove the branch renders, not that a real career can reach it.
+  for (let i = 0; i < 30; i++) {
+    // `playFight` leaves on the hub or, at retirement, on the card — so come
+    // back to the hub before reading the retirement stamp off it.
+    await goHub(page);
+    const retiredNow = await page.locator('#career-screen:has-text("Career over")').count();
+    if (retiredNow > 0) break;
+    const played = await playFight(page);
+    if (!played) break;
+  }
+  await page.waitForTimeout(700);
+  await page.goto(BASE_URL + '/#/');
+  await page.reload();
+  await page.waitForSelector('#title-screen', { timeout: 10_000 });
+  const finishedText = await page.textContent('#title-screen');
+  assertGate(
+    /Career closed/.test(finishedText),
+    'title branch "finished" renders its own copy',
+    finishedText.replace(/\s+/g, ' ').slice(0, 80),
+  );
+  // Continuing is NOT offered, because there is nothing to continue.
+  assertGate(
+    (await page.locator('#title-screen button:has-text("Continue career")').count()) === 0,
+    'the finished branch does not offer to continue a career that has ended',
+  );
+  assertGate(
+    (await page.locator('#title-screen a[href="#/card"]').count()) > 0,
+    'the finished branch offers the card, which is the artifact the run produced',
+  );
+  assertGate(
+    (await page.locator('#title-screen a[href="#/chargen"]').count()) > 0,
+    'the finished branch offers a new run',
+  );
+  for (const width of VIEWPORTS) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: path.join(SHOT_DIR, `gate-title-finished-${width}w.png`), fullPage: true });
+  }
+  console.log('  SCREENSHOTS gate-title-finished-{360,768,1280}w.png');
+  await page.setViewportSize({ width: 1000, height: 900 });
+
+  // --- the two controls Loop 8.1 deferred, now that the title is a screen ----
+  //
+  // 8.1's note: "Two controls are deliberately absent for the same reason: 'quit
+  // to title' on the hub and on the career card, both of which would link to
+  // where the player already is." They are here now, and they are checked by
+  // clicking — a link that renders but resolves straight back to where it
+  // started would pass a source-level check and fail a player.
+  await page.click('#title-screen a[href="#/card"]');
+  await page.waitForSelector('#career-card-screen', { timeout: 10_000 });
+  const cardToTitle = page.locator('#career-card-screen a[href="#/"]').first();
+  assertGate((await cardToTitle.count()) > 0, '§16.3 row 14: the card renders "→ title"');
+  await cardToTitle.click();
+  const cardLanded = await page
+    .waitForSelector('#title-screen', { timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  assertGate(cardLanded, 'the card quit-to-title reaches the title by clicking');
+
+  // The hub's own exit, which is a `back` path rather than a forward one. Both
+  // resolve to a title that is legal in every career state — the routes.ts
+  // relaxation this loop made is what stops either from bouncing.
+  await goHub(page);
+  const hubToTitle = page.locator('#career-screen a[href="#/"]').first();
+  assertGate((await hubToTitle.count()) > 0, '§16.3 row 6: the hub renders a back path to the title');
+  await hubToTitle.click();
+  const hubLanded = await page
+    .waitForSelector('#title-screen', { timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  assertGate(hubLanded, 'the hub back path reaches the title by clicking');
+  // And the save is untouched by quitting: the title is showing a career it can
+  // still resume, not an empty front door. Quitting is putting the file down.
+  const afterQuit = await page.textContent('#title-screen');
+  assertGate(
+    /Career in progress|Career closed/.test(afterQuit),
+    'quitting to the title does not discard the save',
+    afterQuit.replace(/\s+/g, ' ').slice(0, 80),
+  );
 }
 
 
@@ -643,9 +903,13 @@ const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf-
 // screen", which is a ceiling on what the game renders, not on a gallery that
 // deliberately renders 24 portraits and every component twice to be compared.
 const SCREENS = [
-  // Loop 8.1: the hub is '/hub' now (§16.3). '/' is the title, which until
-  // Loop 8.2 builds TitleScreen renders the career file's no-career branch —
-  // and `resolveRoute` sends a career-bearing player from '/' on to '/hub'.
+  // Loop 8.1: the hub is '/hub' now (§16.3). Loop 8.2 makes '/' a screen of its
+  // own rather than an alias for the hub's no-career branch, so it is audited
+  // and swept like any other — and because it is legal in EVERY career state, it
+  // is the one route here that needs no `needsCareer`. Which branch it renders
+  // depends on the career the sweep happens to be carrying; the four branches
+  // are shot deliberately, at three viewports each, in the 8.2 gate below.
+  { route: '/', id: '#title-screen', label: 'title' },
   { route: '/hub', id: '#career-screen', label: 'career-hub', needsCareer: true },
   { route: '/chargen', id: '#chargen-wrapper', label: 'chargen' },
   { route: '/camp', id: '#camp-screen', label: 'camp', needsCareer: true },
@@ -655,14 +919,22 @@ const SCREENS = [
   { route: '/kit', id: '#kit-screen', label: 'kit', devOnly: true },
 ];
 
-/** Start a career via the skip path so the career-gated screens have state. */
+/**
+ * Start a career via the skip path so the career-gated screens have state.
+ *
+ * Loop 8.2: asking for `#/hub` without a career now resolves to the TITLE, which
+ * is where the skip path lives — so this waits for whichever of the two actually
+ * renders rather than assuming. With a career already in storage it lands on the
+ * hub and there is no skip button to click; without one it lands on the title
+ * and there is.
+ */
 async function ensureCareer(p) {
   await p.goto(BASE_URL + '/#/hub');
-  await p.waitForSelector('#career-screen');
+  await p.waitForSelector('#career-screen, #title-screen');
   const skip = p.locator('button:has-text("Skip: random prospect")');
   if (await skip.count()) {
     await skip.click();
-    await p.waitForTimeout(120);
+    await p.waitForSelector('#career-screen', { timeout: 10_000 });
   }
 }
 
@@ -806,7 +1078,7 @@ await page.setViewportSize({ width: 1000, height: 900 });
 await page.goto(BASE_URL + '/');
 await page.evaluate(() => localStorage.clear());
 await page.reload();
-await page.waitForSelector('#career-screen');
+await page.waitForSelector('#title-screen');
 await page.click('button:has-text("Skip: random prospect")');
 await page.waitForTimeout(150);
 
@@ -845,6 +1117,13 @@ assertGate(afterWeek.week > 0, 'the camp week reached the save', `week ${afterWe
 assertGate(!!afterWeek.seed, 'the career seed is persisted (§16.2)', `seed "${afterWeek.seed}"`);
 
 // The actual reload — a fresh document, hydrating from storage alone.
+//
+// This one lands on the HUB rather than the title, and that is the point of the
+// check after Loop 8.2: the career survived, so `resolveRoute` finds `#/hub`
+// legal and the deep link the player reloaded on still resolves there. A cold
+// open with storage CLEARED lands on the title; a reload with storage intact
+// does not. The two used to be indistinguishable because both rendered the same
+// component.
 await page.reload();
 await page.waitForSelector('#career-screen');
 const restored = await page.evaluate(() => {
@@ -860,8 +1139,12 @@ const restored = await page.evaluate(() => {
   };
 });
 
+// Loop 8.2: this used to assert the hub did not say "No active career", which
+// is a string that no longer exists anywhere — a negated match against deleted
+// copy passes for the wrong reason and measures nothing. The positive form is
+// the one that can actually fail: the hub rendered, with content in it.
 assertGate(
-  !/No active career/.test(restored.hub),
+  restored.hub.trim().length > 0,
   'the hub still has a career after a reload',
   restored.hub.split('\n').slice(0, 2).join(' / '),
 );
@@ -886,14 +1169,32 @@ assertGate(
 await shot(page, 'gate-persistence-after-reload');
 
 // A save the app cannot use must not strand the player on a broken screen.
+//
+// Loop 8.2 upgrades what this proves. It used to be enough that the app did not
+// throw and showed "No active career" — the same four words a first-time player
+// saw, which meant the player who had just LOST a career was told nothing about
+// it. §16.2 asks for "a plain explanation, not a stack trace", and the title's
+// `discarded` branch is that explanation. So the assertion is no longer "it
+// recovered", it is "it recovered AND said so".
 await page.evaluate(() => localStorage.setItem('cage:save', '{not valid json::'));
 await page.reload();
-await page.waitForSelector('#career-screen');
-const afterCorrupt = await page.textContent('#career-screen');
+await page.waitForSelector('#title-screen');
+const afterCorrupt = await page.textContent('#title-screen');
 assertGate(
-  /No active career/.test(afterCorrupt),
-  'a corrupt save falls back to a clean start rather than throwing',
+  /could not be read/.test(afterCorrupt),
+  'a corrupt save is explained on the title, not silently swallowed (§16.2)',
+  afterCorrupt.replace(/\s+/g, ' ').slice(0, 90),
 );
+assertGate(
+  !/[Ee]rror:|at \w+ \(|SyntaxError/.test(afterCorrupt),
+  'the explanation is prose, not a stack trace',
+);
+// And the player is not stranded there: the three ways in are on the same screen.
+assertGate(
+  (await page.locator('#title-screen a[href="#/chargen"]').count()) > 0,
+  'a discarded save still offers a way to start again',
+);
+await shot(page, 'gate-title-discarded');
 
 // --- a full career by keyboard alone ---------------------------------------
 // "Completable by keyboard alone" means no click and no page.goto past the
@@ -929,7 +1230,7 @@ console.log('\n--- Loop 7.16: hub -> offer -> fight night -> aftermath -> hub, b
 await page.goto(BASE_URL + '/');
 await page.evaluate(() => localStorage.clear());
 await page.reload();
-await page.waitForSelector('#career-screen');
+await page.waitForSelector('#title-screen');
 await page.click('button:has-text("Skip: random prospect")');
 await page.waitForTimeout(150);
 
@@ -1066,7 +1367,7 @@ await page.setViewportSize({ width: 1000, height: 900 });
 await page.goto(BASE_URL + '/');
 await page.evaluate(() => localStorage.clear());
 await page.reload();
-await page.waitForSelector('#career-screen');
+await page.waitForSelector('#title-screen');
 await page.click('button:has-text("Skip: random prospect")');
 await page.waitForTimeout(150);
 
@@ -1194,7 +1495,7 @@ console.log('\n--- full career by keyboard alone ---');
 await page.goto(BASE_URL + '/');
 await page.evaluate(() => localStorage.clear());
 await page.reload();
-await page.waitForSelector('#career-screen');
+await page.waitForSelector('#title-screen');
 await page.evaluate(() => document.body.focus());
 
 const kbStart = await tabTo(page, (el) => /Skip: random prospect/.test(el.text));
@@ -1339,7 +1640,7 @@ rmPage.on('pageerror', (e) => rmErrors.push('PAGEERROR: ' + String(e)));
 await rmPage.goto(BASE_URL + '/');
 await rmPage.evaluate(() => localStorage.clear());
 await rmPage.reload();
-await rmPage.waitForSelector('#career-screen');
+await rmPage.waitForSelector('#title-screen');
 await rmPage.click('button:has-text("Skip: random prospect")');
 await rmPage.waitForTimeout(150);
 

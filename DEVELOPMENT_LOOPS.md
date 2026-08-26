@@ -924,6 +924,31 @@ Sequencing rule: **7.1 through 7.3 come first and are not negotiable.** They are
 
 **Verify:** all four branches screenshot at three viewports; the discarded branch triggers from a hand-written version-2 envelope in `localStorage`; "continue" resumes at the correct screen via `resolveRoute`.
 
+**Outcome (built; verification is pending a working toolchain — see below).**
+
+| Check | Where it lives | Status |
+|---|---|---|
+| Four branches, as a decision table | `tests/title.spec.ts` — 6 (career × load-status) rows + 3 properties | written, not run |
+| Discarded from a hand-written version-2 envelope | `tests/title.spec.ts`, and the driver's 8.2 gate | written, not run |
+| "Continue" resumes via `resolveRoute` | both — the table asserts the resolver's answers, the driver clicks the button | written, not run |
+| Four branches at 360/768/1280 | driver, `gate-title-{no-save,discarded,in-progress,finished}-*w.png` | written, not run |
+| §16.3 row 1 relaxed to "always legal" | `routes.ts`, `tests/routes.spec.ts` (4 title rows + 8 unknown-route rows rewritten) | written, not run |
+| The two controls 8.1 deferred | hub `← Title`, card `→ Quit to title`, both clicked in the gate | written, not run |
+
+**What the loop actually changed, beyond adding a screen:**
+
+1. **The hub's no-career branch is deleted, not duplicated.** `TitleScreen` was drafted with the three entry paths copied out of `CareerScreen`; leaving both would have been two front doors that drift. `#/hub` is legal only with a career (§16.3 row 6), so the branch was unreachable the moment the title existed — it is now a thrown invariant, and `skipToRandomProspect`/`startTodaysProspect` live on the title alone.
+
+2. **`resolveRoute`'s unknown-route fallback got stricter, not looser.** 8.1 returned `homeFor(career)` for a typo, because `#/` was illegal for a career-bearing player and a title fallback would have needed a second hop. With the title legal in every state it returns `TITLE_ROUTE` unconditionally — §16.3's literal reading, and a fallback that is a fixed point by construction rather than by argument.
+
+3. **A driver assertion was passing for the wrong reason.** The persistence gate asserted the hub did *not* say "No active career" — a string this loop deletes. A negated match against copy that no longer exists passes forever and measures nothing; it is now the positive form (the hub rendered with content).
+
+**Handed forward to Loop 8.3:**
+
+- **The title is temporarily where a new run begins.** §9.3's three paths render on `#/` because that is where they had to go when the hub's branch was removed. 8.3 moves them to `#/new` and the title links to it instead; the `startCareer` folds and both seeds are unchanged by that move, so it is a re-parenting rather than a rewrite.
+- **`#/new` is deliberately not in the route table.** `tests/routes.spec.ts` asserts it resolves to the title as an unknown route, which is what stops it from being linkable before it renders.
+- **CSS raw is untouched.** The screen adds no module and no token — the branch rows reuse `Sheet`/`FormRow`/`Stamp`, and the one layout rule the card needed is an inline `display:block`. 8.1's 350 bytes of headroom are still 350.
+
 **Exit artifact:** the game has a front door.
 
 ### Loop 8.3 — New-run entry and the daily stamp

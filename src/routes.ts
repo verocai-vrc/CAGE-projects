@@ -71,19 +71,20 @@ function homeFor(career: CareerState): string {
 
 const ROUTES: Record<string, RouteRule> = {
   /**
-   * §16.3 row 1 says the title is "always legal", and it will be — once Loop 8.2
-   * builds `TitleScreen` and there is something at `#/` other than the career
-   * file. Until then `#/` and `#/hub` would render the same screen, and the
-   * table's most load-bearing promise would be unobservable: "an unknown route
-   * resolves to the title rather than silently rendering the hub" is only a
-   * claim about anything if the two are distinguishable.
+   * §16.3 row 1: the title is always legal.
    *
-   * So the rule is temporarily stricter than the table: a career-bearing player
-   * at `#/` is sent to `#/hub`, which makes `#/` the no-career state — §16.3's
-   * own description of the title row, "*is* the empty state". Loop 8.2 relaxes
-   * `legal` back to `() => true` and changes nothing else here.
+   * Loop 8.1 held this stricter than the table on purpose — a career-bearing
+   * player at `#/` was sent on to `#/hub`, because `#/` and `#/hub` rendered the
+   * same component and the table's load-bearing promise ("an unknown route
+   * resolves to the title rather than silently rendering the hub") is only a
+   * claim about anything if the two are distinguishable. Loop 8.2 builds
+   * `TitleScreen`, so they are, and the rule is the table's again.
+   *
+   * The consequence is not cosmetic: `#/` is now the one route a player can
+   * reach in EVERY career state, which is what lets the card and the hub carry a
+   * "quit to title" that goes somewhere other than where the player already is.
    */
-  [TITLE_ROUTE]: { legal: (career) => !hasCareer(career), fallback: () => HUB_ROUTE },
+  [TITLE_ROUTE]: { legal: () => true, fallback: () => TITLE_ROUTE },
 
   [HUB_ROUTE]: { legal: hasCareer, fallback: () => TITLE_ROUTE },
 
@@ -166,11 +167,14 @@ export function resolveRoute(
   // look exactly like a successful navigation, because every unmatched route
   // fell through to the career file.
   //
-  // `homeFor`, not a bare title: while `#/` is the no-career state (see the
-  // TITLE_ROUTE rule above) sending a career-bearing player there would just
-  // bounce them on to the hub, and a two-hop redirect is a route that is not a
-  // fixed point. Loop 8.2 makes this an unconditional title.
-  if (!rule) return homeFor(career);
+  // Loop 8.2 makes this the unconditional title it was always meant to be.
+  // Loop 8.1 had to route a career-bearing player home instead, because `#/`
+  // was not legal for them and a fallback that is not a fixed point is a
+  // two-hop redirect rather than a resolution. Now that the title is legal in
+  // every state, a typo lands on the front door — which is where a player who
+  // typed something the game does not understand can actually see what the game
+  // is, rather than being deposited in the middle of a career they may not have.
+  if (!rule) return TITLE_ROUTE;
 
   if (rule.legal(career, ctx)) return route;
 
@@ -178,8 +182,10 @@ export function resolveRoute(
   // One hop, then a guaranteed terminal. A fallback chain that could loop is a
   // hang rather than a redirect, so a fallback that is not itself legal ends at
   // `homeFor`, whose two outcomes are each legal by construction: the hub needs
-  // a career and is only chosen when there is one, the title needs there not to
-  // be one and is only chosen when there is not.
+  // a career and is only chosen when there is one, and since Loop 8.2 the title
+  // is legal unconditionally. That second half used to be the delicate one — it
+  // held only because `#/` was the no-career state — and it is now the reason
+  // this function cannot fail to terminate at all.
   const fallbackRule = ROUTES[fallback];
   if (fallbackRule && fallbackRule.legal(career, ctx)) return fallback;
   return homeFor(career);

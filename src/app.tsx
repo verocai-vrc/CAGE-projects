@@ -8,6 +8,7 @@ import { CampScreen } from './ui/screens/CampScreen';
 import { CareerScreen } from './ui/screens/CareerScreen';
 import { AftermathScreen } from './ui/screens/AftermathScreen';
 import { ChargenWrapper } from './ui/screens/ChargenWrapper';
+import { TitleScreen } from './ui/screens/TitleScreen';
 import { Sprite } from './ui/sprite/Sprite';
 
 // Loop 6.12: `#/lab` and `#/kit` are not on any player's path — one is the
@@ -111,16 +112,19 @@ function Routed() {
   if (route === '/camp') return <CampScreen />;
   if (route === '/chargen') return <ChargenWrapper />;
 
-  // `#/hub` is §16.3's canonical hub route and `#/` is the title. Loop 8.2
-  // builds `TitleScreen`; until it does, `#/` renders the career file's
-  // no-career branch, which is §16.3's own description of the title row — "*is*
-  // the empty state." `resolveRoute` already sends a career-bearing player from
-  // `#/` nowhere, so both routes land here and the screen shows the right half.
-  if (route === HUB_ROUTE || route === TITLE_ROUTE) return <CareerScreen />;
+  // Loop 8.2: `#/` and `#/hub` are two screens now, which is the whole point of
+  // the loop. Until this line they were one — the career file's no-career branch
+  // was doing a title screen's job by accident, and a returning player, a
+  // first-time player and a player whose save had just been discarded all landed
+  // on the same four words with no way to tell which had happened.
+  if (route === TITLE_ROUTE) return <TitleScreen />;
+  if (route === HUB_ROUTE) return <CareerScreen />;
 
   // Unreachable: resolveRoute only ever returns a key from its own table, and
-  // every key above is handled. Rendering the title is the safe terminal.
-  return <CareerScreen />;
+  // every key above is handled. The title is the safe terminal — and since 8.2
+  // it is legal in every career state, so it is a terminal that can never itself
+  // need resolving.
+  return <TitleScreen />;
 }
 
 export function App() {

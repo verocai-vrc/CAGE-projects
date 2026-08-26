@@ -20,16 +20,19 @@ import { Sheet } from '../components/Sheet';
 import { Ledger } from '../components/Ledger';
 import { deriveRival, highlightsOf, ledgerOf } from '../../career/ledger';
 import { Stamp } from '../components/Stamp';
-import { HUB_ROUTE } from '../../routes';
+import { HUB_ROUTE, TITLE_ROUTE } from '../../routes';
 import styles from './CareerCardScreen.module.css';
 
 // §16.3 row 14: "← hub; → title". The card is reachable mid-career as a progress
 // report and at the end as the artifact, so the hub is the back path in both
 // cases — a retired career's hub is the one that offers the card again.
 //
-// The "→ title" half waits for Loop 8.2: until `TitleScreen` exists, `#/` still
-// renders the career file, so that control would be a second route to the screen
-// the back path already reaches.
+// Loop 8.2 delivers the "→ title" half, which 8.1 had to defer: until
+// `TitleScreen` existed, `#/` rendered the career file and the control would
+// have been a second route to the screen the back path already reached. It is
+// the forward path rather than the back one because it is where a run ENDS —
+// the card is the last thing a career produces, and the title is where the next
+// one starts.
 const CARD_BACK = { href: HUB_ROUTE, label: 'Career file' };
 
 export function CareerCardScreen() {
@@ -130,6 +133,17 @@ export function CareerCardScreen() {
           {copied ? 'Copied!' : 'Copy shareable result'}
         </Button>
       </Sheet>
+
+      {/* §16.3 row 14's "→ title". Last on the screen on purpose: everything
+          above is the career being read back, and this is the door out of it. */}
+      {/* Inline rather than a class: 8.1 handed forward that CSS raw sits at
+          27.65/28KB with four screens still to come, and `display:block` on one
+          anchor is not worth 40 bytes of the remaining 350. */}
+      <a href={`#${TITLE_ROUTE}`} style={{ display: 'block', marginTop: 'var(--sp-4)' }}>
+        <Button variant="ghost" block>
+          Quit to title
+        </Button>
+      </a>
     </Screen>
   );
 }

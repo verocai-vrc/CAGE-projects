@@ -5,27 +5,27 @@
 // here and printed one sentence about it. The hub accepts an offer and hands
 // the player to fight night; fight night runs the bout and applies the
 // aftermath. The career and the fight viewer are one thing now, and the M2
-// playback the player never reached is on the path every fight takes. Loop 4.4
-// replaced the Loop 3.5 stub Origin with the real §9.3 skip path: an
-// RNG-rolled Origin through the same buildOriginFromChoices fold the
-// amateur wrapper uses, so this entry point and #/chargen's are identical
-// from startCareer's point of view. Loop 6.7 rebuilds the hub on the
-// component kit — Sheet/FormRow for the filed readings, Stamp for the
-// retirement verdict.
+// playback the player never reached is on the path every fight takes. Loop 6.7
+// rebuilds the hub on the component kit — Sheet/FormRow for the filed readings,
+// Stamp for the retirement verdict.
+//
+// Loop 8.2 takes two things off this screen. The §9.3 entry paths that Loop 4.4
+// put here — create, skip, today's prospect — move to `TitleScreen`, which is
+// where a run now begins; and with them goes the no-career branch that was
+// standing in for a title screen. `#/hub` is legal only with a career (§16.3
+// row 6), so this component no longer has an empty state to render at all. What
+// it gains is the exit 8.1 could not give it: a back path to the title, which
+// was pointless while the title and the hub were the same screen.
 
-import { amateurMoments, balance, lifeEvents } from '../../content';
+import { balance } from '../../content';
 import { offerQuality } from '../../career/matchmaking';
 import { classifyCut } from '../../career/weightcut';
-import { faceFromSeed, serializeFaceCode } from '../portrait/faceCode';
-import { startCareer } from '../../career/progression';
-import { rollRandomOrigin } from '../../career/origin';
-import { originRng, rollCareerSeed } from '../../career/seed';
-import { buildDailySetup, todayDateString } from '../../career/daily';
 import { sponsorPurseMultiplier } from '../../career/life';
 import { newActiveBout } from '../../career/bout';
 import { deriveRival, ledgerOf } from '../../career/ledger';
 import { useCageStore } from '../../state/store';
 import { navigate } from '../../router';
+import { TITLE_ROUTE } from '../../routes';
 import { Button } from '../components/Button';
 import { FighterIdentity } from '../components/FighterIdentity';
 import { FormRow } from '../components/FormRow';
@@ -34,39 +34,19 @@ import { Sheet } from '../components/Sheet';
 import { Stamp } from '../components/Stamp';
 import { Ledger } from '../components/Ledger';
 
+// §16.3 row 6. The hub is where a career lives, so its exit is out of the career
+// rather than up a level — 8.1 left it without one because `#/` rendered this
+// same component and the control would have pointed at the screen it was on.
+// 8.2's title screen is a different screen, so it is a real exit now.
+//
+// It is a link and not a "delete save" button: the save is untouched, and the
+// title's `in-progress` branch is waiting on the other side with the record and
+// the week on it. Quitting to the title is putting the file down, not shredding it.
+const HUB_BACK = { href: TITLE_ROUTE, label: 'Title' };
+
 export function CareerScreen() {
   const career = useCageStore((s) => s.career);
-  const setCareer = useCageStore((s) => s.setCareer);
   const updateCareer = useCageStore((s) => s.updateCareer);
-
-  function skipToRandomProspect() {
-    // Loop 7.1: rolled once, here, and then stored — everything downstream
-    // derives from it (§16.2). This used to be `skip-${Date.now()}`, which made
-    // the prospect reproducible only within the same millisecond.
-    const seed = rollCareerSeed();
-    const rng = originRng(seed);
-    const origin = rollRandomOrigin(amateurMoments, rng);
-    // §9.3/§15.4: the skip path rolls a face from its own seed and shows no
-    // editor — this is that roll, drawn after the origin from the same stream.
-    const face = serializeFaceCode(faceFromSeed(rng));
-    setCareer(startCareer(origin, seed, 'player-1', 'Your Fighter', { face }));
-  }
-
-  // DESIGN.md §8.5/§11: everyone who plays today's prospect gets the same
-  // origin (and, once camp draws from the deck, the same event order) —
-  // buildDailySetup derives both from today's date string alone.
-  function startTodaysProspect() {
-    // §16.2: a daily run's career seed IS the date string, so the whole run —
-    // not just the origin — is shared. Before Loop 7.1 the date seeded the
-    // prospect and the clock seeded the fights, which made the daily a shared
-    // character with private bouts, and so not comparable at all.
-    const seed = todayDateString();
-    const { origin } = buildDailySetup(seed, amateurMoments, lifeEvents);
-    // Same stream as the origin, so today's prospect has the same face for every
-    // player — Loop 5.1's determinism contract extended to faces.
-    const face = serializeFaceCode(faceFromSeed(originRng(seed)));
-    setCareer(startCareer(origin, seed, 'player-1', 'Your Fighter', { face }));
-  }
 
   /**
    * Accept the offer and go and fight it.
@@ -86,26 +66,26 @@ export function CareerScreen() {
     navigate('/fight');
   }
 
-  if (!career.player) {
-    return (
-      <Screen register="file" id="career-screen" title="CAGE" plate="home">
-        <Sheet>
-          <p>No active career.</p>
-          <div style={{ display: 'flex', gap: 'var(--sp-3)', flexWrap: 'wrap', marginTop: 'var(--sp-3)' }}>
-            <a href="#/chargen">
-              <Button variant="primary">Create your fighter</Button>
-            </a>
-            <Button variant="ghost" onClick={skipToRandomProspect}>
-              Skip: random prospect
-            </Button>
-            <Button variant="ghost" onClick={startTodaysProspect}>
-              Today's prospect
-            </Button>
-          </div>
-        </Sheet>
-      </Screen>
-    );
-  }
+  // Loop 8.2: the hub's no-career branch is gone, and with it the three entry
+  // buttons it carried. `#/hub` is legal only with a career (§16.3 row 6), so
+  // `resolveRoute` sends a player without one to `#/`, where `TitleScreen` now
+  // offers the same three ways in with the branch it was missing — a discarded
+  // save reads as a discarded save instead of as a first run.
+  //
+  // The narrowing below is what is left of that branch: `career.player` is
+  // non-null by the route rule, and this says so to the type checker without
+  // rendering a second front door behind it.
+  //
+  // It renders nothing rather than throwing. `resolveRoute` should make this
+  // unreachable — but Loop 8.1 documented a real one-render race in the other
+  // direction (`finishBout` clears `activeBout` and navigates in one handler, so
+  // a component can render for one frame against a store that has already moved
+  // and a hash event that has not arrived). A throw turns a one-frame
+  // inconsistency into a blank page with a stack trace on it; returning null
+  // lets the redirect that is already in flight land. This is a guard against a
+  // frame, not an error path — if it ever renders for longer than one, the route
+  // table is what is wrong, and `tests/routes.spec.ts` is where that is caught.
+  if (!career.player) return null;
 
   const record = career.player.record;
   const totalFights = record.wins + record.losses + record.draws;
@@ -116,7 +96,14 @@ export function CareerScreen() {
   const rival = deriveRival(career.fightHistory, career.player.id);
 
   return (
-    <Screen register="file" id="career-screen" eyebrow="Career file" title={career.player.name} plate="home">
+    <Screen
+      register="file"
+      id="career-screen"
+      eyebrow="Career file"
+      title={career.player.name}
+      plate="home"
+      back={HUB_BACK}
+    >
       {/* Loop 7.4: the record rides on the fighter now, so FighterIdentity reads
           it off `fighter` and needs no second prop — the player and an opponent
           render through the identical path. */}

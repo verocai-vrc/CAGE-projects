@@ -45,13 +45,15 @@ interface Case {
 
 // §16.3's table, transcribed. Each row is one cell of it.
 const CASES: Case[] = [
-  // Row 1 — the title. §16.3 has it always legal; until Loop 8.2 builds
-  // `TitleScreen` there is nothing at `#/` but the career file, so a career
-  // sends the player on to `#/hub` and `#/` is the no-career state. These three
-  // rows are the ones 8.2 rewrites.
+  // Row 1 — the title, "always legal". Loop 8.1 held these three rows stricter
+  // than the table because `#/` and `#/hub` rendered the same component and the
+  // difference was unobservable; Loop 8.2 builds `TitleScreen`, so the table
+  // gets its own rule back. A career-bearing player asking for `#/` now GETS
+  // `#/`, which is what makes "quit to title" a control that goes somewhere.
   { what: 'title, no career', career: noCareer, requested: TITLE_ROUTE, expected: TITLE_ROUTE },
-  { what: 'title, active career -> hub', career: active, requested: TITLE_ROUTE, expected: HUB_ROUTE },
-  { what: 'title, retired career -> hub', career: retired, requested: TITLE_ROUTE, expected: HUB_ROUTE },
+  { what: 'title, active career', career: active, requested: TITLE_ROUTE, expected: TITLE_ROUTE },
+  { what: 'title, retired career', career: retired, requested: TITLE_ROUTE, expected: TITLE_ROUTE },
+  { what: 'title, mid-bout — the title never steals a live bout', career: inBout, requested: TITLE_ROUTE, expected: TITLE_ROUTE },
 
   // Row 6 — the hub is legal iff a career exists.
   { what: 'hub with a career', career: active, requested: HUB_ROUTE, expected: HUB_ROUTE },
@@ -99,24 +101,34 @@ describe('resolveRoute — §16.3 route table', () => {
   // rendering the hub, which is what happens today." The `hub` case is the one
   // that matters — before this loop, `#/garbage` rendered the career file and
   // looked like a successful navigation.
+  //
+  // Loop 8.2 sharpens this: an unknown route now resolves to the TITLE in every
+  // career state, not to `homeFor`. 8.1 could not do that — `#/` was illegal for
+  // a career-bearing player, so a title fallback would have bounced on to the
+  // hub and the resolver would not have been a fixed point. It is the literal
+  // reading of §16.3 now.
   it.each([
     ['/garbage', noCareer, TITLE_ROUTE],
-    ['/garbage', active, HUB_ROUTE],
-    // Real §16.3 routes that do not exist yet — 8.4's, 8.5's, 8.6's, 8.8's. A
-    // route in the design but not in the table is as unknown as a typo, which is
-    // what stops a half-built screen from being linkable before it renders.
-    ['/offers', active, HUB_ROUTE],
-    ['/scout/2', active, HUB_ROUTE],
+    ['/garbage', active, TITLE_ROUTE],
+    ['/garbage', retired, TITLE_ROUTE],
+    // Real §16.3 routes that do not exist yet — 8.3's, 8.4's, 8.5's, 8.6's,
+    // 8.8's. A route in the design but not in the table is as unknown as a typo,
+    // which is what stops a half-built screen from being linkable before it
+    // renders.
+    ['/new', active, TITLE_ROUTE],
+    ['/offers', active, TITLE_ROUTE],
+    ['/scout/2', active, TITLE_ROUTE],
     ['/life', noCareer, TITLE_ROUTE],
-    ['/camp/extra', active, HUB_ROUTE],
-  ] as const)('unknown route %s goes home, never to the hub by accident', (requested, career, expected) => {
+    ['/camp/extra', active, TITLE_ROUTE],
+  ] as const)('unknown route %s resolves to the title, never to the hub by accident', (requested, career, expected) => {
     expect(resolveRoute(career, requested)).toBe(expected);
   });
 
-  it('normalises an empty hash and a trailing slash', () => {
+  it('normalises an empty hash and a trailing slash — to the title in every state', () => {
     for (const hash of ['', '/', '//']) {
       expect(resolveRoute(noCareer, hash)).toBe(TITLE_ROUTE);
-      expect(resolveRoute(active, hash)).toBe(HUB_ROUTE);
+      expect(resolveRoute(active, hash)).toBe(TITLE_ROUTE);
+      expect(resolveRoute(retired, hash)).toBe(TITLE_ROUTE);
     }
   });
 
@@ -192,7 +204,7 @@ describe('§16.3 — every screen has a way out', () => {
     { file: 'ui/screens/RevealScreen.tsx', why: '§16.3 row 5 — ← re-roll the montage' },
     { file: 'ui/screens/ChargenWrapper.tsx', why: '§16.3 rows 3–4 — ← previous moment' },
     { file: 'ui/screens/AftermathScreen.tsx', why: '§16.3 row 12 — → hub' },
-    { file: 'ui/screens/CareerScreen.tsx', why: '§16.3 row 6 — the hub branches out' },
+    { file: 'ui/screens/CareerScreen.tsx', why: '§16.3 row 6 — ← title, and the hub branches out' },
     { file: 'lab/LabScreen.tsx', why: '§16.3 row 16 — ← title' },
     { file: 'ui/screens/KitScreen.tsx', why: 'not in §16.3, but a route is a route' },
   ];
@@ -216,5 +228,30 @@ describe('§16.3 — every screen has a way out', () => {
       'utf-8',
     );
     expect(source).not.toMatch(/\bback=\{/);
+  });
+
+  // The OTHER screen without a back path, and the reason it is not a second
+  // exception: the title is the root. "Back" from the front door would have to
+  // point at the front door. What §16.3 actually requires of it is the opposite
+  // direction — that every state it can be in offers a way FORWARD — which is
+  // what tests/title.spec.ts asserts branch by branch.
+  it('the title declares no back path, because it is the root', () => {
+    const source = readFileSync(
+      fileURLToPath(new URL('../src/ui/screens/TitleScreen.tsx', import.meta.url)),
+      'utf-8',
+    );
+    expect(source).not.toMatch(/\bback=\{/);
+  });
+
+  // Loop 8.2's own structural claim: the hub and the card are the two screens
+  // §16.3 gives a route to the title, and 8.1 had to defer both. They are here
+  // rather than in the table above because what is being asserted is the
+  // DESTINATION, not merely that some exit exists.
+  it.each([
+    ['ui/screens/CareerScreen.tsx', '§16.3 row 6 — ← title'],
+    ['ui/screens/CareerCardScreen.tsx', '§16.3 row 14 — → title'],
+  ])('%s routes to the title (%s)', (file) => {
+    const source = readFileSync(fileURLToPath(new URL(`../src/${file}`, import.meta.url)), 'utf-8');
+    expect(source).toMatch(/TITLE_ROUTE/);
   });
 });
