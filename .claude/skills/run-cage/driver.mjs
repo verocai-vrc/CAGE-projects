@@ -92,6 +92,35 @@ async function goHub(p) {
   return false;
 }
 
+/**
+ * Start a run by clicking, from the title (Loop 8.3).
+ *
+ * §9.3's three entry paths moved twice: hub -> title (8.2) -> `#/new` (8.3).
+ * Every place this driver "starts a career" had a copy of the click, so every
+ * one of them broke on both moves. They go through here now, and the next time
+ * the door moves it moves in one place.
+ *
+ * `which` is 'skip' | 'daily' | 'chargen'. The chargen case stops at the
+ * wrapper rather than completing it, because what follows differs per caller.
+ */
+async function startRun(p, which = 'skip') {
+  // The title's forward control, on every branch since 8.3 — a link now, not a
+  // button that starts a career where it stands.
+  const toNew = p.locator('#title-screen a[href="#/new"]').first();
+  if ((await toNew.count()) > 0) {
+    await toNew.click();
+    await p.waitForSelector('#new-run-screen', { timeout: 10_000 });
+  }
+  if (which === 'chargen') {
+    await p.click('#new-run-screen a[href="#/chargen"]');
+    await p.waitForSelector('#chargen-wrapper', { timeout: 10_000 });
+    return;
+  }
+  const label = which === 'daily' ? "Today's prospect" : 'Skip: random prospect';
+  await p.click(`#new-run-screen button:has-text("${label}")`);
+  await p.waitForSelector('#career-screen', { timeout: 10_000 });
+}
+
 /** Dismiss §15.7's walkout, which is skippable by any input. */
 async function skipWalkout(p) {
   const walkout = await p.locator('[class*="Walkout"], [class*="walkout"]').count();
@@ -131,7 +160,14 @@ function assertGate(ok, label, detail) {
   return ok;
 }
 
-const browser = await chromium.launch();
+// `CHROMIUM_ARGS` is an escape hatch for a host whose sandbox will not run a
+// stock headless Chromium — on one Windows dev machine `newPage()` crashes the
+// renderer outright until it is launched with `--single-process --no-zygote`.
+// Empty by default, so CI and every other machine launch exactly as before and
+// the driver stays one script rather than one per environment.
+const browser = await chromium.launch({
+  args: process.env.CHROMIUM_ARGS ? process.env.CHROMIUM_ARGS.split(' ') : [],
+});
 const context = await browser.newContext({ viewport: { width: 1000, height: 900 } });
 const page = await context.newPage();
 const consoleErrors = [];
@@ -148,8 +184,7 @@ await page.waitForSelector('#title-screen');
 await shot(page, 'title-no-save');
 
 console.log('--- chargen wrapper flow ---');
-await page.click('a[href="#/chargen"]');
-await page.waitForSelector('#chargen-wrapper');
+await startRun(page, 'chargen');
 await shot(page, 'chargen-portrait-editor');
 
 // Loop 6.5's verify: the portrait editor step renders no statline — §9.1's
@@ -444,7 +479,7 @@ await page.goto(BASE_URL + '/');
 await page.evaluate(() => localStorage.clear());
 await page.reload();
 await page.waitForSelector('#title-screen');
-await page.click('button:has-text("Skip: random prospect")');
+await startRun(page, 'skip');
 await page.waitForSelector('#career-screen h1');
 const skipHeader = await page.textContent('#career-screen h1');
 console.log('skip path header:', skipHeader);
@@ -481,7 +516,7 @@ console.log('\n--- illegal and unknown routes resolve ---');
   const routeCases = [
     { hash: '#/garbage', expectId: '#title-screen', why: 'an unknown route resolves to the title, not the hub it typed' },
     { hash: '#/offers', expectId: '#title-screen', why: 'a route in §16.3 but not yet built is as unknown as a typo' },
-    { hash: '#/new', expectId: '#title-screen', why: "8.3's route is not built yet, so it is unknown" },
+    { hash: '#/new', expectId: '#new-run-screen', why: '§16.3 row 2: built in Loop 8.3, and legal with a career too' },
     { hash: '#/fight', expectId: '#career-screen', why: '#/fight with no active bout falls back to the hub (the loop names this case)' },
     { hash: '#/aftermath', expectId: '#career-screen', why: '#/aftermath with no unacknowledged result falls back to the hub' },
     { hash: '#/camp', expectId: '#camp-screen', why: '#/camp with a career is legal' },
@@ -564,8 +599,7 @@ console.log('\n--- chargen back paths (§16.3 rows 3-5) ---');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForSelector('#title-screen');
-  await page.click('a[href="#/chargen"]');
-  await page.waitForSelector('#chargen-wrapper');
+  await startRun(page, 'chargen');
 
   // Row 3: the portrait step leaves chargen entirely ("← new run (abandons)").
   assertGate(
@@ -610,7 +644,7 @@ console.log('\n--- the one exception, and that it stays the only one ---');
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForSelector('#title-screen');
-  await page.click('button:has-text("Skip: random prospect")');
+  await startRun(page, 'skip');
   await page.waitForTimeout(200);
   await page.click('#career-screen button:has-text("Accept the offer")');
   await page.waitForSelector('#fight-screen', { timeout: 10000 });
@@ -682,17 +716,13 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
     await page.setViewportSize({ width: 1000, height: 900 });
   }
 
-  // 1. No save — a first run. The three ways in, which used to live on the hub.
+  // 1. No save — a first run. Loop 8.3 moved §9.3's three paths off the title
+  //    and onto `#/new`, so what the title owes is a way TO them; the paths
+  //    themselves are checked on their own screen in the 8.3 gate below.
   await titleBranchShot('no-save', null, /New career/);
-  const waysIn = await page.evaluate(() => ({
-    chargen: !!document.querySelector('#title-screen a[href="#/chargen"]'),
-    skip: /Skip: random prospect/.test(document.querySelector('#title-screen').innerText),
-    daily: /Today.s prospect/.test(document.querySelector('#title-screen').innerText),
-  }));
   assertGate(
-    waysIn.chargen && waysIn.skip && waysIn.daily,
-    '§9.3: all three ways in are on the title',
-    JSON.stringify(waysIn),
+    (await page.locator('#title-screen a[href="#/new"]').count()) > 0,
+    '§16.3 row 1: the title offers a way to the new-run screen',
   );
 
   // 2. Discarded — the hand-written envelope the loop names. Version 2 against a
@@ -716,7 +746,7 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
     '§16.2: a discarded save gets a plain explanation, not a stack trace',
   );
   assertGate(
-    (await page.locator('#title-screen a[href="#/chargen"]').count()) > 0,
+    (await page.locator('#title-screen a[href="#/new"]').count()) > 0,
     'the discarded branch still offers a way to start again',
   );
 
@@ -727,7 +757,7 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForSelector('#title-screen');
-  await page.click('button:has-text("Skip: random prospect")');
+  await startRun(page, 'skip');
   await page.waitForSelector('#career-screen', { timeout: 10_000 });
   await page.waitForTimeout(700); // saveCareer debounces at 500ms
   await page.goto(BASE_URL + '/#/');
@@ -821,7 +851,7 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
     'the finished branch offers the card, which is the artifact the run produced',
   );
   assertGate(
-    (await page.locator('#title-screen a[href="#/chargen"]').count()) > 0,
+    (await page.locator('#title-screen a[href="#/new"]').count()) > 0,
     'the finished branch offers a new run',
   );
   for (const width of VIEWPORTS) {
@@ -869,6 +899,122 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
     /Career in progress|Career closed/.test(afterQuit),
     'quitting to the title does not discard the save',
     afterQuit.replace(/\s+/g, ' ').slice(0, 80),
+  );
+}
+
+
+console.log('\n=== LOOP 8.3 GATE — the new-run screen and the daily stamp (§16.3 rows 1–2) ===');
+{
+  // The 8.2 gate's sweep list is scoped to its own block, so this one declares
+  // its own rather than reaching for a name that is not in scope.
+  const VIEWPORTS = [360, 768, 1280];
+
+  // §9.3's three paths, on one screen, reached by clicking from the title.
+  await page.goto(BASE_URL + '/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('#title-screen');
+  await page.click('#title-screen a[href="#/new"]');
+  await page.waitForSelector('#new-run-screen', { timeout: 10_000 });
+
+  const paths = await page.evaluate(() => ({
+    chargen: !!document.querySelector('#new-run-screen a[href="#/chargen"]'),
+    skip: /Skip: random prospect/.test(document.querySelector('#new-run-screen').innerText),
+    daily: /Today.s prospect/.test(document.querySelector('#new-run-screen').innerText),
+  }));
+  assertGate(
+    paths.chargen && paths.skip && paths.daily,
+    "§9.3: all three ways in are on #/new",
+    JSON.stringify(paths),
+  );
+
+  // §16.3 row 2's back path, exercised rather than asserted from source.
+  const newBack = page.locator('#new-run-screen a[href="#/"]').first();
+  assertGate((await newBack.count()) > 0, '§16.3 row 2: the new-run screen renders a back path to the title');
+
+  for (const width of VIEWPORTS) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(80);
+    if (width === 360) {
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      );
+      assertGate(!overflow, 'no horizontal scroll @360px: new-run');
+    }
+    await page.screenshot({ path: path.join(SHOT_DIR, `gate-new-run-${width}w.png`), fullPage: true });
+  }
+  console.log('  SCREENSHOTS gate-new-run-{360,768,1280}w.png');
+  await page.setViewportSize({ width: 1000, height: 900 });
+
+  // --- the daily stamp -----------------------------------------------------
+  //
+  // The loop's verify: "the daily stamp appears on hub/camp/life/offers/card in
+  // a daily run and nowhere in a normal one." `#/life` and `#/offers` are 8.4's
+  // and 8.5's, so the reachable File screens today are the hub, camp and the
+  // card — plus the two this loop touches.
+  await page.click("#new-run-screen button:has-text(\"Today's prospect\")");
+  await page.waitForSelector('#career-screen', { timeout: 10_000 });
+
+  const today = new Date();
+  const stamp = `DAILY · ${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+  /** Is the DAILY mark on the screen currently rendered? */
+  const stamped = async () => (await page.textContent('body')).includes(stamp);
+
+  assertGate(await stamped(), `§16.3: the hub wears "${stamp}" in a daily run`);
+  await shot(page, 'gate-daily-hub');
+
+  await page.click('#career-screen a[href="#/camp"]');
+  await page.waitForSelector('#camp-screen', { timeout: 10_000 });
+  assertGate(await stamped(), '§16.3: camp wears the daily stamp');
+  await shot(page, 'gate-daily-camp');
+  await goHub(page);
+
+  await page.click('#career-screen a[href="#/card"]');
+  await page.waitForSelector('#career-card-screen', { timeout: 10_000 });
+  assertGate(await stamped(), '§16.3: the career card wears the daily stamp');
+  await shot(page, 'gate-daily-card');
+
+  // §16.3: "and the seed printed in the mono voice." For a daily the seed IS
+  // the date, so the stamp carries both — what is checked is that the mark is a
+  // Stamp rather than loose text, and that it is the flat/mono variant.
+  const stampIsAStamp = await page.evaluate((needle) => {
+    const marks = Array.from(document.querySelectorAll('span[class*="Stamp"], span[class*="stamp"]'));
+    return marks.some((m) => m.textContent.includes(needle));
+  }, stamp);
+  assertGate(stampIsAStamp, '§15.8: the daily mark is a Stamp, not loose text');
+
+  // And the other half of the verify, which is the half a screenshot cannot
+  // show: NOWHERE in a normal run. Same three screens, a rolled seed.
+  await page.goto(BASE_URL + '/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('#title-screen');
+  await startRun(page, 'skip');
+  assertGate(!(await stamped()), 'a normal run does not stamp the hub');
+  assertGate(
+    !(await page.textContent('body')).includes('DAILY'),
+    'a normal run carries no DAILY mark at all',
+  );
+
+  await page.click('#career-screen a[href="#/camp"]');
+  await page.waitForSelector('#camp-screen', { timeout: 10_000 });
+  assertGate(!(await page.textContent('body')).includes('DAILY'), 'a normal run does not stamp camp');
+  await goHub(page);
+
+  // Fight night is Broadcast, and §16.3 puts the mark on the File's sheets.
+  // Checked in a DAILY run, because in a normal one it would pass vacuously.
+  await page.goto(BASE_URL + '/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('#title-screen');
+  await startRun(page, 'daily');
+  await page.click('#career-screen button:has-text("Accept the offer")');
+  await page.waitForSelector('#fight-screen', { timeout: 10_000 });
+  await skipWalkout(page);
+  assertGate(
+    !(await page.textContent('body')).includes('DAILY'),
+    '§16.3: fight night is Broadcast and carries no stamp, even in a daily run',
   );
 }
 
@@ -931,11 +1077,9 @@ const SCREENS = [
 async function ensureCareer(p) {
   await p.goto(BASE_URL + '/#/hub');
   await p.waitForSelector('#career-screen, #title-screen');
-  const skip = p.locator('button:has-text("Skip: random prospect")');
-  if (await skip.count()) {
-    await skip.click();
-    await p.waitForSelector('#career-screen', { timeout: 10_000 });
-  }
+  // Loop 8.3: the skip path is one screen further in — title -> `#/new` — so
+  // this delegates rather than carrying its own copy of the click.
+  if ((await p.locator('#title-screen').count()) > 0) await startRun(p, 'skip');
 }
 
 /**
@@ -1079,7 +1223,7 @@ await page.goto(BASE_URL + '/');
 await page.evaluate(() => localStorage.clear());
 await page.reload();
 await page.waitForSelector('#title-screen');
-await page.click('button:has-text("Skip: random prospect")');
+await startRun(page, 'skip');
 await page.waitForTimeout(150);
 
 // saveCareer debounces at 500ms, so a read taken immediately after the click is
@@ -1189,9 +1333,10 @@ assertGate(
   !/[Ee]rror:|at \w+ \(|SyntaxError/.test(afterCorrupt),
   'the explanation is prose, not a stack trace',
 );
-// And the player is not stranded there: the three ways in are on the same screen.
+// And the player is not stranded there: the way on is one click away (§16.3
+// row 2 — Loop 8.3 moved §9.3's three paths behind it).
 assertGate(
-  (await page.locator('#title-screen a[href="#/chargen"]').count()) > 0,
+  (await page.locator('#title-screen a[href="#/new"]').count()) > 0,
   'a discarded save still offers a way to start again',
 );
 await shot(page, 'gate-title-discarded');
@@ -1231,7 +1376,7 @@ await page.goto(BASE_URL + '/');
 await page.evaluate(() => localStorage.clear());
 await page.reload();
 await page.waitForSelector('#title-screen');
-await page.click('button:has-text("Skip: random prospect")');
+await startRun(page, 'skip');
 await page.waitForTimeout(150);
 
 // The only page.goto above is the initial load. Everything below is a click.
@@ -1368,7 +1513,7 @@ await page.goto(BASE_URL + '/');
 await page.evaluate(() => localStorage.clear());
 await page.reload();
 await page.waitForSelector('#title-screen');
-await page.click('button:has-text("Skip: random prospect")');
+await startRun(page, 'skip');
 await page.waitForTimeout(150);
 
 // Three bouts, so the ledger has something to be read back from.
@@ -1497,6 +1642,14 @@ await page.evaluate(() => localStorage.clear());
 await page.reload();
 await page.waitForSelector('#title-screen');
 await page.evaluate(() => document.body.focus());
+
+// Loop 8.3 puts §9.3's paths behind `#/new`, so the keyboard route to a career
+// is two hops: the title's link, then the skip control on the screen it opens.
+// Both must be reachable by Tab alone — which is the point of walking it.
+const kbToNew = await tabTo(page, (el) => el.href === '#/new');
+assertGate(!!kbToNew, 'keyboard: reach the new-run link on the title by Tab');
+await page.keyboard.press('Enter');
+await page.waitForSelector('#new-run-screen', { timeout: 10_000 });
 
 const kbStart = await tabTo(page, (el) => /Skip: random prospect/.test(el.text));
 assertGate(!!kbStart, 'keyboard: reach the skip-path control by Tab');
@@ -1641,7 +1794,7 @@ await rmPage.goto(BASE_URL + '/');
 await rmPage.evaluate(() => localStorage.clear());
 await rmPage.reload();
 await rmPage.waitForSelector('#title-screen');
-await rmPage.click('button:has-text("Skip: random prospect")');
+await startRun(rmPage, 'skip');
 await rmPage.waitForTimeout(150);
 
 await rmPage.click('a[href="#/camp"]');

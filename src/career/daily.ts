@@ -59,3 +59,30 @@ export function buildDailySetup(
 
   return { origin, eventDeckOrder };
 }
+
+/**
+ * Is this career a daily run? — Loop 8.3 (§16.3's "the daily run is a stamp").
+ *
+ * Derived from the seed, and deliberately NOT a flag on `CareerState`. A stored
+ * `daily: boolean` would be a second source of truth for something the seed
+ * already says, and it would cost a `SAVE_VERSION` bump — every player's career
+ * discarded — to record a fact that was already in the save.
+ *
+ * The two seed shapes cannot collide, and that is a property of the alphabet
+ * rather than a coincidence worth re-checking by eye: `rollCareerSeed` draws
+ * from a base32 set with no `0`, `1`, `I`, `L`, `O` and no punctuation, so a
+ * rolled seed can never contain a hyphen. A daily seed is `todayDateString`'s
+ * `YYYY-MM-DD` and always does. tests/newrun.spec.ts asserts both halves against
+ * the real generator rather than against this comment — 2,000 rolled seeds, none
+ * of which may read as a daily.
+ *
+ * The regex is anchored and shape-checked rather than merely "contains a dash":
+ * the string is shown to the player under a `DAILY ·` stamp, so a malformed seed
+ * that happened to carry a hyphen should read as a normal run, not as a daily
+ * for a date that does not exist.
+ */
+const DAILY_SEED = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isDailySeed(seed: string): boolean {
+  return DAILY_SEED.test(seed);
+}

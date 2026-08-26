@@ -345,6 +345,12 @@ export function KitScreen() {
           // Loop 8.1: one back path for the page, on the first of the two
           // registers it renders — a second would be the same exit twice.
           back={register === 'file' ? { href: TITLE_ROUTE, label: 'Title' } : undefined}
+          // Loop 8.3: the gallery is not a screen in a run, so it does not wear
+          // the run's DAILY stamp. Without this the kit would sprout a mark from
+          // whatever career happened to be in the store when a developer opened
+          // it — a component gallery reporting on a career is exactly the kind of
+          // state leak it exists to catch.
+          noStamp
         >
           <KitBody sweep={sweep} budgetAllocation={budgetAllocation} setBudgetAllocation={setBudgetAllocation} />
         </Screen>

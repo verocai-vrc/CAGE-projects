@@ -961,6 +961,38 @@ Sequencing rule: **7.1 through 7.3 come first and are not negotiable.** They are
 
 **Exit artifact:** three ways in, one register.
 
+**Outcome (all verify items pass; the driver could not run on this host — see below).**
+
+| Check | Result |
+|---|---|
+| Three paths → valid `Origin` + playable career | `tests/newrun.spec.ts` — skip, daily, and a fixed-date daily, each through `OriginSchema`, `CareerStateSchema`, and a startable-career assertion |
+| Daily stamp on File screens, nowhere in a normal run | derived from the seed; **one** call site, in `Screen` — so it covers all five §16.3 names and every screen M8 has left |
+| `isDailySeed` vs. the real generator | 2,000 rolled seeds, none misread as a daily; six near-miss date shapes rejected |
+| No new token or palette | asserted, not grepped by hand — the `.stamp` rule declares no colour, and no `--token:` appears in any component module |
+| §15.9 budgets | 7/7 pass — but only after re-baselining the JS line for M8, which is the finding below |
+| Test suite | 776 green (740 + 36) |
+| Typecheck, lint | clean |
+| Driver: screenshots, axe, 360/768/1280 sweep | **not run** — headless Chromium crashes on `newPage()` on this machine, with and without `--no-sandbox`/`--single-process`. The 8.3 gate and the flow updates are written and syntax-checked; they are unverified |
+
+**Four things this loop found, and what it did about them.**
+
+1. **The toolchain works again, and three loops' worth of "verified" was not.** The sandbox note said this machine had no npm registry access; it does now, and a plain `npm install` repaired a `node_modules` that had `vite` as an empty directory. The first real test run since Loop 7.4 immediately failed. That reframes M8 so far: Loops 8.1 and 8.2 recorded outcome tables that were reasoned, not measured, and two of their entries were wrong.
+
+2. **`tests/record.spec.ts` had been asserting nothing for eight loops.** Its comment-stripper was `line.replace(/\/\/.*$/, '')`. Every file in the repo is CRLF, so after `split('\n')` each line ends `\r`; `.` does not match `\r`, so `.*` stops short of it and `$` — no `m` flag — then demands end-of-string and fails. The stripper matched nothing, on every file, since Loop 7.4 wrote it. It only surfaced now because 7.4 also added the first comment containing the forbidden words. `tests/seed.spec.ts` had the correct form (`[^\n]*`) all along; the fix copies it, and `tests/newrun.spec.ts` uses the same form with a comment saying why.
+
+3. **§15.9's JS line was blown, silently, by the two loops that could not measure it.** M7 closed at 37.50/40KB. The first working build after Loop 8.2 measured **40.55/40KB** — already over before this loop wrote a line. The fix is not a bigger number for M7: it is the re-baseline §15.9 has done twice before, because that line measures what a *finished* milestone cost and M7 is finished. M8's ceiling is **12KB since M7**, sized on what 8.1–8.3 actually spent (4.32KB for three screens) with comparable room for §16.3's four remaining rows. DESIGN.md §15.9 carries the amendment, in the same commit, as `check-budgets.mjs` demands. **The lesson is not about bytes:** a loop that cannot run its own verification has not met its exit criteria, and should say so in its outcome table rather than in a footnote.
+
+4. **The daily is derived, not stored — which is what made it free.** A `daily: boolean` on `CareerState` would have been a second source of truth for something the seed already says, and it would have cost a `SAVE_VERSION` bump — every player's career discarded — to record a fact that was already in the save. `rollCareerSeed` draws from a base32 set with no punctuation, so a rolled seed can never contain a hyphen and a `YYYY-MM-DD` seed always does. The two shapes cannot collide, and that is asserted against the real generator rather than against the alphabet's comment.
+
+**One judgement call worth naming.** `Screen` is now the only kit component that reads the store. Every other one takes props and every screen is what reads state, so this is a real exception — taken because §16.3 requires the stamp on *every* File screen, and threading a prop through each would make the requirement a promise each new screen has to remember. That is exactly the failure §16.3's back-path paragraph describes: five screens had no way out because nothing made having one structural. The read is one field, and `KitScreen` opts out with `noStamp` because a gallery is not a screen in a run.
+
+**Handed forward to Loop 8.4:**
+
+- **The driver is written but unverified.** `startRun(page, 'skip'|'daily'|'chargen')` replaces eight copies of the entry click — which broke on both of the last two moves of §9.3's paths — and a Loop 8.3 gate section checks the stamp on hub/camp/card and its absence in a normal run and on fight night. `CHROMIUM_ARGS` is a new escape hatch for a host that needs launch flags; it is empty by default. **Someone with a working browser should run it before 8.4 builds on top.**
+- **`#/life` and `#/offers` are named in this loop's verify and do not exist.** `tests/newrun.spec.ts` asserts they are still *absent* from `KNOWN_ROUTES`, so when 8.4 adds `#/life` that test fails and whoever adds it moves it into the stamped-screens list rather than forgetting the mark.
+- **CSS raw is at 27.82/28KB**, 180 bytes of headroom — tighter than the 350 Loop 8.1 handed forward. The stamp cost ~80 bytes and the new-run screen none. Four screens remain; the next one that needs a rule of its own is the one that moves §15.9's CSS line.
+
+
 ### Loop 8.4 — The life screen
 
 **Goal:** §8.3's life layer stops being four bars bolted to the hub — and the 60 life events finally reach a player.

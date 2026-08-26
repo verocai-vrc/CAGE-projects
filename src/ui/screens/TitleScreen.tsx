@@ -24,6 +24,13 @@
 //                    explanation, not a stack trace." The player lost a career
 //                    and is owed a sentence about it in the register's voice.
 //
+// Loop 8.3 takes §9.3's three entry paths back off this screen. They were here
+// only because Loop 8.2 had nowhere else to put them when it deleted the hub's
+// no-career branch, and 8.2 said so in writing: "the title is temporarily where
+// a new run begins." `#/new` is where they live now, and the title links to it
+// — which is also what makes "start a new career" safe to offer to a player
+// with a live run, since a link commits nothing.
+//
 // Register is File throughout: the title is the cover of the document, not the
 // broadcast. It adds no CSS module of its own — Loop 8.1 handed forward that CSS
 // raw sits at 27.65/28KB with four screens still to come, so this screen is
@@ -32,17 +39,11 @@
 
 import type { JSX } from 'preact';
 
-import { amateurMoments, lifeEvents } from '../../content';
-import { rollRandomOrigin } from '../../career/origin';
-import { originRng, rollCareerSeed } from '../../career/seed';
-import { buildDailySetup, todayDateString } from '../../career/daily';
-import { faceFromSeed, serializeFaceCode } from '../portrait/faceCode';
-import { startCareer } from '../../career/progression';
 import type { LoadStatus } from '../../state/persist';
 import { sessionLoadStatus } from '../../state/session';
 import { useCageStore } from '../../state/store';
 import { navigate } from '../../router';
-import { resolveRoute, HUB_ROUTE } from '../../routes';
+import { resolveRoute, HUB_ROUTE, NEW_RUN_ROUTE } from '../../routes';
 import { Button } from '../components/Button';
 import { FormRow } from '../components/FormRow';
 import { Screen } from '../components/Screen';
@@ -87,31 +88,9 @@ export function titleBranch(
 
 export function TitleScreen() {
   const career = useCageStore((s) => s.career);
-  const setCareer = useCageStore((s) => s.setCareer);
   const status = sessionLoadStatus();
 
   const branch = titleBranch(career.player !== null, career.retired, status);
-
-  // §9.3's skip path and the daily, lifted from CareerScreen's no-career branch
-  // unchanged — same seeds, same face roll, same startCareer fold. Loop 8.3
-  // moves all three onto `#/new` and this screen links to it instead; until then
-  // the title is where they live, because it is now where a new run begins.
-  function skipToRandomProspect() {
-    const seed = rollCareerSeed();
-    const rng = originRng(seed);
-    const origin = rollRandomOrigin(amateurMoments, rng);
-    const face = serializeFaceCode(faceFromSeed(rng));
-    setCareer(startCareer(origin, seed, 'player-1', 'Your Fighter', { face }));
-    navigate(HUB_ROUTE);
-  }
-
-  function startTodaysProspect() {
-    const seed = todayDateString();
-    const { origin } = buildDailySetup(seed, amateurMoments, lifeEvents);
-    const face = serializeFaceCode(faceFromSeed(originRng(seed)));
-    setCareer(startCareer(origin, seed, 'player-1', 'Your Fighter', { face }));
-    navigate(HUB_ROUTE);
-  }
 
   /**
    * Resume where the run actually is, not where it was left.
@@ -188,24 +167,31 @@ export function TitleScreen() {
         </Sheet>
       )}
 
-      {/* The three ways in. Shown on every branch except the one that already
-          has a run to return to: a finished career starts a new one from here,
-          a discarded save starts its replacement, and a first run starts. */}
-      {branch !== 'in-progress' && (
-        <Sheet title={branch === 'no-save' ? 'New career' : 'Start again'}>
-          <div style={ROW}>
-            <a href="#/chargen">
-              <Button variant="primary">Create your fighter</Button>
-            </a>
-            <Button variant="ghost" onClick={skipToRandomProspect}>
-              Skip: random prospect
+      {/* §16.3 row 1's forward path, and since Loop 8.3 it is a LINK rather
+          than three buttons that each start a career on the spot.
+          
+          That change is what lets it render on every branch, including
+          `in-progress`. Loop 8.2 hid it there for a good reason — a "today's
+          prospect" button one click from a live career is a run destroyed by a
+          misclick, and the title is the screen a returning player lands on. A
+          link to `#/new` cannot destroy anything: nothing commits until the
+          player picks a path on the other side, and the way back is the back
+          path that screen is required to have. So the branch that most needs
+          protecting from an accident is also the one that no longer needs to
+          hide the door.
+          
+          The label is the only thing that still branches, because "new career"
+          and "start again" are different sentences to a player holding a live
+          run and one holding a card. */}
+      <Sheet title={branch === 'in-progress' ? 'Another run' : branch === 'no-save' ? 'New career' : 'Start again'}>
+        <div style={ROW}>
+          <a href={`#${NEW_RUN_ROUTE}`}>
+            <Button variant={branch === 'in-progress' ? 'ghost' : 'primary'}>
+              Start a new career
             </Button>
-            <Button variant="ghost" onClick={startTodaysProspect}>
-              Today's prospect
-            </Button>
-          </div>
-        </Sheet>
-      )}
+          </a>
+        </div>
+      </Sheet>
     </Screen>
   );
 }

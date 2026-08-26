@@ -26,7 +26,7 @@ import { Sheet } from '../components/Sheet';
 import { PortraitEditor } from '../portrait/PortraitEditor';
 import { useCageStore } from '../../state/store';
 import { navigate } from '../../router';
-import { HUB_ROUTE, TITLE_ROUTE } from '../../routes';
+import { HUB_ROUTE, NEW_RUN_ROUTE } from '../../routes';
 import { RevealScreen } from './RevealScreen';
 
 export function ChargenWrapper() {
@@ -76,14 +76,20 @@ export function ChargenWrapper() {
       setFace(null);
       return;
     }
-    navigate(TITLE_ROUTE);
+    // §16.3 row 3: "← new run (abandons)". Loop 8.1 sent this to the title
+    // because `#/new` did not exist; Loop 8.3 builds it, so leaving chargen now
+    // returns to the screen the player entered it from rather than skipping past
+    // it to the front door. The other two paths are one click away there, which
+    // is the point — backing out of the wrapper is most often a player deciding
+    // they wanted the skip path instead.
+    navigate(NEW_RUN_ROUTE);
   }
 
   // §16.3 rows 3–5's back column, resolved to one label per step. Chargen is one
   // route with several steps, so the affordance is a control over local state
   // rather than a link — but it reads and behaves like every other back path.
   const backLabel =
-    chosen.length > 0 ? 'Previous moment' : face !== null ? 'The mirror' : 'Title';
+    chosen.length > 0 ? 'Previous moment' : face !== null ? 'The mirror' : 'New run';
 
   if (done && origin && face) {
     return (

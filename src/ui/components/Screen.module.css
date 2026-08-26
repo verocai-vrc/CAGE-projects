@@ -116,6 +116,17 @@ button.back {
   margin-top: var(--sp-4);
 }
 
+/* Loop 8.3 (§16.3): the DAILY stamp, in the corner of the sheet. Floated
+ * rather than positioned so the header's text wraps beside it at 360px instead
+ * of running underneath it — the mark is an annotation on the page, not a
+ * layer over it. z-index keeps it above the scene plate, like its neighbours. */
+.stamp {
+  float: right;
+  position: relative;
+  z-index: 1;
+  margin-left: var(--sp-3);
+}
+
 @media (max-width: 480px) {
   .column {
     padding: var(--sp-5) var(--sp-3) var(--sp-7);

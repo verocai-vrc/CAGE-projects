@@ -245,10 +245,22 @@ describe('§16.3 row 1 — every branch offers a way forward', () => {
     }
   });
 
-  it('offers the three ways in from §9.3', () => {
-    expect(source).toContain('#/chargen');
-    expect(source).toMatch(/skipToRandomProspect/);
-    expect(source).toMatch(/startTodaysProspect/);
+  // Loop 8.3 moved §9.3's three paths to `#/new`, so what the title owes a
+  // player is a way TO them rather than the paths themselves. The inverse is
+  // asserted too: leaving a copy behind on the title is the "two front doors
+  // that drift" failure Loop 8.2 deleted the hub's branch to avoid, and it
+  // would pass a test that only checked the link exists.
+  it("offers a way to §9.3's three paths, on every branch", () => {
+    expect(source).toContain('#${NEW_RUN_ROUTE}');
+    // Rendered outside every `branch === ...` guard — a player mid-career can
+    // start another run, because the control is now a link that commits nothing.
+    expect(source).not.toMatch(/branch !== 'in-progress'/);
+  });
+
+  it('no longer starts a career itself', () => {
+    for (const gone of ['skipToRandomProspect', 'startTodaysProspect', 'startCareer', '#/chargen']) {
+      expect(source).not.toContain(gone);
+    }
   });
 
   // The discarded branch's whole point (§16.2: "a plain explanation, not a stack

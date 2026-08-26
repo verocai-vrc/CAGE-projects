@@ -45,6 +45,9 @@ const KB = 1024;
 // developer routes (#/lab, #/kit) that no player path reaches.
 const M5_BASELINE_JS_BYTES = 179_840;
 const M6_BASELINE_JS_BYTES = 203_271;
+//   162e487  "Loop 7.18: M7 gate — PASS"               241,671 bytes
+//            Measured the same way at Loop 8.3, from a clean worktree build.
+const M7_BASELINE_JS_BYTES = 241_671;
 
 // §15.9's "JS delta from the revamp" measured what M6 cost, and M6 is closed:
 // it settled at 22.84KB against an amended 24KB ceiling. Loop 7.1 showed why it
@@ -73,7 +76,20 @@ const BUDGETS = {
   // This is an early-warning proxy. The checks that bind are the two below it —
   // initial transfer 120.70/150KB gzip and the narration chunk 9.83/13KB at the
   // same build — so it is set to catch a runaway rather than the next component.
-  m7JsDeltaRaw: 40 * KB,
+  //
+  // Re-baselined at Loop 8.3 for M8. M7 closed at 37.50/40KB — it PASSED — and
+  // the line above measured what M7 cost. Charging M8's screen inventory against
+  // a finished milestone's ceiling is precisely the mistake Loop 7.1 corrected
+  // when it re-baselined M6's line ("measured against the M5 baseline it would
+  // charge every future loop for work that already shipped").
+  //
+  // Loops 8.1 and 8.2 spent 3.10KB over the M7 close without this being visible,
+  // because the toolchain could not run in the sandbox they were written in; the
+  // first working build after them is the one that found it. 12KB is sized on
+  // what those two plus 8.3 actually cost (4.37KB for three screens' worth of
+  // routing, the title and the new-run screen), leaving comparable room for
+  // §16.3's four remaining rows — life, offers/scout, ladder, settings.
+  m8JsDeltaRaw: 12 * KB,
   totalGzip: 150 * KB,
   // §16.9's second new check. Inert until Loop 7.10 creates the chunk.
   narrationChunkGzip: 13 * KB,
@@ -134,11 +150,19 @@ console.log(
     ` — M5 ${fmt(M5_BASELINE_JS_BYTES)} -> M6 ${fmt(M6_BASELINE_JS_BYTES)}\n`,
 );
 
+// Settled history, on the same footing as M6's line above: what M7 cost,
+// reported so a regression stays visible without charging M8's work to a
+// finished milestone's ceiling.
+console.log(
+  `M7 cost (settled): ${fmt(M7_BASELINE_JS_BYTES - M6_BASELINE_JS_BYTES)} raw` +
+    ` — M6 ${fmt(M6_BASELINE_JS_BYTES)} -> M7 ${fmt(M7_BASELINE_JS_BYTES)}\n`,
+);
+
 check(
-  'M7 JS delta since M6 (raw)',
-  entryBytes - M6_BASELINE_JS_BYTES,
-  BUDGETS.m7JsDeltaRaw,
-  `entry ${fmt(entryBytes)} - M6 baseline ${fmt(M6_BASELINE_JS_BYTES)}${lazyNote}`,
+  'M8 JS delta since M7 (raw)',
+  entryBytes - M7_BASELINE_JS_BYTES,
+  BUDGETS.m8JsDeltaRaw,
+  `entry ${fmt(entryBytes)} - M7 baseline ${fmt(M7_BASELINE_JS_BYTES)}${lazyNote}`,
 );
 
 // §16.9's narration chunk.

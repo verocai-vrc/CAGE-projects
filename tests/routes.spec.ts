@@ -15,6 +15,7 @@ import {
   emptyRouteContext,
   HUB_ROUTE,
   KNOWN_ROUTES,
+  NEW_RUN_ROUTE,
   resolveRoute,
   TITLE_ROUTE,
   type RouteContext,
@@ -54,6 +55,15 @@ const CASES: Case[] = [
   { what: 'title, active career', career: active, requested: TITLE_ROUTE, expected: TITLE_ROUTE },
   { what: 'title, retired career', career: retired, requested: TITLE_ROUTE, expected: TITLE_ROUTE },
   { what: 'title, mid-bout — the title never steals a live bout', career: inBout, requested: TITLE_ROUTE, expected: TITLE_ROUTE },
+
+  // Row 2 — the new-run screen, built in Loop 8.3. "Always legal", like the
+  // title it hangs off: it commits nothing, so a player with a live career can
+  // open it, read the three paths, and walk back to a career still waiting.
+  // Until 8.3 these rows lived in the unknown-route list below, which is what
+  // kept `#/new` unlinkable while it was only a heading in §16.3.
+  { what: 'new run, no career', career: noCareer, requested: NEW_RUN_ROUTE, expected: NEW_RUN_ROUTE },
+  { what: 'new run over a live career — nothing is committed by looking', career: active, requested: NEW_RUN_ROUTE, expected: NEW_RUN_ROUTE },
+  { what: 'new run after retirement is how a second run starts', career: retired, requested: NEW_RUN_ROUTE, expected: NEW_RUN_ROUTE },
 
   // Row 6 — the hub is legal iff a career exists.
   { what: 'hub with a career', career: active, requested: HUB_ROUTE, expected: HUB_ROUTE },
@@ -115,7 +125,6 @@ describe('resolveRoute — §16.3 route table', () => {
     // 8.8's. A route in the design but not in the table is as unknown as a typo,
     // which is what stops a half-built screen from being linkable before it
     // renders.
-    ['/new', active, TITLE_ROUTE],
     ['/offers', active, TITLE_ROUTE],
     ['/scout/2', active, TITLE_ROUTE],
     ['/life', noCareer, TITLE_ROUTE],
@@ -199,6 +208,7 @@ describe('§16.3 — every screen has a way out', () => {
    *  without adding it here does not fail; adding it here without an exit does.
    *  Loop 8.2 onwards extend this list as §16.3's remaining rows are built. */
   const SCREENS: Array<{ file: string; why: string }> = [
+    { file: 'ui/screens/NewRunScreen.tsx', why: '§16.3 row 2 — ← title' },
     { file: 'ui/screens/CampScreen.tsx', why: '§16.3 row 7 — ← hub' },
     { file: 'ui/screens/CareerCardScreen.tsx', why: '§16.3 row 14 — ← hub; → title' },
     { file: 'ui/screens/RevealScreen.tsx', why: '§16.3 row 5 — ← re-roll the montage' },

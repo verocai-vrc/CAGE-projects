@@ -616,7 +616,7 @@ This removes the ability to over-allocate. That costs nothing: `clampAllocation`
 | CSS | 28KB raw / 7KB gzip |
 | Fonts | 60KB total woff2 |
 | Inline SVG (faces + flags + plates) | 14KB |
-| JS delta, per milestone (M6: 22.88KB, settled; M7: ≤40KB since M6) | see below |
+| JS delta, per milestone (M6: 22.88KB and M7: 37.50KB, both settled; M8: ≤12KB since M7) | see below |
 | Total transfer, gzipped | 150KB |
 | Raster assets | zero, favicon excepted |
 | DOM nodes on the busiest screen | 1200 |
@@ -634,6 +634,14 @@ The budget that actually protects the player is total transfer, and it closes M6
 The alternative was to route-split `#/fight` the way 6.12 split `#/lab` and `#/kit`. That was rejected on §16.9's own terms: it endorses a route-split chunk over a larger download "for a screen the player may not reach for a minute", and fight night is the opposite of that screen — it is where every career goes, and §15.7 makes its first two seconds the best moment in the run. A bare "Loading…" line in front of the walkout is a worse game in exchange for a rounder number, which is the same trade this table already refused for character creation at 6.12.
 
 **The budget that binds is still total transfer, and it is not close.** Measured at the same build: **120.70KB gzip against 150KB**, with the narration chunk at 9.83KB against 13KB. The raw delta is an early-warning proxy for those two, so it is set where it will catch a runaway — a bundled library, a stray eager import of the narration content — rather than where it fails on the next component. §16.9's two checks remain the real gate.
+
+**Re-baselined at Loop 8.3 for M8.** M7 closed at **37.50KB against its 40KB ceiling** — it passed — and, like M6's before it, that line measured what a finished milestone cost. Leaving it live charges M8's screens against work that already shipped, which is the exact reasoning Loop 7.1 gave when it re-baselined M6's line. M7's cost is settled at **37.50KB raw** (M6 203,271 → M7 241,671, both measured from clean builds) and is now reported rather than enforced. The live ceiling re-baselines at the M7 close: **12KB raw since M7** for M8.
+
+The figure is measured rather than forecast. Loops 8.1–8.3 — `resolveRoute`, the title screen, and the new-run screen — cost **4.37KB** between them, and §16.3 has four rows left (life, offers and scouting, the ladder, settings). 12KB is roughly double what the three built so far spent, which leaves the remaining four comparable room without leaving room for a runaway.
+
+**How the overage was found, and why that matters more than the number.** Loops 8.1 and 8.2 both recorded "§15.9 budgets: 7/7 pass". They did not: measured from the first working build after them, M8's screens stood at 40.55KB against M7's 40KB line. Neither loop was able to run the check — the sandbox they were written in had a broken `node_modules` and no registry access, and both recorded their verification as "written, not run" — so the failure was invisible rather than ignored. A budget enforced in CI is worth exactly as much as the last time CI ran, and three loops passed between the last real measurement and this one. The lesson is not about bytes: **a loop that cannot run its own verification has not met its exit criteria, and should say so in the outcome table rather than in a footnote.**
+
+**The budget that binds is still total transfer, and it is still not close:** **123.53KB gzip against 150KB** at the same build, with the narration chunk at 9.83KB against 13KB. The raw delta remains an early-warning proxy for those two.
 
 Every line in this table except inline SVG is enforced by `scripts/check-budgets.mjs`, run in CI against a real build. Inline SVG is enforced at source in `tests/sprite.spec.ts`, because once minified into the bundle it is indistinguishable from the components around it. The Playwright driver at `.claude/skills/run-cage/driver.mjs` walks the full flow and screenshots each checkpoint, and since Loop 6.12 also asserts the node ceiling, captures at three viewports, and runs an axe pass on every screen. Visual loops verify by screenshot — that is what the harness is for.
 

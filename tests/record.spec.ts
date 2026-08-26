@@ -192,7 +192,17 @@ describe('there is exactly one record (§16.5)', () => {
           readFileSync(path, 'utf8')
             .split('\n')
             .forEach((line, i) => {
-              const code = line.replace(/\/\/.*$/, '').replace(/\/\*.*?\*\//g, '');
+              // `[^\r\n]` rather than `.*$`: every source file in this repo has
+              // CRLF endings, so after `split('\n')` each line still carries a
+              // trailing `\r`. `.` does not match `\r`, so `.*` stops short of
+              // it and `$` — no `m` flag — then demands end-of-string and fails.
+              // The stripper therefore matched NOTHING, on every file, since
+              // Loop 7.4 wrote it: this test has been reporting comments as code
+              // for as long as it has existed, and shareCard.ts:50 (a comment
+              // explaining that `career.record` is gone) is the first one to say
+              // the forbidden words. seed.spec.ts's `stripComments` got this
+              // right with `[^\n]*` and is the precedent followed here.
+              const code = line.replace(/\/\/[^\r\n]*/, '').replace(/\/\*.*?\*\//g, '');
               if (/\bcareer\.record\b/.test(code)) offenders.push(`${path}:${i + 1}`);
             });
         }

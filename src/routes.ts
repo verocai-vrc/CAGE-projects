@@ -23,6 +23,12 @@ import type { CareerState } from './state/store';
  */
 export const TITLE_ROUTE = '/';
 
+/**
+ * The new-run screen. §16.3 row 2 — where §9.3's three entry paths live, and the
+ * only way into chargen that is not a typed hash (Loop 8.3).
+ */
+export const NEW_RUN_ROUTE = '/new';
+
 /** The career hub. §16.3 row 6: legal iff a career exists. */
 export const HUB_ROUTE = '/hub';
 
@@ -30,8 +36,8 @@ export const HUB_ROUTE = '/hub';
  * Every route the app can render today, with the predicate that makes it legal
  * and the route to fall back to when it is not.
  *
- * This is §16.3's table, minus the six screens that do not exist yet — `#/new`
- * (8.3), `#/life` (8.4), `#/offers` and `#/scout/:i` (8.5), `#/ladder` (8.6),
+ * This is §16.3's table, minus the five screens that do not exist yet —
+ * `#/life` (8.4), `#/offers` and `#/scout/:i` (8.5), `#/ladder` (8.6),
  * `#/settings` (8.8). They are added here as they are built, and nowhere else:
  * adding a screen to the app means adding a row to this table, which is the
  * property that stops the next dead end from being introduced by accident.
@@ -85,6 +91,19 @@ const ROUTES: Record<string, RouteRule> = {
    * "quit to title" that goes somewhere other than where the player already is.
    */
   [TITLE_ROUTE]: { legal: () => true, fallback: () => TITLE_ROUTE },
+
+  /**
+   * §16.3 row 2: "always legal", entry from the title, back to the title.
+   *
+   * Legal with a career as well as without one, and that is the table's word
+   * rather than an oversight: starting a second run over the top of a finished
+   * career is how a player plays again, and chargen (rows 3–4) has been legal
+   * from anywhere on the same reasoning since Loop 8.1. Nothing here commits
+   * anything — the career in the store is untouched until one of the three
+   * paths calls `startCareer` — so a player who opens `#/new` and thinks better
+   * of it walks back to a title that still offers to continue.
+   */
+  [NEW_RUN_ROUTE]: { legal: () => true, fallback: () => TITLE_ROUTE },
 
   [HUB_ROUTE]: { legal: hasCareer, fallback: () => TITLE_ROUTE },
 

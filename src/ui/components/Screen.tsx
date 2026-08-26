@@ -10,7 +10,10 @@
 
 import type { ComponentChildren } from 'preact';
 import { ScenePlate } from './ScenePlate';
+import { Stamp } from './Stamp';
 import type { ScenePlateName } from '../sprite/scenePlates';
+import { isDailySeed } from '../../career/daily';
+import { useCageStore } from '../../state/store';
 import styles from './Screen.module.css';
 
 /** The File is paperwork; The Broadcast is fight night. §15.1. */
@@ -48,6 +51,20 @@ interface ScreenProps {
    * link to the route it is already on would be a lie (§16.3 rows 3–5).
    */
   back?: { label: string; href: string; onClick?: never } | { label: string; href?: never; onClick: () => void };
+  /**
+   * Loop 8.3 (§16.3): suppress the `DAILY · <date>` stamp on a screen that is
+   * not part of a run.
+   *
+   * Only the component kit passes it. `KitScreen` is a gallery rendered against
+   * whatever career happens to be in the store, so without this a developer who
+   * opened `#/kit` during a daily run would see a stamp that belongs to the run
+   * rather than to the gallery — and the loop's verify ("nowhere in a normal
+   * one") would be measuring the wrong thing on the one screen that is not a
+   * screen. It is an opt-out rather than an opt-in for the same reason the back
+   * path is: the requirement is "every File screen", and a default of ON is what
+   * makes forgetting impossible.
+   */
+  noStamp?: boolean;
   children: ComponentChildren;
 }
 
@@ -56,7 +73,33 @@ const REGISTER_CLASS: Record<Register, string> = {
   broadcast: 'reg-broadcast',
 };
 
-export function Screen({ register, id, eyebrow, title, wide, plate, back, children }: ScreenProps) {
+/**
+ * The `DAILY · <date>` mark, or null (§16.3: "the daily run is a stamp, not a
+ * skin").
+ *
+ * This is the one kit component that reads the store, and it is worth naming
+ * why, because every other one takes props and every screen is what reads state.
+ * §16.3 requires the stamp "in the corner of the sheet on EVERY File screen" —
+ * five today, and every File screen M8 has left to build. Threading a prop
+ * through each of them would make the requirement a promise that each new screen
+ * has to remember to keep, which is precisely the failure mode §16.3's back-path
+ * paragraph exists to describe: five screens had no way out because nothing made
+ * having one structural.
+ *
+ * So it lives where the register class and the back path live — in the one
+ * component every screen roots in — and the read is kept to exactly one field.
+ * The Broadcast never stamps: §16.3 puts the mark on the File's sheets, and
+ * fight night is not paperwork.
+ */
+function useDailyStamp(register: Register, noStamp: boolean | undefined): string | null {
+  const seed = useCageStore((s) => s.career.seed);
+  if (noStamp || register !== 'file') return null;
+  return isDailySeed(seed) ? seed : null;
+}
+
+export function Screen({ register, id, eyebrow, title, wide, plate, back, noStamp, children }: ScreenProps) {
+  const dailyDate = useDailyStamp(register, noStamp);
+
   const classes = [
     styles.root,
     REGISTER_CLASS[register],
@@ -71,9 +114,23 @@ export function Screen({ register, id, eyebrow, title, wide, plate, back, childr
   return (
     <div id={id} class={classes}>
       <div class={styles.column}>
-        {(title || eyebrow || back) && (
+        {(title || eyebrow || back || dailyDate) && (
           <header class={styles.header}>
             {plate && <ScenePlate plate={plate} />}
+            {/* §16.3: "a `DAILY · <date>` rubber stamp in the corner of the
+                sheet on every File screen and the seed printed in the mono
+                voice." Both halves are one mark here rather than two, because
+                for a daily run the date IS the seed (career/seed.ts's
+                `originRng` is handed the date string) — printing them
+                separately would be printing the same string twice and inviting
+                the reader to look for a difference. `flat` is the variant
+                Stamp.module.css has carried since Loop 6.2 for exactly this,
+                unrotated and in the mono voice, so the mark costs no new CSS. */}
+            {dailyDate && (
+              <span class={styles.stamp}>
+                <Stamp flat>DAILY · {dailyDate}</Stamp>
+              </span>
+            )}
             {/* Above the eyebrow, in the mono administrative voice: on a filed
                 document the route back is a marginal annotation, not a control
                 competing with the title. */}

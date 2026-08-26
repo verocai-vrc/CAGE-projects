@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
 import { currentRoute, navigate, useHashRoute } from './router';
-import { HUB_ROUTE, resolveRoute, TITLE_ROUTE } from './routes';
+import { HUB_ROUTE, NEW_RUN_ROUTE, resolveRoute, TITLE_ROUTE } from './routes';
 import { useCageStore } from './state/store';
 import { FightScreen } from './ui/screens/FightScreen';
 import { CampScreen } from './ui/screens/CampScreen';
@@ -9,6 +9,7 @@ import { CareerScreen } from './ui/screens/CareerScreen';
 import { AftermathScreen } from './ui/screens/AftermathScreen';
 import { ChargenWrapper } from './ui/screens/ChargenWrapper';
 import { TitleScreen } from './ui/screens/TitleScreen';
+import { NewRunScreen } from './ui/screens/NewRunScreen';
 import { Sprite } from './ui/sprite/Sprite';
 
 // Loop 6.12: `#/lab` and `#/kit` are not on any player's path — one is the
@@ -111,6 +112,11 @@ function Routed() {
   if (route === '/aftermath') return <AftermathScreen />;
   if (route === '/camp') return <CampScreen />;
   if (route === '/chargen') return <ChargenWrapper />;
+  // Loop 8.3 (§16.3 row 2): §9.3's three entry paths, off the title and onto
+  // their own screen. `#/chargen` is still its own route — the wrapper is six
+  // steps and a reveal, not a panel on this one — but this is now the only way
+  // a player reaches it without typing a hash.
+  if (route === NEW_RUN_ROUTE) return <NewRunScreen />;
 
   // Loop 8.2: `#/` and `#/hub` are two screens now, which is the whole point of
   // the loop. Until this line they were one — the career file's no-career branch
