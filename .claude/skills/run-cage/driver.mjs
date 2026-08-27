@@ -8,9 +8,21 @@
 // inventory, and two full career runs — one by keyboard alone, one under
 // prefers-reduced-motion. Those live under "M6 EXIT GATE" below.
 //
+// Drive the PRODUCTION BUILD, not `vite dev`. A run this long against the dev
+// server exhausts the page's resource pool part way through — hundreds of
+// unbundled module requests end in `ERR_INSUFFICIENT_RESOURCES`, a blank body
+// and no page error, which reads like a browser crash and is not one. Note
+// that `vite preview` does not work either: it nests the build's
+// `/CAGE-projects/` base under itself and 404s every asset. Serve `dist/` at
+// that base with any static server.
+//
 // Usage:
-//   node .claude/skills/run-cage/driver.mjs
-//   BASE_URL=http://localhost:5173 SHOT_DIR=/tmp/cage-shots node .claude/skills/run-cage/driver.mjs
+//   npm run build
+//   mkdir -p /tmp/cage-www && cp -r dist /tmp/cage-www/CAGE-projects
+//   (cd /tmp/cage-www && python3 -m http.server 4174 &)
+//   BASE_URL=http://localhost:4174/CAGE-projects node .claude/skills/run-cage/driver.mjs
+//
+//   SHOT_DIR=/tmp/cage-shots overrides where screenshots land.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -603,7 +615,7 @@ console.log('\n--- chargen back paths (§16.3 rows 3-5) ---');
 
   // Row 3: the portrait step leaves chargen entirely ("← new run (abandons)").
   assertGate(
-    (await page.locator('#chargen-wrapper button:has-text("Title")').count()) > 0,
+    (await page.locator('#chargen-wrapper button:has-text("New run")').count()) > 0,
     'the portrait step renders a back path (§16.3 row 3)',
   );
 
@@ -883,7 +895,15 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
   // The hub's own exit, which is a `back` path rather than a forward one. Both
   // resolve to a title that is legal in every career state — the routes.ts
   // relaxation this loop made is what stops either from bouncing.
-  await goHub(page);
+  // A live career, not the finished one the branch above left behind: §16.3 row
+  // 6 is about the hub a running career has, and a closed career has no hub to
+  // render a back path on at all.
+  await page.goto(BASE_URL + '/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('#title-screen');
+  await startRun(page, 'skip');
+  await page.waitForSelector('#career-screen', { timeout: 10_000 });
   const hubToTitle = page.locator('#career-screen a[href="#/"]').first();
   assertGate((await hubToTitle.count()) > 0, '§16.3 row 6: the hub renders a back path to the title');
   await hubToTitle.click();

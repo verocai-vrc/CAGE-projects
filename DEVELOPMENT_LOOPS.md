@@ -992,6 +992,25 @@ Sequencing rule: **7.1 through 7.3 come first and are not negotiable.** They are
 - **`#/life` and `#/offers` are named in this loop's verify and do not exist.** `tests/newrun.spec.ts` asserts they are still *absent* from `KNOWN_ROUTES`, so when 8.4 adds `#/life` that test fails and whoever adds it moves it into the stamped-screens list rather than forgetting the mark.
 - **CSS raw is at 27.82/28KB**, 180 bytes of headroom — tighter than the 350 Loop 8.1 handed forward. The stamp cost ~80 bytes and the new-run screen none. Four screens remain; the next one that needs a rule of its own is the one that moves §15.9's CSS line.
 
+**Settled before Loop 8.4 began — the driver ran.** 8.3 asked for "someone with a working browser" before 8.4 built on top; this is that run.
+
+| Check | Result |
+|---|---|
+| Driver, end to end | **129 assertions, 0 failures, exit 0** — the 8.1, 8.2, and 8.3 gates all measured for the first time |
+| axe, serious+critical | 0 across 8 screens |
+| §15.9 budgets | 7/7 from a real build — M8 JS delta 4.26/12KB, CSS raw 27.73/28KB |
+| Test suite | 776 green |
+
+**Three things the run found. Two were the driver's, one was the host's.**
+
+1. **Headless Chromium was never broken — the dev server was the wrong target.** 8.3 read `newPage()` crashes as a bad browser. The browser is fine; what fails is a long run against `vite dev`, which serves hundreds of unbundled modules and eventually exhausts the page's resource pool (`ERR_INSUFFICIENT_RESOURCES`, a blank body, no page error). The fix is to drive the **production build**, which is what §15.9 measures anyway: `npm run build`, then serve `dist/` under the `/CAGE-projects/` base the build is compiled for. `vite preview` cannot do this — it nests the base under itself and 404s every asset. This is a note about targets, not about flags: `CHROMIUM_ARGS` was never needed and stays empty.
+
+2. **The chargen back-path assertion had been checking copy the app stopped rendering.** It looked for a button reading "Title". 8.3 re-parented that path from `#/` to `#/new` and relabelled it "New run", and moved the app but not the check. The app was right the whole time (`← NEW RUN`); the assertion was measuring a label that no longer existed — the same failure mode 8.2 found in the persistence gate, and the second in three loops. **A check written in the same loop as the behaviour it checks is not independent verification of it.**
+
+3. **The hub's back-path check ran against a career that had ended.** It called `goHub` immediately after the "finished" title branch. A closed career has no hub — the title offers the card, not "Continue career" — so `goHub` correctly reported no clickable way there, and the gate read that as the hub missing its `← Title`. The hub renders it correctly (`#/|← TITLE`); the check now starts a live career first, because §16.3 row 6 is a statement about a running career.
+
+**What this changes for 8.4 onward:** the driver runs against `dist/` on a static server at the build's base path, not against `vite dev`. Both 8.3's open questions are closed — the driver is verified, and its two stale assertions are fixed.
+
 
 ### Loop 8.4 — The life screen
 
