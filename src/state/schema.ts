@@ -231,6 +231,27 @@ export const CareerStateSchema = z.object({
   activeBout: z
     .object({
       index: z.number().int().min(0),
+      // Loop 8.5 (§16.3 rows 9-10): which of the six offers was accepted.
+      //
+      // REQUIRED, with no `.default()`, and that is the opposite of the call
+      // Loop 8.4 made for `seenEventIds` one field below. The difference is
+      // whether the backfilled value would be the truth or a guess.
+      //
+      // 8.4 could default because an empty seen-list is exactly the fact about
+      // a career that has never drawn an event. Here it is not: 8.5 re-indexes
+      // the `opponent` stream from `index` to `SLATE_SIZE * index + slot`, so
+      // backfilling slot 0 would resume a saved bout against a DIFFERENT
+      // opponent than the one the player is watching — a new name and a new
+      // face swapped in mid-fight. That is the "wrong face" every
+      // `SAVE_VERSION` bump above exists to prevent.
+      //
+      // So the missing key fails validation, and `activeBout` is nullable —
+      // which makes the discard land on the mid-bout save alone. A career
+      // between fights carries `activeBout: null`, has nothing to re-index
+      // (past opponents live in `fightHistory` as recorded summaries, never
+      // re-derived), and loads untouched. `SAVE_VERSION` stays at 10 because
+      // bumping it would discard every one of those careers to fix a bout.
+      slot: z.number().int().min(0),
       tactics: z.record(z.coerce.number().int(), TacticIdSchema),
       momentOverrides: z.record(z.coerce.number().int(), z.number()),
       roundsRevealed: z.number().int().min(0),

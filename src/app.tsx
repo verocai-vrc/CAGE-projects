@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
 import { currentRoute, navigate, useHashRoute } from './router';
-import { HUB_ROUTE, LIFE_ROUTE, NEW_RUN_ROUTE, resolveRoute, TITLE_ROUTE } from './routes';
+import { HUB_ROUTE, LIFE_ROUTE, NEW_RUN_ROUTE, OFFERS_ROUTE, resolveRoute, SCOUT_ROUTE, TITLE_ROUTE } from './routes';
 import { useCageStore } from './state/store';
 import { FightScreen } from './ui/screens/FightScreen';
 import { CampScreen } from './ui/screens/CampScreen';
 import { LifeScreen } from './ui/screens/LifeScreen';
+import { OffersScreen } from './ui/screens/OffersScreen';
+import { ScoutScreen } from './ui/screens/ScoutScreen';
 import { CareerScreen } from './ui/screens/CareerScreen';
 import { AftermathScreen } from './ui/screens/AftermathScreen';
 import { ChargenWrapper } from './ui/screens/ChargenWrapper';
@@ -114,6 +116,11 @@ function Routed() {
   if (route === '/camp') return <CampScreen />;
   // Loop 8.4 (§16.3 row 8): §12's event deck, and §8.3's bars with a choice on them.
   if (route === LIFE_ROUTE) return <LifeScreen />;
+  // Loop 8.5 (§16.3 rows 9-10): the slate, and one opponent read at the
+  // player's own fidelity. `#/scout/:i` is the app's only parameterised route,
+  // and its parameter is validated in `resolveRoute` rather than in the screen.
+  if (route === OFFERS_ROUTE) return <OffersScreen />;
+  if (route.startsWith(`${SCOUT_ROUTE}/`)) return <ScoutScreen />;
   if (route === '/chargen') return <ChargenWrapper />;
   // Loop 8.3 (§16.3 row 2): §9.3's three entry paths, off the title and onto
   // their own screen. `#/chargen` is still its own route — the wrapper is six

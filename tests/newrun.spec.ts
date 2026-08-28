@@ -170,6 +170,10 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
     // Loop 8.4: `#/life` moved from the not-built list below into this one, which
     // is exactly the hand-off 8.3 wrote that tripwire for.
     'src/ui/screens/LifeScreen.tsx',
+    // Loop 8.5: `#/offers` and `#/scout/:i` make the same trip, off the
+    // not-built tripwire below and into the stamped list.
+    'src/ui/screens/OffersScreen.tsx',
+    'src/ui/screens/ScoutScreen.tsx',
     'src/ui/screens/CareerCardScreen.tsx',
     'src/ui/screens/NewRunScreen.tsx',
     'src/ui/screens/TitleScreen.tsx',
@@ -180,18 +184,20 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
     expect(read(file)).toMatch(/register="file"/);
   });
 
-  // `#/offers` is Loop 8.5's. It is on §16.3's list for the 8.3 verify and does
-  // not exist yet, so what is asserted is that it is still absent — when it
-  // arrives, this fails and whoever adds it moves it into the list above rather
-  // than forgetting the stamp. `#/life` made exactly that trip in Loop 8.4.
-  it.each(['/offers'])('%s is not built yet, so its stamp is 8.5 work', (route) => {
+  // `#/ladder` is Loop 8.6's and `#/settings` is 8.8's. Both are on §16.3's
+  // list and neither exists yet, so what is asserted is that they are still
+  // absent — when one arrives, this fails and whoever adds it moves it into the
+  // list above rather than forgetting the stamp. `#/life` made exactly that
+  // trip in Loop 8.4, and `#/offers` in 8.5.
+  it.each(['/ladder', '/settings'])('%s is not built yet, so its stamp is later work', (route) => {
     expect(KNOWN_ROUTES).not.toContain(route);
   });
 
-  // And the other half of that hand-off, asserted rather than assumed: the route
-  // the tripwire used to guard is now in the table, with a screen behind it.
-  it('§16.3 row 8: #/life is built, and stamped like every other File screen', () => {
-    expect(KNOWN_ROUTES).toContain('/life');
+  // And the other half of that hand-off, asserted rather than assumed: the
+  // routes the tripwires used to guard are in the table, with screens behind
+  // them.
+  it.each(['/life', '/offers'])('§16.3: %s is built, and stamped like every other File screen', (route) => {
+    expect(KNOWN_ROUTES).toContain(route);
   });
 
   it('the stamp is decided in exactly one place', () => {

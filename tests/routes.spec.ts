@@ -129,12 +129,11 @@ describe('resolveRoute — §16.3 route table', () => {
     ['/garbage', noCareer, TITLE_ROUTE],
     ['/garbage', active, TITLE_ROUTE],
     ['/garbage', retired, TITLE_ROUTE],
-    // Real §16.3 routes that do not exist yet — 8.5's, 8.6's, 8.8's. A route in
-    // the design but not in the table is as unknown as a typo, which is what
-    // stops a half-built screen from being linkable before it renders. `/life`
-    // was on this list until Loop 8.4 built it; it now has real rows below.
-    ['/offers', active, TITLE_ROUTE],
-    ['/scout/2', active, TITLE_ROUTE],
+    // Real §16.3 routes that do not exist yet — 8.6's and 8.8's. A route in the
+    // design but not in the table is as unknown as a typo, which is what stops
+    // a half-built screen from being linkable before it renders. `/life` was on
+    // this list until Loop 8.4 built it, and `/offers` and `/scout/:i` until
+    // Loop 8.5; all three have real rows below now.
     ['/ladder', active, TITLE_ROUTE],
     ['/settings', active, TITLE_ROUTE],
     ['/camp/extra', active, TITLE_ROUTE],
@@ -176,7 +175,7 @@ describe('resolveRoute — the properties, not the cells', () => {
   });
 
   it.each(states)('never returns a route outside its own table (%s)', (_what, career, ctx) => {
-    for (const route of [...KNOWN_ROUTES, '/garbage', '', '/offers']) {
+    for (const route of [...KNOWN_ROUTES, '/garbage', '', '/ladder']) {
       expect(KNOWN_ROUTES).toContain(resolveRoute(career, route, ctx));
     }
   });

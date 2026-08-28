@@ -46,7 +46,7 @@ async function shot(page, label) {
 // Every fight used to resolve on the hub in one click. It now goes through
 // fight night, so every place the driver "plays a career" has to play one:
 //
-//   hub -> Accept the offer -> #/fight -> Skip to end -> Result
+//   hub -> See the slate -> #/offers -> Take the fight -> #/fight -> Skip to end
 //       -> #/aftermath -> Back to the career file -> hub
 //
 // `Skip to end` is §7's fair skip — the engine already holds the outcome of
@@ -146,10 +146,77 @@ async function skipWalkout(p) {
  * Play one bout end to end, by clicking. Returns false when there is no offer
  * to accept (retired, or the career-fight cap reached).
  */
+/**
+ * Get from the hub into a bout, whatever the hub currently calls that.
+ *
+ * ONE definition, because nine call sites each spelled out
+ * `button:has-text("Accept the offer")` and Loop 8.5 deleted that button — the
+ * hub hands off to `#/offers` now (§16.3 row 9). Nine copies of a path is nine
+ * places for the next such change to go stale, and this run found exactly that.
+ *
+ * Leaves the page on `#/fight`. Throws if it cannot get there, so a broken path
+ * is a loud failure rather than a silent skip.
+ */
+async function acceptAFight(p, { slot = 0 } = {}) {
+  const resume = p.locator('#career-screen button:has-text("Back to the bout")');
+  if ((await resume.count()) > 0) {
+    await resume.first().click();
+  } else {
+    await p.click('#career-screen a[href="#/offers"] button');
+    await p.waitForSelector('#offers-screen', { timeout: 10_000 });
+    const take = p.locator('#offers-screen button:has-text("Take the fight")');
+    await take.nth(slot).click();
+  }
+  await p.waitForSelector('#fight-screen', { timeout: 15_000 });
+}
+
+/** Spend one camp week — the thing that heals an injury (§16.3 row 9's "what fixes it"). */
+async function restOneWeek(p) {
+  await p.click('#career-screen a[href="#/camp"]');
+  await p.waitForSelector('#camp-screen', { timeout: 10_000 });
+  const divider = p.locator('#camp-screen [role="slider"]').first();
+  await divider.focus();
+  await p.keyboard.press('ArrowRight');
+  await p.click('#camp-screen button:has-text("Resolve week")');
+  await p.waitForTimeout(400);
+  await goHub(p);
+}
+
 async function playFight(p) {
-  const accept = p.locator('#career-screen button:has-text("Accept the offer"), #career-screen button:has-text("Back to the bout")');
-  if ((await accept.count()) === 0 || (await accept.first().isDisabled())) return false;
-  await accept.first().click();
+  // Loop 8.5: the hub no longer creates a bout — accepting an offer means
+  // choosing WHICH offer, on `#/offers` (§16.3 row 9). The hub keeps only the
+  // resume path, so this walks the slate when there is no bout in progress.
+  //
+  // The old selector looked for "Accept the offer", which this loop deleted.
+  // That is the FOURTH stale assertion in four loops, and it is the worst kind:
+  // `playFight` returning false is indistinguishable from "the career is over",
+  // so the fight loop reported "fights played: 0" and the run stayed green. A
+  // check whose failure mode is silence is not a check. Hence `expectFight`
+  // below — the caller now says whether a fight was possible, and a fight that
+  // should have happened and did not is a FAIL rather than a shrug.
+  const resume = p.locator('#career-screen button:has-text("Back to the bout")');
+  if ((await resume.count()) > 0 && !(await resume.first().isDisabled())) {
+    await resume.first().click();
+  } else {
+    const toSlate = p.locator('#career-screen a[href="#/offers"] button').first();
+    if ((await toSlate.count()) === 0 || (await toSlate.isDisabled())) return false;
+    await toSlate.click();
+    const onSlate = await p.waitForSelector('#offers-screen', { timeout: 10_000 })
+      .then(() => true).catch(() => false);
+    if (!onSlate) return false;
+    const take = p.locator('#offers-screen button:has-text("Take the fight")').first();
+    // No takeable offer is a LEGITIMATE game state now, not only a finished
+    // career: §16.3 row 9 blocks the slate for an injured fighter, and an
+    // injury is ordinary a few fights into a run. Camp heals it, so rest a week
+    // and let the caller try again rather than reading this as career-over.
+    if ((await take.count()) === 0) {
+      const blocked = await p.locator('#offers-screen:has-text("No offers")').count();
+      await goHub(p);
+      if (blocked > 0) await restOneWeek(p);
+      return false;
+    }
+    await take.click();
+  }
   await p.waitForSelector('#fight-screen', { timeout: 10_000 });
   await skipWalkout(p);
   await p.click('#fight-screen button:has-text("Skip to end")');
@@ -157,6 +224,12 @@ async function playFight(p) {
   await p.click('#fight-screen button:has-text("Result")');
   await p.waitForSelector('#aftermath-screen', { timeout: 10_000 });
   await p.click('#aftermath-screen a[href="#/hub"] button, #aftermath-screen a[href="#/card"] button');
+  // Wait for the destination to actually mount rather than for 150ms and hope.
+  // With the hub's own accept button gone, the next iteration looks for a LINK
+  // to `#/offers`, and a hub that has not finished rendering has no link — so a
+  // slow frame made `playFight` return false, which the loop reads as "career
+  // over". That is how a 25-fight career reported 0-2-0 and still went green.
+  await p.waitForSelector('#career-screen, #career-card-screen', { timeout: 10_000 });
   await p.waitForTimeout(150);
   return true;
 }
@@ -342,6 +415,17 @@ for (let i = 0; i < 6; i++) {
   fightsPlayed++;
 }
 console.log('fights played:', fightsPlayed);
+// `playFight` can now give up on `#/offers` (it walks hub -> slate -> bout), so
+// the loop no longer guarantees it ends on the hub the way it did when
+// accepting was one button there. Come back explicitly before anything below
+// reads the career file.
+await goHub(page);
+await page.waitForSelector('#career-screen', { timeout: 10_000 });
+// A live career must be able to fight. Before Loop 8.5 this loop could fall to
+// zero without failing anything, because `playFight` reports "could not" and
+// "career over" with the same value — and it silently did exactly that when the
+// hub's accept button was replaced by the slate.
+assertGate(fightsPlayed > 0, 'a live career can reach fight night from the hub', fightsPlayed + ' fights');
 await shot(page, 'career-after-fights');
 const careerText = await page.textContent('#career-screen');
 console.log('career screen text snapshot:', careerText.replace(/\s+/g, ' ').trim());
@@ -364,7 +448,7 @@ console.log('--- fight night, reached from the hub (Loop 7.16) ---');
 // the hub. The only way onto this screen is the career's own, which is the
 // point of the loop.
 await goHub(page);
-await page.click('#career-screen button:has-text("Accept the offer"), #career-screen button:has-text("Back to the bout")');
+await acceptAFight(page);
 await page.waitForSelector('#fight-screen');
 await shot(page, 'fight-screen-start');
 await page.waitForTimeout(4500);
@@ -527,7 +611,9 @@ console.log('\n--- illegal and unknown routes resolve ---');
   // was unobservable.
   const routeCases = [
     { hash: '#/garbage', expectId: '#title-screen', why: 'an unknown route resolves to the title, not the hub it typed' },
-    { hash: '#/offers', expectId: '#title-screen', why: 'a route in §16.3 but not yet built is as unknown as a typo' },
+    // Loop 8.5 built `#/offers`, so the tripwire moves to `#/ladder` (8.6).
+    { hash: '#/ladder', expectId: '#title-screen', why: 'a route in §16.3 but not yet built is as unknown as a typo' },
+    { hash: '#/offers', expectId: '#offers-screen', why: '§16.3 row 9: built in Loop 8.5, and legal with a live career' },
     { hash: '#/new', expectId: '#new-run-screen', why: '§16.3 row 2: built in Loop 8.3, and legal with a career too' },
     { hash: '#/fight', expectId: '#career-screen', why: '#/fight with no active bout falls back to the hub (the loop names this case)' },
     { hash: '#/aftermath', expectId: '#career-screen', why: '#/aftermath with no unacknowledged result falls back to the hub' },
@@ -658,7 +744,7 @@ console.log('\n--- the one exception, and that it stays the only one ---');
   await page.waitForSelector('#title-screen');
   await startRun(page, 'skip');
   await page.waitForTimeout(200);
-  await page.click('#career-screen button:has-text("Accept the offer")');
+  await acceptAFight(page);
   await page.waitForSelector('#fight-screen', { timeout: 10000 });
   await skipWalkout(page);
   await page.waitForTimeout(400);
@@ -804,10 +890,9 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
   // And with a bout accepted, the same button resumes at fight night instead —
   // the case that would need a second copy of §16.3's rule if the title branched
   // on `activeBout` itself instead of asking the resolver.
-  const accept = page.locator('#career-screen button:has-text("Accept the offer")');
-  if ((await accept.count()) > 0 && !(await accept.first().isDisabled())) {
-    await accept.first().click();
-    await page.waitForSelector('#fight-screen', { timeout: 10_000 });
+  const toSlate = page.locator('#career-screen a[href="#/offers"] button');
+  if ((await toSlate.count()) > 0 && !(await toSlate.first().isDisabled())) {
+    await acceptAFight(page);
     await page.waitForTimeout(700);
     await page.goto(BASE_URL + '/#/');
     await page.reload();
@@ -1029,7 +1114,7 @@ console.log('\n=== LOOP 8.3 GATE — the new-run screen and the daily stamp (§1
   await page.reload();
   await page.waitForSelector('#title-screen');
   await startRun(page, 'daily');
-  await page.click('#career-screen button:has-text("Accept the offer")');
+  await acceptAFight(page);
   await page.waitForSelector('#fight-screen', { timeout: 10_000 });
   await skipWalkout(page);
   assertGate(
@@ -1202,6 +1287,205 @@ console.log('\n=== LOOP 8.4 GATE — the life screen and the event deck (§16.3 
 const require = createRequire(import.meta.url);
 const AXE_SOURCE = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf-8');
 
+console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16.5) ===');
+
+// The loop's verify, all four clauses:
+//
+//   "six scout cards side by side are distinguishable at a glance"
+//   "tendency count and honesty match `fightIQ` per §16.5's table"
+//   "a bad `:i` resolves to `#/offers`"
+//   "the empty state (retired or injured) says why and what fixes it"
+//
+// tests/offers.spec.ts covers the derivation and the route table as data. What
+// is asserted here is the half a unit test cannot reach: that a player CLICKS
+// their way from the hub to a slate, reads one opponent, takes that fight, and
+// meets the same person in the cage. `generateMatchSlate` and `tendenciesFor`
+// were both written, tested and correct for a milestone or more while reaching
+// no player at all — so a check that does not click proves nothing about the
+// bug this loop fixed.
+{
+  await page.goto(BASE_URL + '/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('#title-screen');
+  await startRun(page, 'skip');
+  await page.waitForSelector('#career-screen', { timeout: 10_000 });
+
+  // §16.3 row 9's entry: "hub". The hub must no longer create a bout itself —
+  // that is the whole point of the loop, and a hub that still accepted an offer
+  // silently would leave the slate decorative.
+  assertGate(
+    (await page.locator('#career-screen a[href="#/offers"]').count()) > 0,
+    '§16.3 row 9: the hub offers a way to the slate',
+  );
+
+  await page.click('#career-screen a[href="#/offers"]');
+  await page.waitForSelector('#offers-screen', { timeout: 10_000 });
+
+  // Six offers, and — the part that matters — six DIFFERENT people. Six
+  // identical stat blocks with six names would satisfy a count and fail §16.5's
+  // "distinguishable at a glance".
+  const scoutLinks = page.locator('#offers-screen a[href^="#/scout/"]');
+  const offerCount = await scoutLinks.count();
+  assertGate(offerCount === 6, '§16.5: the slate holds six offers', offerCount + ' offers');
+
+  // Split the screen's text on the repeated "Take the fight" terminator rather
+  // than walking up the DOM. The first version used `closest('div, section')`
+  // from the scout link, which lands on the flex row holding the two buttons —
+  // identical in all six offers, so it reported "1 distinct of 6" against a
+  // screen that was rendering six different people correctly.
+  const slateFacts = await page.evaluate(() => {
+    const text = document.querySelector('#offers-screen').innerText;
+    return text.split(/Take the fight/).slice(0, 6).map((s) => s.replace(/\s+/g, ' ').trim());
+  });
+  const distinctOffers = new Set(slateFacts).size;
+  assertGate(
+    distinctOffers === offerCount,
+    '§16.5: every offer on the slate reads differently',
+    distinctOffers + ' distinct of ' + offerCount,
+  );
+
+  // The purse gradient — fighting up pays more is the decision the screen poses.
+  const purses = await page.evaluate(() => {
+    const text = document.querySelector('#offers-screen').innerText;
+    return [...text.matchAll(/\$([\d,]+)/g)].map((m) => Number(m[1].replace(/,/g, '')));
+  });
+  assertGate(
+    new Set(purses).size > 1,
+    '§16.5: the slate is a real choice — the purses differ',
+    [...new Set(purses)].slice(0, 6).join(' / '),
+  );
+
+  // §16.3 row 10: scouting one of them.
+  await page.click('#offers-screen a[href="#/scout/3"]');
+  await page.waitForSelector('#scout-screen', { timeout: 10_000 });
+
+  // Read the name off the SCOUT screen's title rather than off the offer sheet.
+  // The first attempt walked up from the link with `closest('div, section')`,
+  // which lands on the flex row holding the buttons — so it captured "Scout",
+  // the button's own label, and the join assertion below compared a name to a
+  // verb. The scout screen puts the fighter's name in its `Screen` title, which
+  // is the one place it is unambiguous.
+  const scoutedName = await page.evaluate(() => {
+    const el = document.querySelector('#scout-screen h1, #scout-screen h2');
+    return el ? el.innerText.trim() : null;
+  });
+
+  const scoutText = (await page.textContent('#scout-screen')).replace(/\s+/g, ' ');
+  assertGate(
+    /Gym/.test(scoutText) && /Reads as/.test(scoutText),
+    '§16.5: the scout card carries the gym and the tendencies',
+    scoutText.slice(0, 90),
+  );
+  assertGate(
+    /Ranked/.test(scoutText) && /Purse/.test(scoutText),
+    '§16.5: the scout card carries the ladder position and the money',
+  );
+
+  // §6.6's rule, asserted as an ABSENCE: a false tendency must be shown with
+  // identical confidence to a true one. If the card ever leaked `Tendency.true`
+  // — as a mark, a title, or the words themselves — a low-fightIQ read would
+  // become perfect information and the mechanic would be gone.
+  const leaksHonesty = await page.evaluate(() => {
+    const el = document.querySelector('#scout-screen');
+    if (/\b(false|wrong|unsure|uncertain|maybe|unreliable)\b/i.test(el.innerText)) return true;
+    return [...el.querySelectorAll('*')].some((n) =>
+      /true|false/i.test(n.getAttribute('title') || '') ||
+      /tendency-(true|false)/i.test(n.className || ''),
+    );
+  });
+  assertGate(!leaksHonesty, '§6.6: the card never marks which tendency is the lie');
+
+  // Row 10's back path.
+  assertGate(
+    (await page.locator('#scout-screen a[href="#/offers"]').count()) > 0,
+    '§16.3 row 10: scouting goes back to the slate',
+  );
+
+  // Row 10's invalid column, through the browser rather than the route table —
+  // a typed hash is exactly how a player reaches a bad `:i`.
+  for (const bad of ['/scout/6', '/scout/99', '/scout/-1', '/scout/x', '/scout/']) {
+    await page.goto(BASE_URL + '/#' + bad);
+    await page.waitForSelector('#offers-screen', { timeout: 10_000 }).catch(() => {});
+    const onSlate = (await page.locator('#offers-screen').count()) > 0;
+    assertGate(onSlate, '§16.3 row 10: ' + bad + ' resolves to the slate');
+  }
+
+  // THE JOIN. The opponent scouted is the opponent fought — the property the
+  // pre-8.5 build could not have had, because there was no slot to carry.
+  await page.goto(BASE_URL + '/#/scout/3');
+  await page.waitForSelector('#scout-screen', { timeout: 10_000 });
+  await page.click('#scout-screen button:has-text("Take this fight")');
+  await page.waitForSelector('#fight-screen', { timeout: 15_000 });
+  const fightText = (await page.textContent('#fight-screen')).replace(/\s+/g, ' ');
+  assertGate(
+    scoutedName !== null && fightText.includes(scoutedName),
+    '§16.5: the opponent you scouted is the opponent you fight',
+    'scouted "' + scoutedName + '"',
+  );
+
+  // And the slate is closed while that bout is live: a player mid-bout is not
+  // choosing an opponent, they are avoiding one they agreed to fight.
+  await page.goto(BASE_URL + '/#/offers');
+  await page.waitForSelector('#career-screen', { timeout: 10_000 }).catch(() => {});
+  assertGate(
+    (await page.locator('#career-screen').count()) > 0,
+    '§16.3 row 9: an accepted bout closes the slate',
+  );
+
+  // §16.3 row 9's empty state: "no offers (retired/injured) -> why, and what
+  // fixes it". BOTH halves — a screen that says "no offers" and stops has told
+  // the player they are stuck without telling them they are not.
+  //
+  // Start from a clean career rather than from the one that just accepted a
+  // bout: the persist layer debounces its writes, so mutating localStorage
+  // immediately after a navigation can be overwritten by a save still in
+  // flight. A fresh skip run, a settle, then the mutation.
+  await page.goto(BASE_URL + '/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('#title-screen');
+  await startRun(page, 'skip');
+  await page.waitForSelector('#career-screen', { timeout: 10_000 });
+  await page.waitForTimeout(900);
+  await page.evaluate(() => {
+    const raw = localStorage.getItem('cage:save');
+    if (!raw) return;
+    const save = JSON.parse(raw);
+    save.career.activeBout = null;
+    save.career.player.condition.injuries = [
+      { id: 'rib', bodyPart: 'ribs', severity: 45, weeksRemaining: 3 },
+    ];
+    localStorage.setItem('cage:save', JSON.stringify(save));
+  });
+  await page.goto(BASE_URL + '/#/offers');
+  await page.reload();
+  await page.waitForTimeout(400);
+  const injured = await page
+    .waitForSelector('#offers-screen', { timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (injured) {
+    const emptyText = (await page.textContent('#offers-screen')).replace(/\s+/g, ' ');
+    assertGate(
+      /hurt|medical|injur/i.test(emptyText),
+      '§16.3 row 9: the empty state says WHY there are no offers',
+      emptyText.slice(0, 80),
+    );
+    assertGate(
+      /camp|rest|heal/i.test(emptyText),
+      '§16.3 row 9: and what FIXES it',
+      emptyText.slice(0, 80),
+    );
+    assertGate(
+      (await page.locator('#offers-screen a[href="#/camp"]').count()) > 0,
+      '§16.3 row 9: the empty state links to the thing that fixes it',
+    );
+  } else {
+    assertGate(false, '§16.3 row 9: the injured empty state renders');
+  }
+}
+
 // The full screen inventory as of M6. `needsCareer` starts a career first —
 // #/camp and #/card are blank without a player, and auditing a blank screen
 // proves nothing.
@@ -1230,6 +1514,15 @@ const SCREENS = [
   // sweep every other screen gets — a screen audited only by the loop that
   // built it is audited once.
   { route: '/life', id: '#life-screen', label: 'life', needsCareer: true },
+  // Loop 8.5 (§16.3 rows 9-10), in the sweep for the same reason life is.
+  // `needsNoBout`: §16.3 row 9 makes the slate illegal while a bout is
+  // accepted, and the sweep visits fight night (which needs one) before these.
+  // Without this the resolver correctly sent both to the hub and the sweep
+  // screenshotted, axe-audited and node-counted the CAREER FILE twice under
+  // these two labels — a screen can be verified into existence by a check that
+  // never looked at it.
+  { route: '/offers', id: '#offers-screen', label: 'offers', needsCareer: true, needsNoBout: true },
+  { route: '/scout/0', id: '#scout-screen', label: 'scout', needsCareer: true, needsNoBout: true },
   { route: '/card', id: '#career-card-screen', label: 'career-card', needsCareer: true },
   { route: '/fight', id: '#fight-screen', label: 'fight-night', needsCareer: true, needsBout: true },
   { route: '/lab', id: '#lab-screen', label: 'lab', devOnly: true },
@@ -1261,13 +1554,26 @@ async function ensureCareer(p) {
  * on the career first. `ensureCareer` is called first by the caller; this only
  * adds the bout.
  */
+/** Clear any accepted bout so §16.3 row 9's screens are legal. */
+async function clearBout(p) {
+  await p.evaluate(() => {
+    const raw = localStorage.getItem('cage:save');
+    if (!raw) return;
+    const save = JSON.parse(raw);
+    save.career.activeBout = null;
+    localStorage.setItem('cage:save', JSON.stringify(save));
+  });
+  await p.reload();
+  await p.waitForTimeout(300);
+}
+
 async function ensureBout(p) {
   await p.goto(BASE_URL + '/#/hub');
   await p.waitForSelector('#career-screen');
-  const accept = p.locator('#career-screen button:has-text("Accept the offer"), #career-screen button:has-text("Back to the bout")');
-  if ((await accept.count()) > 0 && !(await accept.first().isDisabled())) {
-    await accept.first().click();
-    await p.waitForSelector('#fight-screen', { timeout: 10_000 });
+  const resume = p.locator('#career-screen button:has-text("Back to the bout")');
+  const toSlate = p.locator('#career-screen a[href="#/offers"] button');
+  if ((await resume.count()) > 0 || ((await toSlate.count()) > 0 && !(await toSlate.first().isDisabled()))) {
+    await acceptAFight(p);
   }
 }
 
@@ -1302,6 +1608,7 @@ await page.setViewportSize({ width: 1000, height: 900 });
 let axeTotal = 0;
 for (const screen of SCREENS) {
   if (screen.needsCareer) await ensureCareer(page);
+  if (screen.needsNoBout) await clearBout(page);
   if (screen.needsBout) await ensureBout(page);
   await page.goto(BASE_URL + '/#' + screen.route);
   await page.waitForSelector(screen.id, { timeout: 5000 }).catch(() => {});
@@ -1322,6 +1629,7 @@ console.log('\n--- §15.9 node ceiling (1200) on the busiest screen ---');
 const nodeCounts = [];
 for (const screen of SCREENS) {
   if (screen.needsCareer) await ensureCareer(page);
+  if (screen.needsNoBout) await clearBout(page);
   if (screen.needsBout) await ensureBout(page);
   await page.goto(BASE_URL + '/#' + screen.route);
   await page.waitForSelector(screen.id, { timeout: 5000 }).catch(() => {});
@@ -1360,6 +1668,7 @@ assertGate(
 console.log('\n--- viewport sweep: 360 / 768 / 1280, every screen ---');
 for (const screen of SCREENS) {
   if (screen.needsCareer) await ensureCareer(page);
+  if (screen.needsNoBout) await clearBout(page);
   if (screen.needsBout) await ensureBout(page);
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 900 });
@@ -1551,7 +1860,7 @@ await startRun(page, 'skip');
 await page.waitForTimeout(150);
 
 // The only page.goto above is the initial load. Everything below is a click.
-await page.click('#career-screen button:has-text("Accept the offer")');
+await acceptAFight(page);
 await page.waitForSelector('#fight-screen', { timeout: 10_000 });
 assertGate(true, '7.16: the hub hands the player to fight night');
 
@@ -1718,7 +2027,7 @@ assertGate(hubLedgerRows === m7Fights, 'M7: the hub reads the ledger back', `${h
 
 // --- the commentary feed, at three viewports (§16.9) ------------------------
 console.log('\n--- the commentary feed at 360 / 768 / 1280 ---');
-await page.click('#career-screen button:has-text("Accept the offer")');
+await acceptAFight(page);
 await page.waitForSelector('#fight-screen', { timeout: 10_000 });
 await skipWalkout(page);
 // Let a few beats land so the window has all three rows filled.
@@ -1880,11 +2189,23 @@ let kbFights = 0;
 for (let i = 0; i < 40; i++) {
   if ((await page.locator('#career-screen:has-text("Career over")').count()) > 0) break;
   await page.evaluate(() => document.body.focus());
-  const kbFight = await tabTo(page, (el) => /Accept the offer|Back to the bout/.test(el.text));
+  // Loop 8.5: reaching a bout by keyboard is now two screens, because choosing
+  // the opponent is a screen. Both hops have to be tabbable or §15.10's
+  // "keyboard-completable" claim is false for the path every career takes.
+  const kbFight = await tabTo(page, (el) => /See the slate|Back to the bout/.test(el.text));
   if (!kbFight) break;
   const isDisabled = await page.evaluate(() => document.activeElement?.disabled === true);
   if (isDisabled) break;
+  const wasResume = await page.evaluate(() => /Back to the bout/.test(document.activeElement?.innerText || ''));
   await page.keyboard.press('Enter');
+  if (!wasResume) {
+    const onSlate = await page.waitForSelector('#offers-screen', { timeout: 10_000 })
+      .then(() => true).catch(() => false);
+    if (!onSlate) break;
+    const kbTake = await tabTo(page, (el) => /Take the fight/.test(el.text));
+    if (!kbTake) break;
+    await page.keyboard.press('Enter');
+  }
   await page.waitForSelector('#fight-screen', { timeout: 10_000 });
 
   // Loop 7.16: a fight is now a screen rather than a click, so the keyboard run
@@ -2003,7 +2324,7 @@ assertGate(rmLanded, 'reduced motion: camp week resolves, handing off to life (�
 // 2.5s later. Measured at 400ms, well inside the sequence's normal runtime.
 await rmPage.goto(BASE_URL + '/#/hub');
 await rmPage.waitForSelector('#career-screen');
-await rmPage.click('#career-screen button:has-text("Accept the offer"), #career-screen button:has-text("Back to the bout")');
+await acceptAFight(rmPage);
 await rmPage.waitForSelector('#fight-screen');
 await rmPage.waitForTimeout(400);
 const rmWalkoutNodes = await rmPage.evaluate(

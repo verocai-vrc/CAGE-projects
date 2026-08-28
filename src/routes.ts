@@ -39,6 +39,22 @@ export const HUB_ROUTE = '/hub';
 export const LIFE_ROUTE = '/life';
 
 /**
+ * The offer slate. §16.3 row 9 — where §16.5's scouting becomes a decision the
+ * player makes rather than one the hub made for them (Loop 8.5).
+ */
+export const OFFERS_ROUTE = '/offers';
+
+/** §16.3 row 10's `#/scout/:i`, without the parameter. */
+export const SCOUT_ROUTE = '/scout';
+
+/** How many offers a slate holds. Duplicated from `career/offers.ts`'s
+ *  `SLATE_SIZE` rather than imported, because routes.ts is deliberately free of
+ *  content and career imports — it is a pure table over `CareerState` and that
+ *  is what makes it testable as data. `tests/routes.spec.ts` asserts the two
+ *  agree, so the duplication cannot drift silently. */
+const SLATE_SIZE = 6;
+
+/**
  * Every route the app can render today, with the predicate that makes it legal
  * and the route to fall back to when it is not.
  *
@@ -119,6 +135,15 @@ const ROUTES: Record<string, RouteRule> = {
   // becomes its front door; the route itself does not change.
   '/chargen': { legal: () => true, fallback: () => TITLE_ROUTE },
 
+  // §16.3 row 9. Offers take the same precondition as camp and life — plus one
+  // more that belongs to this screen alone. A player with a bout already
+  // accepted is not choosing an opponent; they are avoiding one they agreed to
+  // fight, and the hub's "back to the bout" is the honest control for that.
+  [OFFERS_ROUTE]: {
+    legal: (career) => hasCareer(career) && !career.retired && career.activeBout === null,
+    fallback: homeFor,
+  },
+
   // §16.3 row 8. Life takes the same precondition as camp, and for the same
   // reason: an event moves the bars of a career that is still being run. A
   // retired player has no week to spend and no bars that matter, so the deck
@@ -180,6 +205,31 @@ function normalise(requested: string): string {
 }
 
 /**
+ * §16.3 row 10's `bad :i -> offers`, as a parse rather than a guard inside the
+ * screen.
+ *
+ * `#/scout/:i` is the first parameterised route in the app, and the parameter
+ * is the whole reason the row carries an "invalid" column that no other row
+ * has. Deciding it here keeps §16.3's promise literally true — "the route is
+ * derived, never trusted" — instead of letting a screen mount against `NaN`
+ * and redirect after the fact, which is the pattern Loop 8.1 removed
+ * everywhere else.
+ *
+ * Returns the slot for a well-formed, in-range index, and null for everything
+ * else: a non-number, a negative, a float, a slot past the end of the slate.
+ */
+export function parseScoutSlot(requested: string): number | null {
+  const trimmed = normalise(requested);
+  if (!trimmed.startsWith(`${SCOUT_ROUTE}/`)) return null;
+  const raw = trimmed.slice(SCOUT_ROUTE.length + 1);
+  // `Number` rather than `parseInt`: `parseInt('2x')` is 2, and a route that
+  // accepted `#/scout/2x` as slot 2 would be trusting the hash.
+  const slot = Number(raw);
+  if (!Number.isInteger(slot) || slot < 0 || slot >= SLATE_SIZE) return null;
+  return slot;
+}
+
+/**
  * §16.3's whole navigation model.
  *
  * @param career   the career state the route has to be legal for
@@ -194,6 +244,21 @@ export function resolveRoute(
   ctx: RouteContext = emptyRouteContext,
 ): string {
   const route = normalise(requested);
+
+  // §16.3 row 10. Scouting is legal exactly where the slate it reads from is,
+  // and a malformed or out-of-range `:i` resolves to `#/offers` rather than to
+  // the title — the row says so, and it is the better answer: the player asked
+  // for a fighter on this slate and the slate is what they get back.
+  // `startsWith` on the bare route as well as the slashed form: `#/scout/`
+  // normalises its trailing slash away to `/scout`, and a bare `/scout` is a
+  // scouting request with no index — which row 10 calls a bad `:i` and sends to
+  // the slate, not an unknown route bound for the title.
+  if (route === SCOUT_ROUTE || route.startsWith(`${SCOUT_ROUTE}/`)) {
+    const offers = ROUTES[OFFERS_ROUTE];
+    if (!offers.legal(career, ctx)) return offers.fallback(career);
+    return parseScoutSlot(route) === null ? OFFERS_ROUTE : route;
+  }
+
   const rule = ROUTES[route];
 
   // §16.3: "An unknown route resolves to the title rather than silently

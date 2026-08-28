@@ -27,9 +27,11 @@ import type {
   MomentOverrides,
   MomentPerformance,
   TacticId,
+  WeightClass,
 } from '../../engine/types';
-import { archetypes, balance, judges, namePools } from '../../content';
-import { generateOpponent, offerQuality } from '../../career/matchmaking';
+import { balance, judges } from '../../content';
+import { offerQuality } from '../../career/matchmaking';
+import { opponentAt, slateRankings } from '../../career/offers';
 import { applyAftermath, checkRetirement } from '../../career/progression';
 import { sponsorPurseMultiplier } from '../../career/life';
 import { classifyCut, initialCutProgress } from '../../career/weightcut';
@@ -52,7 +54,6 @@ import { CornerChoice } from '../components/CornerChoice';
 import { MomentBar } from '../components/MomentBar';
 import { Screen } from '../components/Screen';
 import { Walkout, prefersReducedMotion } from '../components/Walkout';
-import { faceFromSeed, serializeFaceCode } from '../portrait/faceCode';
 import { cornerAdvice, type CornerSituation } from '../../narration/corner';
 import { extractBeats } from '../../narration/beats';
 import { narrateBeats, type FighterView } from '../../narration/select';
@@ -95,21 +96,23 @@ function viewOf(fighter: Fighter, gym: string | null): FighterView {
 }
 
 /**
- * The opponent the career generated for this bout.
+ * The opponent the player accepted, re-derived (§16.3 rows 9-10).
  *
- * Re-derived from `(career.seed, 'opponent', index)` rather than stored, and it
- * is the same draw the hub made when the offer was accepted — §16.2's streams
- * are addressed by (purpose, index), so re-deriving the third opponent does not
- * require having drawn the first two. That is what makes a reload cheap.
+ * Loop 8.5: the draw moved from `(seed, 'opponent', index)` to offers.ts's
+ * `(index, slot)` addressing, because bout N now has six candidate opponents
+ * rather than one. The arithmetic deliberately is NOT repeated here — a second
+ * copy of it would let the opponent the player scouted and the opponent they
+ * fight drift apart silently, and only for some slots.
+ *
+ * Still re-derived rather than stored, and for the reason it always was:
+ * §16.2's streams are addressed by (purpose, index), so a reload re-derives
+ * this one opponent without generating the five beside them.
  */
-function opponentFor(careerSeed: string, index: number, weightClass: string): Fighter {
-  return generateOpponent(
-    archetypes,
-    namePools,
-    careerRng(careerSeed, 'opponent', index),
-    { weightClass, idPrefix: 'opp' },
-    (faceRng) => serializeFaceCode(faceFromSeed(faceRng)),
-  );
+function opponentFor(
+  careerSeed: string, index: number, slot: number,
+  weightClass: WeightClass, ranking: number | null,
+): Fighter {
+  return opponentAt(careerSeed, index, slot, weightClass, ranking);
 }
 
 // Corner choices are precomputed into the bout's `tactics` map (DESIGN.md §6.7 /
@@ -310,8 +313,15 @@ interface BoutProps {
 function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath }: BoutProps) {
   const fighterA = player;
   const fighterB = useMemo(
-    () => opponentFor(career.seed, bout.index, player.weightClass),
-    [career.seed, bout.index, player.weightClass],
+    // `career.ranking` is safe to read here even though the slate was built
+    // before the bout: ranking only moves in `applyAftermath`, which clears
+    // `activeBout` in the same write, so no bout can outlive the ranking that
+    // shaped its slate.
+    () => opponentFor(
+      career.seed, bout.index, bout.slot, player.weightClass,
+      slateRankings(career.ranking)[bout.slot] ?? null,
+    ),
+    [career.seed, bout.index, bout.slot, player.weightClass, career.ranking],
   );
   // §16.6's `needsGym` lines. The player's gym is real career state; the
   // opponent has none until Loop 8.5's scouting gives them one, and a fighter
@@ -528,7 +538,10 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
       return;
     }
     updateCareer({
-      activeBout: { index: bout.index, tactics, momentOverrides, roundsRevealed },
+      // `slot` carried through: it identifies WHICH offer was accepted, and
+      // dropping it here would re-derive a different opponent on the next
+      // render — the fight would change faces mid-bout.
+      activeBout: { index: bout.index, slot: bout.slot, tactics, momentOverrides, roundsRevealed },
     });
   }, [roundsRevealed, tactics, momentOverrides, bout, updateCareer]);
 

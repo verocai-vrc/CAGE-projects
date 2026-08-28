@@ -21,7 +21,6 @@ import { balance } from '../../content';
 import { offerQuality } from '../../career/matchmaking';
 import { classifyCut } from '../../career/weightcut';
 import { sponsorPurseMultiplier } from '../../career/life';
-import { newActiveBout } from '../../career/bout';
 import { deriveRival, ledgerOf } from '../../career/ledger';
 import { useCageStore } from '../../state/store';
 import { navigate } from '../../router';
@@ -46,7 +45,6 @@ const HUB_BACK = { href: TITLE_ROUTE, label: 'Title' };
 
 export function CareerScreen() {
   const career = useCageStore((s) => s.career);
-  const updateCareer = useCageStore((s) => s.updateCareer);
 
   /**
    * Accept the offer and go and fight it.
@@ -60,9 +58,12 @@ export function CareerScreen() {
    * Resuming is the same act. A career with an active bout has one waiting, and
    * the button says so rather than starting a second one over the top of it.
    */
-  function acceptOffer() {
-    if (!career.player || career.activeBout) return navigate('/fight');
-    updateCareer({ activeBout: newActiveBout(career.fightHistory.length) });
+  // Loop 8.5: the hub no longer creates a bout. Accepting an offer means
+  // choosing WHICH offer, and that decision belongs to `#/offers` (§16.3 row 9)
+  // — the hub picking one silently is the exact thing this loop removes. What
+  // is left here is the resume path, which is not a choice: a career with an
+  // active bout has one waiting, and the control says so.
+  function resumeBout() {
     navigate('/fight');
   }
 
@@ -135,18 +136,21 @@ export function CareerScreen() {
             <a href="#/camp">
               <Button variant="primary">Camp</Button>
             </a>
-            <Button
-              variant="ghost"
-              onClick={acceptOffer}
-              disabled={totalFights >= balance.maxCareerFights}
-            >
-              {career.activeBout ? 'Back to the bout' : 'Accept the offer'}
-            </Button>
+            {career.activeBout ? (
+              <Button variant="ghost" onClick={resumeBout}>Back to the bout</Button>
+            ) : (
+              <a href="#/offers">
+                <Button variant="ghost" disabled={totalFights >= balance.maxCareerFights}>
+                  See the slate
+                </Button>
+              </a>
+            )}
           </div>
-          {/* The offer itself, so "accept" is a decision rather than a verb.
-              Loop 8.5 (§16.5) turns this into a slate of them with a scout card
-              behind each — this is the one the hub has always silently used. */}
-          <FormRow label="Purse" value={`$${offer.purse.toLocaleString('en-US')}`} />
+          {/* Loop 8.5: what the hub shows is now the SHAPE of the offers rather
+              than one offer, because which opponent — and so which purse — is
+              the player's decision from here on. `offerQuality` at the player's
+              own ranking is the floor of the slate: fighting up pays more. */}
+          <FormRow label="Purse from" value={`$${offer.purse.toLocaleString('en-US')}`} />
           <FormRow label="Hype on a win" value={`+${offer.hypeReward}`} />
           <FormRow label="Bout" value={`#${career.fightHistory.length + 1} of your career`} />
         </Sheet>
@@ -157,8 +161,8 @@ export function CareerScreen() {
           reason the driver typed a hash to reach the card mid-career: §16.3
           lists the card's entry as "retirement; hub (active career)", and only
           the retired half was ever built.
-          Loop 8.4's `#/life` has joined it; 8.5's `#/offers`, 8.6's `#/ladder`
-          and 8.8's `#/settings` follow as they are built. A "quit to title" belongs
+          Loop 8.4's `#/life` and 8.5's `#/offers` have joined it; 8.6's
+          `#/ladder` and 8.8's `#/settings` follow as they are built. A "quit to title" belongs
           here too and is deliberately absent: `#/` still renders this screen
           until Loop 8.2 builds `TitleScreen`, so the control would be a link
           back to where the player already is. */}
@@ -169,6 +173,9 @@ export function CareerScreen() {
               a player can look in on the week without spending one first. */}
           <a href="#/life">
             <Button variant="ghost">Life</Button>
+          </a>
+          <a href="#/offers">
+            <Button variant="ghost">Offers</Button>
           </a>
           <a href="#/card">
             <Button variant="ghost">Career card</Button>

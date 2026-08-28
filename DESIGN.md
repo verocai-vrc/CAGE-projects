@@ -643,6 +643,18 @@ The figure is measured rather than forecast. Loops 8.1–8.3 — `resolveRoute`,
 
 **The budget that binds is still total transfer, and it is still not close:** **123.53KB gzip against 150KB** at the same build, with the narration chunk at 9.83KB against 13KB. The raw delta remains an early-warning proxy for those two.
 
+**Amended at Loop 8.5: the M8 JS line was 12KB raw since M7 and is now 16KB.** Measured from a real build at 8.5's close the delta is **13.83KB**, and two things account for it — only one of which is this loop's feature code.
+
+The first is that `career/identity.ts` enters the bundle here for the **first time**. Loop 7.5 wrote §16.5's style descriptors, the fidelity tiers and the nickname pools, tested them, and shipped none of it: that file's own header recorded that "the build's entry chunk is byte-identical with and without it", because no application code called it. Loop 8.5's scout card is the first caller. That is M7 code being charged to M8's line — the same accounting mistake Loop 7.1 named when it re-baselined M6, arriving from the other direction.
+
+The second is that offers and scouting is the largest of §16.3's four remaining rows: two screens, the app's only route parameter, and the slate derivation behind them. The 12KB was a forecast written before any of the four existed as code ("roughly double what 8.1–8.3 spent"), and the life screen then spent only 2.77KB of it. 16KB leaves roughly 2.2KB for the ladder and settings, which is close to what life actually cost.
+
+Route-splitting `#/offers` was tried **before** amending, on §16.9's terms, and made the number worse: 14.16KB against 13.83KB. The screens' component graph — `Screen`, `Sheet`, `FormRow`, `FighterIdentity` — is shared with the eager tree and loads on first paint either way, so the split bought a second request and no bytes.
+
+**A note on how the eager total is now measured.** The same build split the entry into two chunks that `index.html` loads together, because `#/card` used to be the only *lazy* importer of `FighterIdentity` and the offers screen made that graph shared. `scripts/check-budgets.mjs` asserted exactly one entry chunk — a convenience for telling eager from lazy, never a design rule — and failed a build that was doing nothing wrong. It now **sums** every chunk `index.html` references, which is what "what loads on first paint" always meant, and reports the count so a sudden jump stays visible.
+
+**The budget that binds is still total transfer, and it is still not close:** **127.34KB gzip against 150KB** at the same build, with the narration chunk at 9.93KB against 13KB.
+
 Every line in this table except inline SVG is enforced by `scripts/check-budgets.mjs`, run in CI against a real build. Inline SVG is enforced at source in `tests/sprite.spec.ts`, because once minified into the bundle it is indistinguishable from the components around it. The Playwright driver at `.claude/skills/run-cage/driver.mjs` walks the full flow and screenshots each checkpoint, and since Loop 6.12 also asserts the node ceiling, captures at three viewports, and runs an axe pass on every screen. Visual loops verify by screenshot — that is what the harness is for.
 
 ---

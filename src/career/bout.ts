@@ -23,8 +23,8 @@
 // pure functions of career state that does not change until the aftermath is
 // applied, so they re-derive exactly rather than being written down twice.
 //
-//   opponent    careerRng(seed, 'opponent', index) — the same draw the hub made
-//   offer       offerQuality(ranking, hype, ...)   — unchanged until aftermath
+//   opponent    offers.ts's (index, slot) stream    — the offer the player took
+//   offer       offerQuality(that opponent's rank)  — unchanged until aftermath
 //   cutQuality  classifyCut(weightCutProgress)     — reset only at aftermath
 //
 // What is left is the player's own input — which corner calls they made, which
@@ -54,6 +54,20 @@ import { careerRng } from './seed';
 export interface ActiveBout {
   /** Position in the career, and the index of every stream this bout draws on. */
   index: number;
+  /**
+   * Loop 8.5 (§16.3 rows 9-10): WHICH of the six offers the player accepted.
+   *
+   * The one thing about a slate that a seed cannot regenerate. §16.3 says
+   * "offers regenerate from the seed", which settles the other five fields of
+   * an offer — opponent, gym, purse, hype — as derived rather than stored. What
+   * is left is the choice itself, and a choice is exactly what §16.2 says a
+   * save has to hold, alongside the corner calls and the played moments.
+   *
+   * `career/offers.ts` maps `(index, slot)` to the opponent's stream; nothing
+   * else may do that arithmetic, or the opponent scouted and the opponent
+   * fought come apart silently and only for some slots.
+   */
+  slot: number;
   /** Corner calls, keyed by the round they apply to (§6.7). */
   tactics: Record<number, TacticId>;
   /** Played-moment outcomes, keyed by moment index (§7). */
@@ -69,8 +83,8 @@ export interface ActiveBout {
 }
 
 /** A bout that has been accepted but not yet watched. */
-export function newActiveBout(index: number): ActiveBout {
-  return { index, tactics: {}, momentOverrides: {}, roundsRevealed: 0 };
+export function newActiveBout(index: number, slot = 0): ActiveBout {
+  return { index, slot, tactics: {}, momentOverrides: {}, roundsRevealed: 0 };
 }
 
 /**

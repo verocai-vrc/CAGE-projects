@@ -1063,6 +1063,38 @@ Sequencing rule: **7.1 through 7.3 come first and are not negotiable.** They are
 
 **Exit artifact:** you choose an opponent instead of being handed one.
 
+**Outcome — Loop 8.5 (PENDING_DRIVER):**
+
+| Check | Result |
+| --- | --- |
+| `#/offers` + `#/scout/:i` | built; §16.3 rows 9-10, entry/back/empty/invalid all covered |
+| Six distinguishable offers | six names, six faces, six ids, ladder-scaled records, per seed |
+| Tendency count + honesty | matches §16.5's table against real slate opponents |
+| Bad `:i` -> `#/offers` | 9 malformed forms, in the route table and through the browser |
+| Empty state | injured: why + what fixes it + a link to camp; at the fight cap: why + the card |
+| Driver | PENDING |
+| axe, serious+critical | PENDING |
+| §15.9 budgets | 7/7 — M8 JS delta 13.83/16KB (ceiling amended, below), **CSS raw 27.73/28KB, unmoved** |
+| Test suite | 860 green (805 + 55) |
+
+**Five things worth naming.**
+
+1. **The break was never in the slate — it was that nobody could choose from one.** `generateMatchSlate` was written and tested in Loop 3.3; `tendenciesFor` and §16.5's nine style descriptors in Loop 7.5. Neither was ever called by application code, and `identity.ts` had said so in its own header for a full milestone: "NOT YET CALLED BY ANYTHING… the build's entry chunk is byte-identical with and without it." The hub called `offerQuality` alone and handed the player whichever opponent `careerRng(seed, 'opponent', index)` happened to draw. So the new code is small — `career/offers.ts` decides *which six*, and the screens render them — and the test that matters is not "does `slateFor` return six offers" (it always would have) but **the opponent you scouted is the opponent you fight**, which the old build had no way to satisfy because it had no slot to carry.
+
+2. **`ActiveBout` gained one integer, and the save version did NOT move — but the reasoning is the opposite of Loop 8.4's.** 8.4 could default `seenEventIds` to `[]` because an empty seen-list is the *fact* about a career that never drew an event. Here a default would be a lie: 8.5 re-indexes the `opponent` stream from `index` to `SLATE_SIZE * index + slot`, so backfilling slot 0 would resume a saved bout **against a different fighter than the one on screen** — the "wrong face" failure every `SAVE_VERSION` bump above exists to prevent. So `slot` is required and the parse fails. What makes that affordable is that `activeBout` is nullable: the discard lands on mid-bout saves *alone*, and a career between fights has nothing to re-index (past opponents live in `fightHistory` as recorded summaries, never re-derived) and loads untouched. Bumping the version would have discarded those careers too, to fix a bout.
+
+3. **`ranking` reached `generateOpponent` for the first time.** `drawRecord` has scaled a fighter's record with their ladder position since Loop 7.4 — a champion with ~26 fights, a #15 with around 6 — and no player has ever seen it, because every opponent in the game was drawn with the default unranked shape. This is what makes six cards read as six careers rather than six stat blocks. It also caught a weak test: the first version asserted only that the records *differ*, which attribute jitter alone satisfies, so **dropping `ranking` entirely still passed**. Rewritten to assert the ladder gradient across seeds, it fails.
+
+4. **A `slateRankings` bug the probe caught before any test did.** The first version offered a window of `playerRanking + [2,1,0,-1,-2,-3]` clamped to the ladder, which gives a champion `[3,2,1,1,1,1]` — four identical rungs, four identical purses, one choice wearing four faces. It is now a sliding window of six consecutive rungs, so the slate is six distinct positions at every point on the ladder including both ends.
+
+5. **The `manualChunks` experiment, and what it cost to learn.** The new screens import `FighterIdentity` eagerly; `#/card` had been its only *lazy* importer, so Rollup hoisted the shared graph into a second chunk that `index.html` loads alongside the first. `check-budgets.mjs` asserted exactly one entry chunk and failed a build doing nothing wrong. Forcing them back together was tried twice and rejected both times: the rule that worked also dragged §16.9's deliberate route splits back in (+60KB), and route-splitting `#/offers` made the delta *worse* (14.16KB vs 13.83KB) because the shared graph loads eagerly either way. The script now **sums** every chunk `index.html` references — which is what "what loads on first paint" always meant — and reports the count so a jump stays visible.
+
+**Three notes handed forward to Loop 8.6:**
+
+- **The stale-assertion pattern got worse before it got better, and this time it failed silently.** Nine driver call sites each spelled out `button:has-text("Accept the offer")`, a button this loop deleted. One of them was inside `playFight`, which returns `false` for "could not fight" *and* for "career is over" — so the fight loop reported **"fights played: 0" and the run stayed green**. Four loops running have now found a stale assertion; this is the first whose failure mode was silence. Fixed structurally rather than nine times: one `acceptAFight(page)` helper owns the hub→bout path, and `fightsPlayed > 0` is now an assertion instead of a log line. **A check whose failure mode is silence is not a check.**
+- **The M8 JS ceiling is amended 12 -> 16KB, and part of that is M7's bill arriving late.** `identity.ts` enters the bundle here for the first time — descriptors, fidelity tiers and nickname pools written in 7.5 and shipped by nothing until now. That is M7 code charged to M8's line, the mirror of the mistake Loop 7.1 named. 16KB leaves ~2.2KB for the ladder and settings, close to what the life screen actually cost. The binding budget is untouched: 127.34KB gzip against 150KB.
+- **CSS raw did not move again: 27.73/28KB, the same 270 bytes of headroom 8.3 and 8.4 both handed forward.** `ScoutCard` introduced no stylesheet at all — it composes `FighterIdentity` and `FormRow`, which already carry the portrait, flag, name, nickname, record and style. Two rows of §16.3 remain (ladder, settings) and the margin is unchanged.
+
 ### Loop 8.6 — Aftermath and the ladder
 
 **Goal:** consequences get a screen, and the ranking becomes visible.
