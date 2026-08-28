@@ -66,6 +66,25 @@ export interface CareerState {
    * is untouched, and this is what makes keeping it affordable.
    */
   activeBout: ActiveBout | null;
+  /**
+   * Loop 8.4 (§16.3 row 8): the life-event deck's no-repeat key.
+   *
+   * `drawLifeEvent` has always taken the seen-list as a parameter and returned
+   * the next one; nothing ever held it between weeks, which is the mechanical
+   * reason a 60-event pool reached a player exactly zero times. This is where
+   * it lives now.
+   *
+   * It is CAREER state, not session state, because §12's "no repeat across a
+   * career" is a claim about the whole run: a reload part way through must not
+   * hand the player an event they have already answered.
+   *
+   * Its schema carries `.default([])`, so a v10 envelope — every save written
+   * before this loop — loads and backfills an empty list rather than being
+   * discarded. An empty seen-list is the exact truth about a career that has
+   * never drawn an event, so there is nothing to migrate and no reason to bump
+   * `SAVE_VERSION`.
+   */
+  seenEventIds: string[];
   retired: boolean;
 }
 
@@ -85,6 +104,7 @@ export const initialCareerState: CareerState = {
   weightCutProgress: initialCutProgress,
   fightHistory: [],
   activeBout: null,
+  seenEventIds: [],
   retired: false,
 };
 

@@ -1039,6 +1039,152 @@ console.log('\n=== LOOP 8.3 GATE — the new-run screen and the daily stamp (§1
 }
 
 
+console.log('\n=== LOOP 8.4 GATE — the life screen and the event deck (§16.3 row 8) ===');
+
+// The loop's verify: "The M4 event pool is reachable in play: a 20-week career
+// surfaces >=15 distinct events, none twice. **This currently returns zero**."
+//
+// tests/lifeEvents.spec.ts asserts that as a pure count over a simulated career.
+// This section asserts the half a unit test cannot: that the events reach a
+// PLAYER — drawn by resolving a real camp week, rendered as choice cards, and
+// folded into bars the screen then shows. The bug this loop fixed was never in
+// the draw; it was that nothing called it. So the check has to click.
+{
+  const VIEWPORTS = [360, 768, 1280];
+
+  /** Resolve one camp week the way a player does, ending on whatever it hands to. */
+  async function resolveCampWeek(p) {
+    await goHub(p);
+    await p.click('#career-screen a[href="#/camp"]');
+    await p.waitForSelector('#camp-screen', { timeout: 10_000 });
+    // Spend energy on the first pillar; `Resolve week` is disabled at zero spend.
+    const divider = p.locator('#camp-screen [role="slider"]').first();
+    for (let i = 0; i < 4; i++) {
+      await divider.focus();
+      await p.keyboard.press('ArrowRight');
+    }
+    await p.click('#camp-screen button:has-text("Resolve week")');
+  }
+
+  await page.goto(BASE_URL + '/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForSelector('#title-screen');
+  await startRun(page, 'skip');
+  await page.waitForSelector('#career-screen', { timeout: 10_000 });
+
+  // §16.3 row 8's first entry: "hub".
+  assertGate(
+    (await page.locator('#career-screen a[href="#/life"]').count()) > 0,
+    '§16.3 row 8: the hub offers a way to the life screen',
+  );
+
+  // And its second: "auto after each camp week". This is the one that makes the
+  // deck reachable in ordinary play rather than only to a player who goes looking.
+  await resolveCampWeek(page);
+  const landedOnLife = await page
+    .waitForSelector('#life-screen', { timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  assertGate(landedOnLife, '§16.3 row 8: resolving a camp week hands the player to life');
+
+  const lifeText = await page.textContent('#life-screen');
+  assertGate(
+    /Training partners|Personal life|Sponsors/.test(lifeText),
+    '§8.3: the bars are on the screen that is about them',
+    lifeText.replace(/\s+/g, ' ').slice(0, 70),
+  );
+
+  // The choice cards, and the chips that make them honest (§16.7: "the cost is
+  // always present, never hidden"). A chip is derived from the option's effects,
+  // so a card without one would mean the derivation returned nothing.
+  const cards = page.locator('#life-screen button').filter({ hasNotText: 'Career file' });
+  const cardCount = await cards.count();
+  assertGate(cardCount >= 2, 'an event offers at least two choices', cardCount + ' cards');
+
+  const chipCount = await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll('#life-screen button')];
+    // A chip is the last span in a ChoiceCard; count the cards that have text
+    // matching a channel-and-delta shape.
+    return buttons.filter((b) => /[+\u2212]\s*\d|No change/.test(b.innerText)).length;
+  });
+  assertGate(chipCount >= 2, 'every choice card carries a consequence chip', chipCount + ' chips');
+
+  for (const width of VIEWPORTS) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(150);
+    if (width === 360) {
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth,
+      }));
+      assertGate(
+        scrollWidth <= clientWidth + 1,
+        'no horizontal scroll @360px: life',
+        `scrollWidth ${scrollWidth} vs clientWidth ${clientWidth}`,
+      );
+    }
+    await page.screenshot({ path: path.join(SHOT_DIR, `gate-life-${width}w.png`), fullPage: true });
+  }
+  console.log('  SCREENSHOTS gate-life-{360,768,1280}w.png');
+  await page.setViewportSize({ width: 1000, height: 900 });
+
+  // Taking a choice: the bars move, and the outcome prose the event was written
+  // for is what replaces the cards. A screen that applied the effects and then
+  // bounced to the hub would show the chip and never the consequence.
+  const barsBefore = await page.evaluate(() =>
+    (document.querySelector('#life-screen').innerText.match(/(\d+)/g) || []).join(','),
+  );
+  await cards.first().click();
+  await page.waitForTimeout(300);
+  const afterText = await page.textContent('#life-screen');
+  const barsAfter = await page.evaluate(() =>
+    (document.querySelector('#life-screen').innerText.match(/(\d+)/g) || []).join(','),
+  );
+  assertGate(barsBefore !== barsAfter, 'a choice moves the bars it claimed it would');
+  assertGate(
+    !/Training partners [+\u2212]/.test(afterText),
+    'the cards are replaced by the outcome, not left live to be clicked twice',
+  );
+
+  // §16.3 row 8's back path, by clicking.
+  await page.click('#life-screen button:has-text("Back to the career file"), #life-screen a[href="#/hub"]');
+  const backToHub = await page
+    .waitForSelector('#career-screen', { timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  assertGate(backToHub, '§16.3 row 8: life hands the player back to the hub');
+
+  // The no-repeat rule, over several weeks — the claim §12 makes and the one a
+  // player would notice being broken first.
+  const seenPrompts = [];
+  for (let week = 0; week < 6; week++) {
+    await resolveCampWeek(page);
+    const onLife = await page
+      .waitForSelector('#life-screen', { timeout: 10_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (!onLife) break;
+    const text = await page.textContent('#life-screen');
+    seenPrompts.push(text.replace(/\s+/g, ' ').slice(0, 120));
+    const choices = page.locator('#life-screen button').filter({ hasNotText: 'Career file' });
+    if ((await choices.count()) > 0) await choices.first().click();
+    await page.waitForTimeout(200);
+    await goHub(page);
+  }
+  assertGate(
+    seenPrompts.length >= 5,
+    'a run of camp weeks keeps surfacing events',
+    seenPrompts.length + ' weeks with an event',
+  );
+  assertGate(
+    new Set(seenPrompts).size === seenPrompts.length,
+    '§12: no event repeats across a career',
+    `${new Set(seenPrompts).size} distinct of ${seenPrompts.length}`,
+  );
+}
+
+
 // ===========================================================================
 // M6 EXIT GATE (Loop 6.12)
 //
@@ -1079,6 +1225,11 @@ const SCREENS = [
   { route: '/hub', id: '#career-screen', label: 'career-hub', needsCareer: true },
   { route: '/chargen', id: '#chargen-wrapper', label: 'chargen' },
   { route: '/camp', id: '#camp-screen', label: 'camp', needsCareer: true },
+  // Loop 8.4 (§16.3 row 8). In the sweep list rather than only in its own gate
+  // section, so it gets the axe pass, the node ceiling and the 360/768/1280
+  // sweep every other screen gets — a screen audited only by the loop that
+  // built it is audited once.
+  { route: '/life', id: '#life-screen', label: 'life', needsCareer: true },
   { route: '/card', id: '#career-card-screen', label: 'career-card', needsCareer: true },
   { route: '/fight', id: '#fight-screen', label: 'fight-night', needsCareer: true, needsBout: true },
   { route: '/lab', id: '#lab-screen', label: 'lab', devOnly: true },
@@ -1689,11 +1840,25 @@ assertGate(!!kbDivider, 'keyboard: reach a BudgetSplit divider by Tab');
 for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
 const kbResolve = await tabTo(page, (el) => /Resolve week/.test(el.text));
 assertGate(!!kbResolve, 'keyboard: reach "Resolve week" by Tab');
-const weekBefore = await page.evaluate(() => document.querySelector('#camp-screen')?.innerText || '');
+// Loop 8.4: camp hands off to life on resolve (§16.3 row 8), so "the week
+// resolved" is no longer "camp's text changed" — camp unmounts, and a
+// before/after comparison against an unmounted screen would pass on the empty
+// string whether the week resolved or not. What is asserted is the hand-off
+// itself, by keyboard, which is the thing the week resolving now causes.
 await page.keyboard.press('Enter');
-await page.waitForTimeout(250);
-const weekAfter = await page.evaluate(() => document.querySelector('#camp-screen')?.innerText || '');
-assertGate(weekBefore !== weekAfter, 'keyboard: camp week resolved without a mouse');
+const kbResolvedWeek = await page
+  .waitForSelector('#life-screen', { timeout: 10_000 })
+  .then(() => true)
+  .catch(() => false);
+assertGate(kbResolvedWeek, 'keyboard: camp week resolved without a mouse');
+
+// Back to the hub from life, by keyboard, so the run continues where it did
+// before this loop added a screen in the middle of it.
+const kbLifeOut = await tabTo(page, (el) => el.href === '#/hub' || /Career file/.test(el.text));
+if (kbLifeOut) {
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(250);
+}
 
 // Fights, by keyboard, until the retirement trigger fires.
 await page.keyboard.press('Escape');
@@ -1823,11 +1988,15 @@ const rmDivider = rmPage.locator('#camp-screen [role="slider"]').first();
 await rmDivider.focus();
 for (let i = 0; i < 5; i++) await rmPage.keyboard.press('ArrowRight');
 await rmPage.click('#camp-screen button:has-text("Resolve week")');
-await rmPage.waitForTimeout(200);
-assertGate(
-  (await rmPage.locator('#camp-screen').count()) > 0,
-  'reduced motion: camp week resolves, screen still present',
-);
+// Loop 8.4: resolving a week no longer leaves the player on camp — §16.3 row 8
+// makes life's second entry "auto after each camp week", so camp hands off. The
+// check is the same one it always was (the week resolved and the app is on a
+// rendered screen, under reduced motion) stated against where it now lands.
+const rmLanded = await rmPage
+  .waitForSelector('#life-screen', { timeout: 10_000 })
+  .then(() => true)
+  .catch(() => false);
+assertGate(rmLanded, 'reduced motion: camp week resolves, handing off to life (§16.3 row 8)');
 
 // §15.7: reduced motion must CUT to the end state, not slow it down — the
 // walkout never mounts at all, so the HUD is present immediately rather than

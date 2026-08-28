@@ -80,6 +80,14 @@ const CASES: Case[] = [
   { what: 'camp with a career', career: active, requested: '/camp', expected: '/camp' },
   { what: 'camp once retired -> hub', career: retired, requested: '/camp', expected: HUB_ROUTE },
 
+  // §16.3 row 8 (Loop 8.4). Life takes camp's precondition — a career that is
+  // still being run — so it takes camp's three answers too. Asserted as its own
+  // rows rather than folded into camp's: two routes that happen to agree today
+  // are not one route, and a future change to either must fail here.
+  { what: 'life with no player -> title', career: noCareer, requested: '/life', expected: TITLE_ROUTE },
+  { what: 'life with a career', career: active, requested: '/life', expected: '/life' },
+  { what: 'life once retired -> hub', career: retired, requested: '/life', expected: HUB_ROUTE },
+
   // Row 11 — the loop's other named case: "`#/fight` with no active bout".
   { what: 'fight with no bout -> hub', career: active, requested: '/fight', expected: HUB_ROUTE },
   { what: 'fight with no career -> title', career: noCareer, requested: '/fight', expected: TITLE_ROUTE },
@@ -121,14 +129,16 @@ describe('resolveRoute — §16.3 route table', () => {
     ['/garbage', noCareer, TITLE_ROUTE],
     ['/garbage', active, TITLE_ROUTE],
     ['/garbage', retired, TITLE_ROUTE],
-    // Real §16.3 routes that do not exist yet — 8.3's, 8.4's, 8.5's, 8.6's,
-    // 8.8's. A route in the design but not in the table is as unknown as a typo,
-    // which is what stops a half-built screen from being linkable before it
-    // renders.
+    // Real §16.3 routes that do not exist yet — 8.5's, 8.6's, 8.8's. A route in
+    // the design but not in the table is as unknown as a typo, which is what
+    // stops a half-built screen from being linkable before it renders. `/life`
+    // was on this list until Loop 8.4 built it; it now has real rows below.
     ['/offers', active, TITLE_ROUTE],
     ['/scout/2', active, TITLE_ROUTE],
-    ['/life', noCareer, TITLE_ROUTE],
+    ['/ladder', active, TITLE_ROUTE],
+    ['/settings', active, TITLE_ROUTE],
     ['/camp/extra', active, TITLE_ROUTE],
+    ['/life/extra', active, TITLE_ROUTE],
   ] as const)('unknown route %s resolves to the title, never to the hub by accident', (requested, career, expected) => {
     expect(resolveRoute(career, requested)).toBe(expected);
   });
@@ -210,6 +220,7 @@ describe('§16.3 — every screen has a way out', () => {
   const SCREENS: Array<{ file: string; why: string }> = [
     { file: 'ui/screens/NewRunScreen.tsx', why: '§16.3 row 2 — ← title' },
     { file: 'ui/screens/CampScreen.tsx', why: '§16.3 row 7 — ← hub' },
+    { file: 'ui/screens/LifeScreen.tsx', why: '§16.3 row 8 — ← hub' },
     { file: 'ui/screens/CareerCardScreen.tsx', why: '§16.3 row 14 — ← hub; → title' },
     { file: 'ui/screens/RevealScreen.tsx', why: '§16.3 row 5 — ← re-roll the montage' },
     { file: 'ui/screens/ChargenWrapper.tsx', why: '§16.3 rows 3–4 — ← previous moment' },

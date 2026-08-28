@@ -236,6 +236,17 @@ export const CareerStateSchema = z.object({
       roundsRevealed: z.number().int().min(0),
     })
     .nullable(),
+  // Loop 8.4 (§16.3 row 8): the life deck's no-repeat key.
+  //
+  // `.default([])` rather than a bare array, and that is the whole reason this
+  // loop adds a required `CareerState` field without bumping `SAVE_VERSION`.
+  // Every bump above discards every save in existence, and each one is argued
+  // for on the grounds that loading would be WORSE than discarding — a wrong
+  // face, an emptied ledger. Nothing of the sort is true here: a v10 career has
+  // drawn no events, so an empty seen-list is not a migration guess, it is the
+  // fact. Zod reads a missing key as undefined and `.default` replaces it, so
+  // the envelope validates and backfills.
+  seenEventIds: z.array(z.string()).default([]),
   retired: z.boolean(),
 }) satisfies z.ZodType<CareerState>;
 
@@ -451,6 +462,9 @@ export const LifeEventContentSchema = z
     }
   });
 
+// Loop 8.4: the effects alone, so `consequenceChip` can be a function of what a
+// choice does rather than of the option that carries it.
+export type LifeEventEffects = z.infer<typeof LifeEventEffectsSchema>;
 export type LifeEventOption = z.infer<typeof LifeEventOptionSchema>;
 export type LifeEvent = z.infer<typeof LifeEventSchema>;
 

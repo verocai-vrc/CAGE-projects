@@ -1025,6 +1025,34 @@ Sequencing rule: **7.1 through 7.3 come first and are not negotiable.** They are
 
 **Exit artifact:** the 60 events written in M4 are in the game.
 
+**Outcome (all verify items pass, measured on a real build).**
+
+| Check | Result |
+|---|---|
+| A 20-week career surfaces ≥15 distinct events, none twice | `tests/lifeEvents.spec.ts` — **20 of 20 weeks, 20 distinct**, across four seeds. Was **0** before this loop |
+| A daily run's order matches `buildDailySetup` exactly | asserted week-for-week, plus the negative: a daily does **not** fall through to the `'event'` stream |
+| Choices move the bars they claim to | every option in the pool, all 60 events, checked against the fold's clamped result |
+| The deck reshuffles rather than running dry | 40 weeks against a 3-event pool, never null |
+| Driver, end to end | **142 assertions, 0 failures, exit 0** — including a Loop 8.4 gate that clicks a camp week through to an event and takes the choice |
+| axe, serious+critical | 0 across **9** screens (life included in the sweep list, not only in its own gate) |
+| §15.9 budgets | 7/7 — M8 JS delta **7.14/12KB**, CSS raw **27.73/28KB, unchanged** |
+| Test suite | 805 green (776 + 29) |
+
+**Four things worth naming.**
+
+1. **The break was never in the draw.** `drawLifeEvent` and `resolveLifeEventChoice` were correct and tested since Loop 4.5; `buildDailySetup` had laid out an order since 5.1. What did not exist was anything calling them from a camp week. So the new code is one small module — `career/weekEvent.ts`, which decides *which* event a week shows — and the tests are written as a count over a simulated career rather than as a check that a function returns something. A test of the draw would have passed against the broken build too. Sabotaging `drawWeekEvent` fails 8 of the new tests, which is the check that they bind to the behaviour and not to the shape.
+
+2. **`seenEventIds` was added to `CareerState` without bumping `SAVE_VERSION`.** Every one of the ten bumps above it is argued on the grounds that loading would be *worse* than discarding — a wrong face, a silently emptied ledger. Nothing of that kind is true here: a pre-8.4 career has drawn no events, so an empty seen-list is not a migration guess, it is the fact. `z.array(z.string()).default([])` makes a v10 envelope validate and backfill. No player loses a career to this loop.
+
+3. **A daily replays its deck; a normal run draws from the `'event'` stream.** Re-drawing a daily from `careerRng(seed, 'event', week)` would have been deterministic *and wrong* — a different order from every other player on that date, which is precisely the failure §11 exists to prevent. `drawWeekEvent` branches on `isDailySeed`, reusing 8.3's derivation rather than adding a second answer to "is this a daily". Indexing a normal run by **week** rather than by draw count is what makes a reload land on the event it left: §16.2's `(seed, purpose, index)` is addressable, so week 9 re-derives without replaying weeks 1–8.
+
+4. **The one visual bug this loop found was in shared kit CSS, and was fixed at the call site.** `ChoiceCard` declares `flex: 1 1 220px` — a *basis*, which is a width in a row and a height in a column. Stacked in a column the cards grew to fill the sheet and every option carried a tall empty box under its chip. `CornerChoice` has always laid them out as a wrapping row, so the bug was invisible until a second caller existed. The fix is the row at this call site, not a change to the component: fight night's layout is the correct one, and matching it means a choice card reads the same wherever the player meets one. **Screenshots are the only honest verification for this class of bug** — every test passed, and the driver passed, with the cards rendering wrong.
+
+**Two notes handed forward to Loop 8.5:**
+
+- **Two driver assertions encoded camp's old behaviour and had to be restated.** Camp now hands off to `#/life` on resolve (§16.3 row 8's "auto after each camp week"), so "camp is still present after resolving" is false by design, and the keyboard gate's before/after comparison of camp's text was passing on the empty string of an unmounted screen — it would have passed whether the week resolved or not. Both now assert the hand-off. This is the third loop running to find a stale assertion; the pattern is that a check written in the same loop as the behaviour it checks is not independent of it.
+- **CSS raw did not move: 27.73/28KB, the same 270 bytes of headroom 8.3 handed forward.** The life screen introduced no module, no token and no rule — it composes `Screen`/`Sheet`/`Meter`/`ChoiceCard` and the one layout it needed is an inline flex row. §16.3's three remaining rows (offers/scout, ladder, settings) still have to be at least this frugal or the CSS line moves.
+
 ### Loop 8.5 — Offers and scouting
 
 **Goal:** §16.5's three-second read.

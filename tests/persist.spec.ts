@@ -75,6 +75,7 @@ const fixtureCareer: CareerState = {
   weightCutProgress: 45,
   fightHistory: [],
   activeBout: null,
+  seenEventIds: [],
   retired: false,
 };
 

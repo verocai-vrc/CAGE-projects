@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
 import { currentRoute, navigate, useHashRoute } from './router';
-import { HUB_ROUTE, NEW_RUN_ROUTE, resolveRoute, TITLE_ROUTE } from './routes';
+import { HUB_ROUTE, LIFE_ROUTE, NEW_RUN_ROUTE, resolveRoute, TITLE_ROUTE } from './routes';
 import { useCageStore } from './state/store';
 import { FightScreen } from './ui/screens/FightScreen';
 import { CampScreen } from './ui/screens/CampScreen';
+import { LifeScreen } from './ui/screens/LifeScreen';
 import { CareerScreen } from './ui/screens/CareerScreen';
 import { AftermathScreen } from './ui/screens/AftermathScreen';
 import { ChargenWrapper } from './ui/screens/ChargenWrapper';
@@ -111,6 +112,8 @@ function Routed() {
   // Loop 7.16: the career's own loop runs hub -> #/fight -> #/aftermath -> hub.
   if (route === '/aftermath') return <AftermathScreen />;
   if (route === '/camp') return <CampScreen />;
+  // Loop 8.4 (§16.3 row 8): §12's event deck, and §8.3's bars with a choice on them.
+  if (route === LIFE_ROUTE) return <LifeScreen />;
   if (route === '/chargen') return <ChargenWrapper />;
   // Loop 8.3 (§16.3 row 2): §9.3's three entry paths, off the title and onto
   // their own screen. `#/chargen` is still its own route — the wrapper is six

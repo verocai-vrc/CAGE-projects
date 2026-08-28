@@ -18,7 +18,8 @@ import { payGymDues, resolveGym, trainingPartnerCeiling } from '../../career/gym
 import { resolveWeightCutWeek } from '../../career/weightcut';
 import { balance } from '../../content';
 import { useCageStore } from '../../state/store';
-import { HUB_ROUTE } from '../../routes';
+import { navigate } from '../../router';
+import { HUB_ROUTE, LIFE_ROUTE } from '../../routes';
 import { BudgetSplit, type BudgetPillar } from '../components/BudgetSplit';
 import { Button } from '../components/Button';
 import { Meter } from '../components/Meter';
@@ -88,6 +89,12 @@ export function CampScreen() {
       purse: payGymDues(career.purse, gym),
     });
     setAllocation(EMPTY_ALLOCATION);
+    // §16.3 row 8: life's entry is "hub; auto after each camp week". This is the
+    // "auto" half, and it is what makes the deck reachable in ordinary play
+    // rather than only to a player who thinks to go looking for it. The week has
+    // already been written above, so `LifeScreen` draws against the week that
+    // just resolved.
+    navigate(LIFE_ROUTE);
   }
 
   // Loop 8.1: `resolveRoute` sends a player with no career to the title before

@@ -157,13 +157,19 @@ export function CareerScreen() {
           reason the driver typed a hash to reach the card mid-career: §16.3
           lists the card's entry as "retirement; hub (active career)", and only
           the retired half was ever built.
-          Loop 8.4's `#/life`, 8.5's `#/offers`, 8.6's `#/ladder` and 8.8's
-          `#/settings` join this row as they are built. A "quit to title" belongs
+          Loop 8.4's `#/life` has joined it; 8.5's `#/offers`, 8.6's `#/ladder`
+          and 8.8's `#/settings` follow as they are built. A "quit to title" belongs
           here too and is deliberately absent: `#/` still renders this screen
           until Loop 8.2 builds `TitleScreen`, so the control would be a link
           back to where the player already is. */}
       {!career.retired && (
         <Sheet title="Elsewhere">
+          {/* §16.3 row 8 gives life two entries — "hub; auto after each camp
+              week". Camp navigates here on resolve; this is the other half, so
+              a player can look in on the week without spending one first. */}
+          <a href="#/life">
+            <Button variant="ghost">Life</Button>
+          </a>
           <a href="#/card">
             <Button variant="ghost">Career card</Button>
           </a>

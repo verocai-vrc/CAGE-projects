@@ -33,11 +33,17 @@ export const NEW_RUN_ROUTE = '/new';
 export const HUB_ROUTE = '/hub';
 
 /**
+ * The life screen. §16.3 row 8 — where §12's event deck reaches a player, and
+ * where §8.3's bars stop being decoration on the hub (Loop 8.4).
+ */
+export const LIFE_ROUTE = '/life';
+
+/**
  * Every route the app can render today, with the predicate that makes it legal
  * and the route to fall back to when it is not.
  *
  * This is §16.3's table, minus the five screens that do not exist yet —
- * `#/life` (8.4), `#/offers` and `#/scout/:i` (8.5), `#/ladder` (8.6),
+ * `#/offers` and `#/scout/:i` (8.5), `#/ladder` (8.6),
  * `#/settings` (8.8). They are added here as they are built, and nowhere else:
  * adding a screen to the app means adding a row to this table, which is the
  * property that stops the next dead end from being introduced by accident.
@@ -112,6 +118,15 @@ const ROUTES: Record<string, RouteRule> = {
   // career, which is how a player starts a second run today. Loop 8.3's `#/new`
   // becomes its front door; the route itself does not change.
   '/chargen': { legal: () => true, fallback: () => TITLE_ROUTE },
+
+  // §16.3 row 8. Life takes the same precondition as camp, and for the same
+  // reason: an event moves the bars of a career that is still being run. A
+  // retired player has no week to spend and no bars that matter, so the deck
+  // has nothing to draw for.
+  [LIFE_ROUTE]: {
+    legal: (career) => hasCareer(career) && !career.retired,
+    fallback: homeFor,
+  },
 
   // §16.3 row 7. Camp needs a fighter to train and a career that has not ended.
   '/camp': {

@@ -167,6 +167,9 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
   const FILE_SCREENS = [
     'src/ui/screens/CareerScreen.tsx',
     'src/ui/screens/CampScreen.tsx',
+    // Loop 8.4: `#/life` moved from the not-built list below into this one, which
+    // is exactly the hand-off 8.3 wrote that tripwire for.
+    'src/ui/screens/LifeScreen.tsx',
     'src/ui/screens/CareerCardScreen.tsx',
     'src/ui/screens/NewRunScreen.tsx',
     'src/ui/screens/TitleScreen.tsx',
@@ -177,12 +180,18 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
     expect(read(file)).toMatch(/register="file"/);
   });
 
-  // `#/life` and `#/offers` are Loop 8.4's and 8.5's. They are on §16.3's list
-  // for this loop's verify and do not exist yet, so what is asserted is that
-  // they are still absent — when they arrive, this fails and whoever adds them
-  // moves them into the list above rather than forgetting the stamp.
-  it.each(['/life', '/offers'])('%s is not built yet, so its stamp is 8.4/8.5 work', (route) => {
+  // `#/offers` is Loop 8.5's. It is on §16.3's list for the 8.3 verify and does
+  // not exist yet, so what is asserted is that it is still absent — when it
+  // arrives, this fails and whoever adds it moves it into the list above rather
+  // than forgetting the stamp. `#/life` made exactly that trip in Loop 8.4.
+  it.each(['/offers'])('%s is not built yet, so its stamp is 8.5 work', (route) => {
     expect(KNOWN_ROUTES).not.toContain(route);
+  });
+
+  // And the other half of that hand-off, asserted rather than assumed: the route
+  // the tripwire used to guard is now in the table, with a screen behind it.
+  it('§16.3 row 8: #/life is built, and stamped like every other File screen', () => {
+    expect(KNOWN_ROUTES).toContain('/life');
   });
 
   it('the stamp is decided in exactly one place', () => {
