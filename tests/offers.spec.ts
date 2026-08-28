@@ -5,6 +5,13 @@
 //   "a bad `:i` resolves to `#/offers`"
 //   "the empty state (retired or injured) says why and what fixes it"
 //
+// The INJURY half of that last clause is NOT met, deliberately, and the loop's
+// outcome table says so rather than this file quietly covering the fight cap
+// and calling the row done. `Injury.weeksRemaining` is written once by
+// `rollInjury` and decremented by nothing, anywhere in the codebase — so a
+// slate gated on it is a dead end, and its "rest in camp" advice is false.
+// Loop 8.6 owns the weekly tick; the gate and its test arrive together then.
+//
 // The shape of these tests follows Loop 8.4's lesson rather than the obvious
 // reading. The break this loop closes was never in `generateMatchSlate` or in
 // `tendenciesFor` — both were written, tested and correct, in Loops 3.3 and 7.5

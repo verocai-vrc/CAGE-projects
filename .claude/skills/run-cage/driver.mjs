@@ -143,10 +143,6 @@ async function skipWalkout(p) {
 }
 
 /**
- * Play one bout end to end, by clicking. Returns false when there is no offer
- * to accept (retired, or the career-fight cap reached).
- */
-/**
  * Get from the hub into a bout, whatever the hub currently calls that.
  *
  * ONE definition, because nine call sites each spelled out
@@ -170,18 +166,11 @@ async function acceptAFight(p, { slot = 0 } = {}) {
   await p.waitForSelector('#fight-screen', { timeout: 15_000 });
 }
 
-/** Spend one camp week — the thing that heals an injury (§16.3 row 9's "what fixes it"). */
-async function restOneWeek(p) {
-  await p.click('#career-screen a[href="#/camp"]');
-  await p.waitForSelector('#camp-screen', { timeout: 10_000 });
-  const divider = p.locator('#camp-screen [role="slider"]').first();
-  await divider.focus();
-  await p.keyboard.press('ArrowRight');
-  await p.click('#camp-screen button:has-text("Resolve week")');
-  await p.waitForTimeout(400);
-  await goHub(p);
-}
-
+/**
+ * Play one bout end to end, by clicking. Returns false when there is no offer
+ * to accept — which now means the career-fight cap, the slate's only empty
+ * state.
+ */
 async function playFight(p) {
   // Loop 8.5: the hub no longer creates a bout — accepting an offer means
   // choosing WHICH offer, on `#/offers` (§16.3 row 9). The hub keeps only the
@@ -191,9 +180,9 @@ async function playFight(p) {
   // That is the FOURTH stale assertion in four loops, and it is the worst kind:
   // `playFight` returning false is indistinguishable from "the career is over",
   // so the fight loop reported "fights played: 0" and the run stayed green. A
-  // check whose failure mode is silence is not a check. Hence `expectFight`
-  // below — the caller now says whether a fight was possible, and a fight that
-  // should have happened and did not is a FAIL rather than a shrug.
+  // check whose failure mode is silence is not a check. Hence the
+  // `fightsPlayed > 0` assertion at the call site — a fight that should have
+  // happened and did not is a FAIL rather than a shrug.
   const resume = p.locator('#career-screen button:has-text("Back to the bout")');
   if ((await resume.count()) > 0 && !(await resume.first().isDisabled())) {
     await resume.first().click();
@@ -209,12 +198,9 @@ async function playFight(p) {
     // career: §16.3 row 9 blocks the slate for an injured fighter, and an
     // injury is ordinary a few fights into a run. Camp heals it, so rest a week
     // and let the caller try again rather than reading this as career-over.
-    if ((await take.count()) === 0) {
-      const blocked = await p.locator('#offers-screen:has-text("No offers")').count();
-      await goHub(p);
-      if (blocked > 0) await restOneWeek(p);
-      return false;
-    }
+    // No takeable offer means the career is done (the fight cap) — the only
+    // empty state the slate has, now that the injury gate is out.
+    if ((await take.count()) === 0) { await goHub(p); return false; }
     await take.click();
   }
   await p.waitForSelector('#fight-screen', { timeout: 10_000 });
@@ -925,8 +911,7 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
     await goHub(page);
     const retiredNow = await page.locator('#career-screen:has-text("Career over")').count();
     if (retiredNow > 0) break;
-    const played = await playFight(page);
-    if (!played) break;
+    if (!(await playFight(page))) break;
   }
   await page.waitForTimeout(700);
   await page.goto(BASE_URL + '/#/');
@@ -1366,9 +1351,14 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
   // the button's own label, and the join assertion below compared a name to a
   // verb. The scout screen puts the fighter's name in its `Screen` title, which
   // is the one place it is unambiguous.
+  // `textContent`, not `innerText`: the Screen title is uppercased in CSS, so
+  // `innerText` returns "ANDRE COLE" for a fighter the fight screen renders as
+  // "Andre Cole". Comparing rendered case to rendered case failed a join that
+  // was correct. Both sides are compared case-insensitively below for the same
+  // reason — the two screens style the same name differently by design.
   const scoutedName = await page.evaluate(() => {
     const el = document.querySelector('#scout-screen h1, #scout-screen h2');
-    return el ? el.innerText.trim() : null;
+    return el ? el.textContent.trim() : null;
   });
 
   const scoutText = (await page.textContent('#scout-screen')).replace(/\s+/g, ' ');
@@ -1419,7 +1409,7 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
   await page.waitForSelector('#fight-screen', { timeout: 15_000 });
   const fightText = (await page.textContent('#fight-screen')).replace(/\s+/g, ' ');
   assertGate(
-    scoutedName !== null && fightText.includes(scoutedName),
+    scoutedName !== null && fightText.toLowerCase().includes(scoutedName.toLowerCase()),
     '§16.5: the opponent you scouted is the opponent you fight',
     'scouted "' + scoutedName + '"',
   );
@@ -1433,56 +1423,48 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
     '§16.3 row 9: an accepted bout closes the slate',
   );
 
-  // §16.3 row 9's empty state: "no offers (retired/injured) -> why, and what
-  // fixes it". BOTH halves — a screen that says "no offers" and stops has told
-  // the player they are stuck without telling them they are not.
+  // §16.3 row 9's empty state.
   //
-  // Start from a clean career rather than from the one that just accepted a
-  // bout: the persist layer debounces its writes, so mutating localStorage
-  // immediately after a navigation can be overwritten by a save still in
-  // flight. A fresh skip run, a settle, then the mutation.
-  await page.goto(BASE_URL + '/');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
-  await page.waitForSelector('#title-screen');
-  await startRun(page, 'skip');
-  await page.waitForSelector('#career-screen', { timeout: 10_000 });
-  await page.waitForTimeout(900);
+  // The INJURY half of that row is not built, and this loop's outcome table
+  // says why: `Injury.weeksRemaining` is written once and decremented nowhere,
+  // so a gate on it is a dead end rather than an empty state — "rest in camp"
+  // is advice that cannot work. Loop 8.6 owns the weekly tick; the assertion
+  // that belongs here arrives with it.
+  //
+  // What IS built is the fight cap, which is reachable and true.
   await page.evaluate(() => {
     const raw = localStorage.getItem('cage:save');
     if (!raw) return;
     const save = JSON.parse(raw);
     save.career.activeBout = null;
-    save.career.player.condition.injuries = [
-      { id: 'rib', bodyPart: 'ribs', severity: 45, weeksRemaining: 3 },
-    ];
+    save.career.player.record = { wins: 25, losses: 0, draws: 0, noContests: 0 };
     localStorage.setItem('cage:save', JSON.stringify(save));
   });
   await page.goto(BASE_URL + '/#/offers');
   await page.reload();
   await page.waitForTimeout(400);
-  const injured = await page
+  const capped = await page
     .waitForSelector('#offers-screen', { timeout: 10_000 })
     .then(() => true)
     .catch(() => false);
-  if (injured) {
+  if (capped) {
     const emptyText = (await page.textContent('#offers-screen')).replace(/\s+/g, ' ');
     assertGate(
-      /hurt|medical|injur/i.test(emptyText),
+      /professional fights|as many as a body takes/i.test(emptyText),
       '§16.3 row 9: the empty state says WHY there are no offers',
       emptyText.slice(0, 80),
     );
     assertGate(
-      /camp|rest|heal/i.test(emptyText),
-      '§16.3 row 9: and what FIXES it',
+      /retire|card/i.test(emptyText),
+      '§16.3 row 9: and what comes next',
       emptyText.slice(0, 80),
     );
     assertGate(
-      (await page.locator('#offers-screen a[href="#/camp"]').count()) > 0,
-      '§16.3 row 9: the empty state links to the thing that fixes it',
+      (await page.locator('#offers-screen a[href="#/card"]').count()) > 0,
+      '§16.3 row 9: the empty state links to the card',
     );
   } else {
-    assertGate(false, '§16.3 row 9: the injured empty state renders');
+    assertGate(false, '§16.3 row 9: the fight-cap empty state renders');
   }
 }
 

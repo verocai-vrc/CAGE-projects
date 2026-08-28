@@ -35,29 +35,27 @@ const OFFERS_BACK = { href: HUB_ROUTE, label: 'Career file' };
 /**
  * §16.3 row 9's "no offers (retired/injured) -> why, and what fixes it".
  *
- * Both halves are required by the row, and the second is the one that is easy
- * to drop: a screen that says "no offers" and stops has told the player they
- * are stuck without telling them they are not. An injury heals in camp, and
- * saying so is the difference between an empty state and a dead end.
+ * ONLY THE FIGHT CAP IS IMPLEMENTED, AND THE INJURY HALF IS DELIBERATELY NOT.
  *
- * NOTE, because it is a real change to how a career plays: this is the first
- * time an injury has GATED anything. Injuries have been carried on the fighter
- * since M4 and modelled in the engine, but the hub handed out a fight whatever
- * state the player was in — so "hurt" was a stat that made you worse rather
- * than a thing that stopped you. A run now has weeks in it where the answer is
- * to heal, which is what §8.3's life layer was always for. The driver found
- * this by stalling five fights into a career, and it was the game being right.
+ * The row names injury as a reason a slate can be empty, and Loop 8.5 built
+ * exactly that: an injured fighter could not be booked, with an empty state
+ * telling them to "rest in camp — injuries heal a week at a time". The driver
+ * stalled on it, and the reason turned out to be that the advice was false.
+ *
+ * `Injury.weeksRemaining` is WRITTEN ONCE by `rollInjury` (career/progression.ts)
+ * and decremented by nothing, anywhere. Nine camp weeks in a row leave a
+ * six-week injury at six weeks. The field has been inert since M4 and this
+ * screen was the first code ever to read it, which is why it took until now to
+ * notice.
+ *
+ * So gating on it produced a DEAD END — the one failure §16.3's "what fixes it"
+ * column exists to prevent — and shipping a screen that tells the player to do
+ * something that cannot work is worse than not gating at all. The gate comes
+ * out until something heals injuries; that is a progression change (a weekly
+ * tick in `resolveCampWeek`), which is camp's territory and not this loop's.
+ *
+ * Handed to Loop 8.6 in DEVELOPMENT_LOOPS.md.
  */
-function unavailableReason(injuryWeeks: number): { why: string; fix: string } | null {
-  if (injuryWeeks > 0) {
-    return {
-      why: `You are hurt. No matchmaker books a fighter who cannot pass a medical, and you are ${injuryWeeks} ${injuryWeeks === 1 ? 'week' : 'weeks'} from clearing one.`,
-      fix: 'Rest in camp. Injuries heal a week at a time, and the slate comes back when they do.',
-    };
-  }
-  return null;
-}
-
 export function OffersScreen() {
   const career = useCageStore((s) => s.career);
   const updateCareer = useCageStore((s) => s.updateCareer);
@@ -68,13 +66,9 @@ export function OffersScreen() {
 
   const totalFights =
     career.player.record.wins + career.player.record.losses + career.player.record.draws;
-  const injuryWeeks = career.player.condition.injuries.reduce(
-    (worst, injury) => Math.max(worst, injury.weeksRemaining), 0,
-  );
-  const blocked = unavailableReason(injuryWeeks);
   const atCap = totalFights >= balance.maxCareerFights;
 
-  const slate: Offer[] = blocked || atCap ? [] : slateFor({
+  const slate: Offer[] = atCap ? [] : slateFor({
     careerSeed: career.seed,
     boutIndex: career.fightHistory.length,
     weightClass: career.player.weightClass,
@@ -107,17 +101,7 @@ export function OffersScreen() {
         <FormRow label="Would go in" value={classifyCut(career.weightCutProgress, balance)} prose />
       </Sheet>
 
-      {blocked && (
-        <Sheet title="No offers">
-          <p>{blocked.why}</p>
-          <p>{blocked.fix}</p>
-          <a href="#/camp">
-            <Button variant="primary">Go to camp</Button>
-          </a>
-        </Sheet>
-      )}
-
-      {!blocked && atCap && (
+      {atCap && (
         <Sheet title="No offers">
           <p>
             You have had {totalFights} professional fights. That is as many as a body takes;
