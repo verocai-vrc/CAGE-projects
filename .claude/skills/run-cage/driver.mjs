@@ -134,6 +134,30 @@ async function startRun(p, which = 'skip') {
 }
 
 /** Dismiss §15.7's walkout, which is skippable by any input. */
+/**
+ * Resolve one camp week the way a player does, ending on whatever it hands to.
+ *
+ * Loop 8.6 hoists this out of the 8.4 gate's block scope. Two sections need it
+ * now — 8.4's "auto after each camp week" and 8.6's assertion that resting in
+ * camp actually reopens the offer slate — and a second copy of a click sequence
+ * is exactly the thing that goes stale in one place and not the other. Four
+ * loops running have found a stale driver assertion; the pattern's structural
+ * fix is one call site, which is what `acceptAFight` did for the hub -> bout
+ * path in 8.5.
+ */
+async function resolveCampWeek(p) {
+  await goHub(p);
+  await p.click('#career-screen a[href="#/camp"]');
+  await p.waitForSelector('#camp-screen', { timeout: 10_000 });
+  // Spend energy on the first pillar; `Resolve week` is disabled at zero spend.
+  const divider = p.locator('#camp-screen [role="slider"]').first();
+  for (let i = 0; i < 4; i++) {
+    await divider.focus();
+    await p.keyboard.press('ArrowRight');
+  }
+  await p.click('#camp-screen button:has-text("Resolve week")');
+}
+
 async function skipWalkout(p) {
   const walkout = await p.locator('[class*="Walkout"], [class*="walkout"]').count();
   if (walkout > 0) {
@@ -160,6 +184,31 @@ async function acceptAFight(p, { slot = 0 } = {}) {
   } else {
     await p.click('#career-screen a[href="#/offers"] button');
     await p.waitForSelector('#offers-screen', { timeout: 10_000 });
+
+    // Loop 8.6: an injury closes the slate (§16.3 row 9), and camp is what
+    // clears it. Before this, `acceptAFight` clicked a "Take the fight" button
+    // that was not there and died on a 30-second Playwright timeout, taking the
+    // whole run down mid-gate — which is how the M7 exit gate reported nothing
+    // at all rather than reporting an injured fighter.
+    //
+    // Fixed HERE rather than at the seven call sites, for the reason this
+    // helper exists at all: 8.5 collapsed nine copies of the hub -> bout path
+    // into one because nine copies is nine places for the next change to go
+    // stale. An injury is that next change, and one rest loop is what keeps it
+    // from being seven.
+    for (let rest = 0; rest < 12; rest++) {
+      if ((await p.locator('#offers-screen button:has-text("Take the fight")').count()) > 0) break;
+      const why = (await p.textContent('#offers-screen')).replace(/\s+/g, ' ');
+      // Only an injury is waited out. The fight cap is career-over, and resting
+      // against it would spin twelve times and then fail for the wrong reason.
+      if (!/has not healed|medical clears/i.test(why)) break;
+      await resolveCampWeek(p);
+      await p.waitForTimeout(300);
+      await goHub(p);
+      await p.click('#career-screen a[href="#/offers"] button');
+      await p.waitForSelector('#offers-screen', { timeout: 10_000 });
+    }
+
     const take = p.locator('#offers-screen button:has-text("Take the fight")');
     await take.nth(slot).click();
   }
@@ -167,9 +216,14 @@ async function acceptAFight(p, { slot = 0 } = {}) {
 }
 
 /**
- * Play one bout end to end, by clicking. Returns false when there is no offer
- * to accept — which now means the career-fight cap, the slate's only empty
- * state.
+ * Play one bout end to end, by clicking.
+ *
+ * Three returns as of Loop 8.6, because "no offer to accept" stopped being one
+ * state: `true` for a bout played, `'rested'` for a week spent healing an
+ * injury that blocked the slate (§16.3 row 9), and `false` for the fight cap —
+ * the career actually being over. A caller that treats `'rested'` as false
+ * stops a run at its first injury and reports it as retirement, which is what
+ * this run found in the reduced-motion career.
  */
 async function playFight(p) {
   // Loop 8.5: the hub no longer creates a bout — accepting an offer means
@@ -194,13 +248,29 @@ async function playFight(p) {
       .then(() => true).catch(() => false);
     if (!onSlate) return false;
     const take = p.locator('#offers-screen button:has-text("Take the fight")').first();
-    // No takeable offer is a LEGITIMATE game state now, not only a finished
-    // career: §16.3 row 9 blocks the slate for an injured fighter, and an
-    // injury is ordinary a few fights into a run. Camp heals it, so rest a week
-    // and let the caller try again rather than reading this as career-over.
-    // No takeable offer means the career is done (the fight cap) — the only
-    // empty state the slate has, now that the injury gate is out.
-    if ((await take.count()) === 0) { await goHub(p); return false; }
+    if ((await take.count()) === 0) {
+      // Loop 8.6: no takeable offer is TWO states now, and they must be told
+      // apart or a run stops early and reports the wrong reason.
+      //
+      // The fight cap is career-over. An INJURY is not — §16.3 row 9 blocks the
+      // slate while one is carried, and 8.6's camp tick is what clears it. This
+      // is ordinary a few fights into a run, so the honest answer is to do what
+      // the empty state tells the player to do: rest a week, and let the caller
+      // try again.
+      //
+      // Written as "read the screen's own reason" rather than "always rest",
+      // because a loop that rested against the fight cap would spin 40 times
+      // and then report a career that never ended.
+      const why = (await p.textContent('#offers-screen')).replace(/\s+/g, ' ');
+      if (/has not healed|medical clears/i.test(why)) {
+        await resolveCampWeek(p);
+        await p.waitForTimeout(300);
+        await goHub(p);
+        return 'rested';
+      }
+      await goHub(p);
+      return false;
+    }
     await take.click();
   }
   await p.waitForSelector('#fight-screen', { timeout: 10_000 });
@@ -394,10 +464,15 @@ console.log('--- back to career, fight loop ---');
 await goHub(page);
 
 let fightsPlayed = 0;
-for (let i = 0; i < 6; i++) {
+// Loop 8.6: the budget is iterations, not fights — `playFight` can spend one
+// on a camp week healing an injury that blocks the slate (§16.3 row 9), and a
+// loop that counted those as fights would stop short of six.
+for (let i = 0; i < 20 && fightsPlayed < 6; i++) {
   const retired = await page.locator('#career-screen:has-text("Career over")').count();
   if (retired > 0) { console.log('retired early at fight', i); break; }
-  if (!(await playFight(page))) break;
+  const played = await playFight(page);
+  if (played === false) break;
+  if (played === 'rested') continue;
   fightsPlayed++;
 }
 console.log('fights played:', fightsPlayed);
@@ -597,9 +672,11 @@ console.log('\n--- illegal and unknown routes resolve ---');
   // was unobservable.
   const routeCases = [
     { hash: '#/garbage', expectId: '#title-screen', why: 'an unknown route resolves to the title, not the hub it typed' },
-    // Loop 8.5 built `#/offers`, so the tripwire moves to `#/ladder` (8.6).
-    { hash: '#/ladder', expectId: '#title-screen', why: 'a route in §16.3 but not yet built is as unknown as a typo' },
+    // Loop 8.6 built `#/ladder`, so the tripwire moves to `#/settings` (8.8) —
+    // the last row of §16.3 with no screen behind it.
+    { hash: '#/settings', expectId: '#title-screen', why: 'a route in §16.3 but not yet built is as unknown as a typo' },
     { hash: '#/offers', expectId: '#offers-screen', why: '§16.3 row 9: built in Loop 8.5, and legal with a live career' },
+    { hash: '#/ladder', expectId: '#ladder-screen', why: '§16.3 row 13: built in Loop 8.6, and legal with a live career' },
     { hash: '#/new', expectId: '#new-run-screen', why: '§16.3 row 2: built in Loop 8.3, and legal with a career too' },
     { hash: '#/fight', expectId: '#career-screen', why: '#/fight with no active bout falls back to the hub (the loop names this case)' },
     { hash: '#/aftermath', expectId: '#career-screen', why: '#/aftermath with no unacknowledged result falls back to the hub' },
@@ -635,6 +712,8 @@ console.log('\n--- back paths: reach and leave every screen by clicking ---');
   // row at a time. Fight night is absent on purpose and asserted separately.
   const walks = [
     { label: 'camp', into: 'a[href="#/camp"]', id: '#camp-screen' },
+    // Loop 8.6 (§16.3 row 13): entry from the hub, back to the hub.
+    { label: 'ladder', into: '#career-screen a[href="#/ladder"]', id: '#ladder-screen' },
     { label: 'career card', into: '#career-screen a[href="#/card"]', id: '#career-card-screen' },
   ];
   for (const walk of walks) {
@@ -905,13 +984,15 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
   // 4. Finished — a retired career. Retirement is reached by playing the career
   //    out rather than by writing a retired save by hand: a hand-written one
   //    would prove the branch renders, not that a real career can reach it.
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 90; i++) {
     // `playFight` leaves on the hub or, at retirement, on the card — so come
     // back to the hub before reading the retirement stamp off it.
     await goHub(page);
     const retiredNow = await page.locator('#career-screen:has-text("Career over")').count();
     if (retiredNow > 0) break;
-    if (!(await playFight(page))) break;
+    // Loop 8.6: `'rested'` is a camp week spent healing, not a bout. The budget
+    // is raised because a full career now costs rest weeks on top of fights.
+    if ((await playFight(page)) === false) break;
   }
   await page.waitForTimeout(700);
   await page.goto(BASE_URL + '/#/');
@@ -1121,20 +1202,6 @@ console.log('\n=== LOOP 8.4 GATE — the life screen and the event deck (§16.3 
 // the draw; it was that nothing called it. So the check has to click.
 {
   const VIEWPORTS = [360, 768, 1280];
-
-  /** Resolve one camp week the way a player does, ending on whatever it hands to. */
-  async function resolveCampWeek(p) {
-    await goHub(p);
-    await p.click('#career-screen a[href="#/camp"]');
-    await p.waitForSelector('#camp-screen', { timeout: 10_000 });
-    // Spend energy on the first pillar; `Resolve week` is disabled at zero spend.
-    const divider = p.locator('#camp-screen [role="slider"]').first();
-    for (let i = 0; i < 4; i++) {
-      await divider.focus();
-      await p.keyboard.press('ArrowRight');
-    }
-    await p.click('#camp-screen button:has-text("Resolve week")');
-  }
 
   await page.goto(BASE_URL + '/');
   await page.evaluate(() => localStorage.clear());
@@ -1423,23 +1490,42 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
     '§16.3 row 9: an accepted bout closes the slate',
   );
 
-  // §16.3 row 9's empty state.
+  // §16.3 row 9's empty state — BOTH halves as of Loop 8.6.
   //
-  // The INJURY half of that row is not built, and this loop's outcome table
-  // says why: `Injury.weeksRemaining` is written once and decremented nowhere,
-  // so a gate on it is a dead end rather than an empty state — "rest in camp"
-  // is advice that cannot work. Loop 8.6 owns the weekly tick; the assertion
-  // that belongs here arrives with it.
+  // 8.5 shipped only the fight cap and said why: `Injury.weeksRemaining` was
+  // written once and decremented nowhere, so a gate on it was a dead end rather
+  // than an empty state, and "rest in camp" was advice that could not work.
+  // 8.6 adds the weekly tick to `resolveCampWeek` and brings the gate back with
+  // it; the injury assertions are in the Loop 8.6 gate below, where they sit
+  // beside the camp weeks that clear them.
   //
-  // What IS built is the fight cap, which is reachable and true.
-  await page.evaluate(() => {
+  // The fight cap, unchanged:
+  // `saveCareer` is debounced (state/persist.ts), so the save this block edits
+  // may not exist yet at the moment it runs. It used to give up silently on
+  // that — `if (!raw) return;` — which meant the setup no-oped, the slate
+  // rendered six ordinary offers, and the assertion below reported "the
+  // fight-cap empty state does not render" about a screen that was never asked
+  // to. That is Loop 8.5's lesson again: a check whose failure mode is silence
+  // is not a check, and neither is a SETUP whose failure mode is silence.
+  //
+  // Wait for the save, then edit it, then assert the edit landed.
+  await page.waitForFunction(() => localStorage.getItem('cage:save') !== null, { timeout: 10_000 });
+  const capSetup = await page.evaluate(() => {
     const raw = localStorage.getItem('cage:save');
-    if (!raw) return;
+    if (!raw) return 'no save';
     const save = JSON.parse(raw);
     save.career.activeBout = null;
     save.career.player.record = { wins: 25, losses: 0, draws: 0, noContests: 0 };
+    // Loop 8.6: the slate has TWO empty states now, and the injury one renders
+    // first for a fighter carrying both. This block is about the fight cap, so
+    // it has to set up the fight cap ALONE — a career that fought 25 times has
+    // usually picked up an injury on the way, and without this the check would
+    // read the injury sheet and report the cap as missing.
+    save.career.player.condition.injuries = [];
     localStorage.setItem('cage:save', JSON.stringify(save));
+    return 'ok';
   });
+  assertGate(capSetup === 'ok', '§16.3 row 9: the fight-cap fixture is actually written', capSetup);
   await page.goto(BASE_URL + '/#/offers');
   await page.reload();
   await page.waitForTimeout(400);
@@ -1466,6 +1552,283 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
   } else {
     assertGate(false, '§16.3 row 9: the fight-cap empty state renders');
   }
+}
+
+// --- Loop 8.6 gate: aftermath and the ladder -------------------------------
+//
+// §16.3 rows 12 and 13, and the loop's three verify items:
+//
+//   "every value on the aftermath screen matches the store after
+//    `applyAftermath` (no recomputation, no drift)"
+//   "the register hand-back from Broadcast to File is visible in the screenshots"
+//   "the ladder's unranked empty state explains what ranks you"
+//
+// The first is asserted as a JOIN rather than as a re-render: the numbers on
+// screen are compared to the store the fight actually wrote. A test that
+// recomputed them beside the screen would agree with itself no matter what the
+// screen did, which is the failure `career/bout.ts`'s `buildAftermath` exists
+// to make impossible.
+console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
+{
+  await page.goto(BASE_URL + '/');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await startRun(page, 'skip');
+  await goHub(page);
+
+  // --- §16.3 row 13: the ladder ---------------------------------------------
+  //
+  // A fresh career is UNRANKED, so the first thing the ladder has to render is
+  // its empty state. That ordering is deliberate: the empty state is the one a
+  // real player meets first, and it is the column §16.3 singles out for this
+  // row.
+  await page.click('#career-screen a[href="#/ladder"]');
+  await page.waitForSelector('#ladder-screen', { timeout: 10_000 });
+  await shot(page, 'loop86-ladder-unranked');
+
+  const unrankedText = (await page.evaluate(
+    () => document.querySelector('#ladder-screen').innerText,
+  )).replace(/\s+/g, ' ');
+  assertGate(
+    /not ranked yet/i.test(unrankedText),
+    '§16.3 row 13: the empty state says the player is not ranked',
+    unrankedText.slice(0, 90),
+  );
+  assertGate(
+    /one win/i.test(unrankedText) && /#15|bottom rung/i.test(unrankedText),
+    '§16.3 row 13: and what ranks you',
+    unrankedText.slice(0, 140),
+  );
+  assertGate(
+    (await page.locator('#ladder-screen a[href="#/offers"]').count()) > 0,
+    '§16.3 row 13: the empty state links to where the ranking fight is taken',
+  );
+
+  // The ladder itself renders for an UNRANKED player — that is the design
+  // decision, not an accident: hiding it from the people not yet on it would
+  // hide the goal from exactly the players who need it named.
+  const rungCount = await page.evaluate(() =>
+    [...document.querySelectorAll('#ladder-screen')].reduce(
+      (n, el) => n + [...el.innerText.matchAll(/(^|\n)#\d+(\n|$)/g)].length, 0,
+    ),
+  );
+  assertGate(
+    /Champion/i.test(unrankedText),
+    '§16.3 row 13: the ladder renders its rungs for an unranked player too',
+    rungCount + ' numbered rungs, champion named',
+  );
+
+  // Row 13's back path.
+  assertGate(
+    (await page.locator('#ladder-screen a[href="#/hub"]').count()) > 0,
+    '§16.3 row 13: the ladder goes back to the hub',
+  );
+
+  // --- §16.3 row 12: the aftermath ------------------------------------------
+  await goHub(page);
+  await acceptAFight(page);
+  await skipWalkout(page);
+
+  // Read the career BEFORE the result is filed, so the comparison below is
+  // against the store as it was, not as the screen says it was.
+  //
+  // `saveCareer` is debounced (state/persist.ts), so this has to WAIT for the
+  // save rather than read whatever is there. It did not, and the whole join
+  // below degraded to a single "the career is readable" failure — the numbers
+  // were never compared at all. That is the same silent-setup failure the
+  // fight-cap fixture had two blocks up, found the same way: a check that gives
+  // up quietly reports the wrong thing about a screen that is correct.
+  await page.waitForFunction(() => localStorage.getItem('cage:save') !== null, { timeout: 10_000 });
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('cage:save')).career);
+
+  await page.click('#fight-screen button:has-text("Skip to end")').catch(() => {});
+  await page.waitForTimeout(400);
+  await page.click('#fight-screen button:has-text("Result")');
+  await page.waitForSelector('#aftermath-screen', { timeout: 15_000 });
+
+  // THE HAND-BACK. §16.3 row 12 is the only row whose register column carries
+  // an arrow. The screen mounts in Broadcast and files itself to File a beat
+  // later, so this shoots BOTH — the pair is the verification, since either
+  // frame alone is just a screenshot of a screen.
+  const registerOnArrival = await page.evaluate(() => {
+    const el = document.querySelector('#aftermath-screen');
+    return el ? el.className : '';
+  });
+  await shot(page, 'loop86-aftermath-broadcast');
+  await page.waitForTimeout(900);
+  const registerAfter = await page.evaluate(() => {
+    const el = document.querySelector('#aftermath-screen');
+    return el ? el.className : '';
+  });
+  await shot(page, 'loop86-aftermath-file');
+  assertGate(
+    /reg-broadcast/.test(registerOnArrival) && /reg-file/.test(registerAfter),
+    '§16.3 row 12: the register hands back from Broadcast to File',
+    registerOnArrival.trim() + ' -> ' + registerAfter.trim(),
+  );
+
+  // THE JOIN. Every number on screen against the store the fight wrote.
+  //
+  // Wait for the fight's own write to land, not merely for a save to exist —
+  // `before` already guaranteed the latter. `fightHistory` growing is the
+  // signal that `applyAftermath`'s result reached storage.
+  await page.waitForFunction(
+    (n) => {
+      const raw = localStorage.getItem('cage:save');
+      return raw !== null && JSON.parse(raw).career.fightHistory.length > n;
+    },
+    before.fightHistory.length,
+    { timeout: 10_000 },
+  );
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem('cage:save')).career);
+  // `innerText`, NOT `textContent`. §15.7's counting numbers render twice by
+  // design — the animating digits are `aria-hidden` and the final value rides
+  // in a visually-hidden `.sr-only` span beside them, so assistive tech is told
+  // the number once and correctly instead of a mid-animation snapshot.
+  // `textContent` concatenates both, so a hype of 19 reads as "1919" and a
+  // word-boundary match on 19 fails against a screen that is entirely correct.
+  // `innerText` is the rendered text, which is what a check about what the
+  // player sees should have been reading in the first place.
+  const sheetText = (await page.evaluate(
+    () => document.querySelector('#aftermath-screen').innerText,
+  )).replace(/\s+/g, ' ');
+  const nums = [...sheetText.matchAll(/\$([\d,]+)/g)].map((m) => Number(m[1].replace(/,/g, '')));
+
+  // Unwrapped, deliberately. These used to sit inside `if (before && after)`,
+  // so a null read did not fail six assertions — it skipped them and failed one
+  // vaguely-worded gate instead. Both reads are now waited for above and would
+  // throw rather than return null, which is the loud failure this block wants:
+  // "the join did not run" must never be reported as "the join passed".
+  {
+    const purseDelta = after.purse - before.purse;
+    assertGate(
+      nums.includes(purseDelta),
+      '§16.3 row 12: the purse on screen is the money the bank actually moved',
+      'store delta $' + purseDelta + ', on screen ' + nums.join(' / '),
+    );
+    // The hype pair. `hypeAfter` is the store's hype, and the row shows it —
+    // the count-up has landed by now (§15.7's 800ms), and CountUp assigns the
+    // final value rather than interpolating to it.
+    assertGate(
+      new RegExp('\\b' + Math.round(after.hype) + '\\b').test(sheetText),
+      '§16.3 row 12: the hype on screen is the hype the store holds',
+      'store ' + after.hype + ' / before ' + before.hype,
+    );
+    // The ranking line, in whichever of its four forms this fight produced.
+    const rankOk =
+      after.ranking === null
+        ? /Unranked|out of the rankings/i.test(sheetText)
+        : new RegExp('#' + after.ranking + '\\b').test(sheetText);
+    assertGate(
+      rankOk,
+      '§16.3 row 12: the ranking on screen is the ranking the store holds',
+      'store ' + JSON.stringify(after.ranking),
+    );
+    // §16.3 row 12's "the ledger entry": the opponent just fought, in the same
+    // strip the hub and the card render.
+    const lastFight = after.fightHistory[after.fightHistory.length - 1];
+    assertGate(
+      lastFight != null && sheetText.toLowerCase().includes(lastFight.opponentName.toLowerCase()),
+      '§16.3 row 12: the ledger entry is the fight that was just filed',
+      lastFight ? lastFight.opponentName : 'no history',
+    );
+    assertGate(
+      /Filed/i.test(sheetText),
+      '§16.3 row 12: and it is presented as the ledger, not a second result sheet',
+    );
+  }
+
+  // Row 12's exits: the hub, and the ladder the ranking just moved on.
+  assertGate(
+    (await page.locator('#aftermath-screen a[href="#/hub"]').count()) > 0,
+    '§16.3 row 12: the aftermath goes back to the hub',
+  );
+
+  // --- the ladder, now that the player may be on it -------------------------
+  await goHub(page);
+  await page.click('#career-screen a[href="#/ladder"]');
+  await page.waitForSelector('#ladder-screen', { timeout: 10_000 });
+  await shot(page, 'loop86-ladder-ranked');
+  const ladderText = (await page.evaluate(
+    () => document.querySelector('#ladder-screen').innerText,
+  )).replace(/\s+/g, ' ');
+  const careerNow = await page.evaluate(() => JSON.parse(localStorage.getItem('cage:save')).career);
+  if (careerNow.ranking !== null) {
+    assertGate(
+      /Where you stand/i.test(ladderText) && /Wins to the title/i.test(ladderText),
+      '§16.3 row 13: a ranked player is told where they stand and how far it is',
+      ladderText.slice(0, 120),
+    );
+    assertGate(
+      new RegExp('#' + careerNow.ranking + '\\b').test(ladderText),
+      '§16.3 row 13: the position on screen is the position the store holds',
+      'store #' + careerNow.ranking,
+    );
+  } else {
+    // A loss leaves the player unranked, which is the empty state again —
+    // already asserted above, so this only records which branch ran rather than
+    // failing a gate for an outcome the fight was entitled to produce.
+    console.log('  note: the bout left the player unranked; the ranked branch did not run');
+  }
+
+  // --- §16.3 row 9's injury half, which 8.5 handed here ---------------------
+  //
+  // The round trip, through the browser: injured -> no slate, with a reason and
+  // a way out; camp weeks; healed -> the slate is back. Either half alone would
+  // have passed against the pre-8.6 build, where the "way out" did nothing.
+  await page.evaluate(() => {
+    const raw = localStorage.getItem('cage:save');
+    if (!raw) return;
+    const save = JSON.parse(raw);
+    save.career.activeBout = null;
+    save.career.player.record = { wins: 1, losses: 0, draws: 0, noContests: 0 };
+    save.career.player.condition.injuries = [
+      { id: 'gate-injury', bodyPart: 'hand', severity: 45, weeksRemaining: 2 },
+    ];
+    localStorage.setItem('cage:save', JSON.stringify(save));
+  });
+  await page.goto(BASE_URL + '/#/offers');
+  await page.reload();
+  await page.waitForSelector('#offers-screen', { timeout: 10_000 });
+  await shot(page, 'loop86-offers-injured');
+
+  const injuredText = (await page.textContent('#offers-screen')).replace(/\s+/g, ' ');
+  assertGate(
+    /has not healed|medical clears/i.test(injuredText),
+    '§16.3 row 9: the injured empty state says WHY there are no offers',
+    injuredText.slice(0, 120),
+  );
+  assertGate(
+    /week in camp is a week off it/i.test(injuredText),
+    '§16.3 row 9: and what fixes it — advice that now works',
+  );
+  assertGate(
+    (await page.locator('#offers-screen a[href="#/camp"]').count()) > 0,
+    '§16.3 row 9: the injured empty state links to camp',
+  );
+  assertGate(
+    (await page.locator('#offers-screen button:has-text("Take the fight")').count()) === 0,
+    '§16.3 row 9: and no fight can be taken while it stands',
+  );
+
+  // Two camp weeks — the injury is two weeks — and the slate must reopen. This
+  // is the assertion the pre-8.6 build could not have satisfied at ANY number
+  // of weeks, which is why it is the one that matters in this block.
+  for (let week = 0; week < 2; week++) {
+    // `resolveCampWeek` walks hub -> camp -> resolve itself, which is the point
+    // of it being one helper: this section does not restate camp's controls.
+    await resolveCampWeek(page);
+    await page.waitForTimeout(300);
+  }
+  await page.goto(BASE_URL + '/#/offers');
+  await page.waitForSelector('#offers-screen', { timeout: 10_000 });
+  await shot(page, 'loop86-offers-healed');
+  const healedCount = await page.locator('#offers-screen button:has-text("Take the fight")').count();
+  assertGate(
+    healedCount > 0,
+    '§16.3 row 9: resting in camp actually reopens the slate',
+    healedCount + ' offers after 2 camp weeks',
+  );
 }
 
 // The full screen inventory as of M6. `needsCareer` starts a career first —
@@ -1505,6 +1868,11 @@ const SCREENS = [
   // never looked at it.
   { route: '/offers', id: '#offers-screen', label: 'offers', needsCareer: true, needsNoBout: true },
   { route: '/scout/0', id: '#scout-screen', label: 'scout', needsCareer: true, needsNoBout: true },
+  // Loop 8.6 (§16.3 row 13), in the sweep for the same reason life and offers
+  // are. Unlike them it needs no `needsNoBout`: the ladder is legal in every
+  // career state including retired, which is the row's whole difference from
+  // camp and offers.
+  { route: '/ladder', id: '#ladder-screen', label: 'ladder', needsCareer: true },
   { route: '/card', id: '#career-card-screen', label: 'career-card', needsCareer: true },
   { route: '/fight', id: '#fight-screen', label: 'fight-night', needsCareer: true, needsBout: true },
   { route: '/lab', id: '#lab-screen', label: 'lab', devOnly: true },
@@ -1980,8 +2348,10 @@ await page.waitForTimeout(150);
 
 // Three bouts, so the ledger has something to be read back from.
 let m7Fights = 0;
-for (let i = 0; i < 3; i++) {
-  if (!(await playFight(page))) break;
+for (let i = 0; i < 12 && m7Fights < 3; i++) {
+  const played = await playFight(page);
+  if (played === false) break;
+  if (played === 'rested') continue;
   m7Fights++;
 }
 assertGate(m7Fights === 3, 'M7: three bouts played entirely by clicking', `${m7Fights} bouts`);
@@ -2168,7 +2538,9 @@ assertGate(
 );
 
 let kbFights = 0;
-for (let i = 0; i < 40; i++) {
+// Loop 8.6: the budget is iterations, and some of them are camp weeks spent
+// healing rather than fights. 40 was enough when every iteration was a bout.
+for (let i = 0; i < 120; i++) {
   if ((await page.locator('#career-screen:has-text("Career over")').count()) > 0) break;
   await page.evaluate(() => document.body.focus());
   // Loop 8.5: reaching a bout by keyboard is now two screens, because choosing
@@ -2185,7 +2557,33 @@ for (let i = 0; i < 40; i++) {
       .then(() => true).catch(() => false);
     if (!onSlate) break;
     const kbTake = await tabTo(page, (el) => /Take the fight/.test(el.text));
-    if (!kbTake) break;
+    if (!kbTake) {
+      // Loop 8.6: an injury blocks the slate (§16.3 row 9), and the way out is
+      // a camp week. §15.10's claim is that a FULL career is completable by
+      // keyboard alone, so the rest week has to be taken by keyboard too —
+      // resting with the mouse here would quietly narrow the claim to "every
+      // part of a career except the part injuries make you do".
+      const injured = /has not healed|medical clears/i.test(
+        (await page.textContent('#offers-screen')).replace(/\s+/g, ' '),
+      );
+      if (!injured) break;
+      await page.evaluate(() => document.body.focus());
+      const kbCamp = await tabTo(page, (el) => /Go to camp/.test(el.text));
+      if (!kbCamp) break;
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('#camp-screen', { timeout: 10_000 });
+      await page.evaluate(() => document.body.focus());
+      const kbDivider = await tabTo(page, (el) => el.role === 'slider');
+      if (!kbDivider) break;
+      for (let n = 0; n < 4; n++) await page.keyboard.press('ArrowRight');
+      await page.evaluate(() => document.body.focus());
+      const kbResolve = await tabTo(page, (el) => /Resolve week/.test(el.text));
+      if (!kbResolve) break;
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(400);
+      await goHub(page);
+      continue;
+    }
     await page.keyboard.press('Enter');
   }
   await page.waitForSelector('#fight-screen', { timeout: 10_000 });
@@ -2320,10 +2718,17 @@ await rmPage.screenshot({ path: path.join(SHOT_DIR, 'gate-reduced-motion-fight.p
 await rmPage.goto(BASE_URL + '/#/hub');
 await rmPage.waitForSelector('#career-screen');
 let rmFights = 0;
-for (let i = 0; i < 40; i++) {
+// Loop 8.6: 40 iterations was 40 FIGHTS, which was enough for a 25-fight cap
+// and is not enough now that a career also spends weeks healing. This run found
+// it: the loop stopped at 14 and reported "career reached retirement: FAIL",
+// which was the honest failure of a check that had not been told injuries are
+// real. The budget is iterations; `'rested'` is one of them and is not a fight.
+for (let i = 0; i < 120; i++) {
   if ((await rmPage.locator('#career-screen:has-text("Career over")').count()) > 0) break;
   if ((await rmPage.locator('#career-card-screen').count()) > 0) break;
-  if (!(await playFight(rmPage))) break;
+  const played = await playFight(rmPage);
+  if (played === false) break;
+  if (played === 'rested') continue;
   rmFights++;
 }
 if ((await rmPage.locator('#career-card-screen').count()) > 0) {

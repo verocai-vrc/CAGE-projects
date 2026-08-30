@@ -17,6 +17,7 @@
 // derived on every render and stored nowhere. Only the accepted slot persists.
 
 import { balance } from '../../content';
+import type { Injury } from '../../engine/types';
 import { classifyCut } from '../../career/weightcut';
 import { sponsorPurseMultiplier } from '../../career/life';
 import { slateFor, SLATE_SIZE, type Offer } from '../../career/offers';
@@ -35,27 +36,31 @@ const OFFERS_BACK = { href: HUB_ROUTE, label: 'Career file' };
 /**
  * §16.3 row 9's "no offers (retired/injured) -> why, and what fixes it".
  *
- * ONLY THE FIGHT CAP IS IMPLEMENTED, AND THE INJURY HALF IS DELIBERATELY NOT.
+ * BOTH HALVES ARE BUILT AS OF LOOP 8.6, and the story of the injury half is
+ * worth keeping.
  *
- * The row names injury as a reason a slate can be empty, and Loop 8.5 built
- * exactly that: an injured fighter could not be booked, with an empty state
- * telling them to "rest in camp — injuries heal a week at a time". The driver
- * stalled on it, and the reason turned out to be that the advice was false.
+ * Loop 8.5 built exactly this gate and then REMOVED it. `Injury.weeksRemaining`
+ * had been written once by `rollInjury` and decremented by nothing, anywhere,
+ * since M4 — this screen was the first code ever to read the field — so an
+ * injured fighter who followed the empty state's advice ("rest in camp") sat at
+ * six weeks forever. That is a DEAD END, the one failure §16.3's "what fixes
+ * it" column exists to prevent, and shipping a screen whose advice cannot work
+ * is worse than not gating at all.
  *
- * `Injury.weeksRemaining` is WRITTEN ONCE by `rollInjury` (career/progression.ts)
- * and decremented by nothing, anywhere. Nine camp weeks in a row leave a
- * six-week injury at six weeks. The field has been inert since M4 and this
- * screen was the first code ever to read it, which is why it took until now to
- * notice.
- *
- * So gating on it produced a DEAD END — the one failure §16.3's "what fixes it"
- * column exists to prevent — and shipping a screen that tells the player to do
- * something that cannot work is worse than not gating at all. The gate comes
- * out until something heals injuries; that is a progression change (a weekly
- * tick in `resolveCampWeek`), which is camp's territory and not this loop's.
- *
- * Handed to Loop 8.6 in DEVELOPMENT_LOOPS.md.
+ * Loop 8.6 adds the weekly tick to `resolveCampWeek`, so the advice is now
+ * true: a camp week is one week off every carried injury, and an injury at zero
+ * drops off the list. The gate comes back with it, in the same loop, because a
+ * gate and the thing that clears it are one change.
  */
+function injuryBlocking(injuries: readonly Injury[]): Injury | null {
+  // The worst one, by how long it has left. A fighter with a hand and a rib is
+  // waiting on the rib, and naming the shorter one would understate the wait.
+  return injuries.reduce<Injury | null>(
+    (worst, injury) => (worst === null || injury.weeksRemaining > worst.weeksRemaining ? injury : worst),
+    null,
+  );
+}
+
 export function OffersScreen() {
   const career = useCageStore((s) => s.career);
   const updateCareer = useCageStore((s) => s.updateCareer);
@@ -67,8 +72,9 @@ export function OffersScreen() {
   const totalFights =
     career.player.record.wins + career.player.record.losses + career.player.record.draws;
   const atCap = totalFights >= balance.maxCareerFights;
+  const injured = injuryBlocking(career.player.condition.injuries);
 
-  const slate: Offer[] = atCap ? [] : slateFor({
+  const slate: Offer[] = atCap || injured ? [] : slateFor({
     careerSeed: career.seed,
     boutIndex: career.fightHistory.length,
     weightClass: career.player.weightClass,
@@ -110,6 +116,23 @@ export function OffersScreen() {
           <p>Retire, and the card is yours to keep.</p>
           <a href="#/card">
             <Button variant="primary">Career card</Button>
+          </a>
+        </Sheet>
+      )}
+
+      {!atCap && injured && (
+        <Sheet title="No offers">
+          <p>
+            Nobody books a fighter with a {injured.bodyPart} that has not healed. The
+            matchmaker will call again when the medical clears — {injured.weeksRemaining}{' '}
+            {injured.weeksRemaining === 1 ? 'week' : 'weeks'} on the worst of it.
+          </p>
+          <p>
+            A week in camp is a week off it, whatever you spend the energy on. Rest buys
+            the health back on top.
+          </p>
+          <a href="#/camp">
+            <Button variant="primary">Go to camp</Button>
           </a>
         </Sheet>
       )}

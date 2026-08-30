@@ -1,25 +1,57 @@
-// AftermathScreen.tsx — Loop 7.16: what the fight cost and what it bought.
+// AftermathScreen.tsx — Loop 8.6 (§16.3 row 12): what the fight cost and what
+// it bought, given the full treatment Loop 7.16 deferred.
 //
-// §16.3 lists `#/aftermath` as [Broadcast -> File]: the bout ends in the arena
-// and the consequences are filed. This is the minimum that makes the loop close
-// — hub -> offer -> fight night -> aftermath -> hub, by clicking — and Loop 8.6
-// (§16.3) is the loop that gives it the full treatment: §15.7's counting
-// numbers, the ledger entry, and any gym-move offer.
+// 7.16 built the minimum that closed the loop — hub -> offer -> fight night ->
+// aftermath -> hub, by clicking — and said so in its own header: "Loop 8.6 is
+// the loop that gives it the full treatment: §15.7's counting numbers, the
+// ledger entry, and any gym-move offer." This is that loop, and all three are
+// here.
 //
-// It renders `lastAftermath`, which is SESSION state (state/store.ts): the
-// deltas across one `applyAftermath` call, captured at the moment they were
-// applied because afterwards they cannot be recovered — the career holds the
-// new hype and the new ranking and no memory of the old ones. So a reload here
-// lands on the hub instead, which is right: the aftermath is a moment in a run,
-// not a place in it.
+// ---------------------------------------------------------------------------
+// "No recomputation, no drift"
+// ---------------------------------------------------------------------------
+//
+// Loop 8.6's verify is that "every value on the aftermath screen matches the
+// store after `applyAftermath`". The way this screen keeps that is by computing
+// NOTHING. Every number below is read straight off `lastAftermath`, which
+// `finishBout` filled from the career `applyAftermath` returned, in the same
+// handler, before the career moved on. The ledger row is `after.fightHistory`'s
+// last entry rather than a second rendering of the same fight; the purse is the
+// difference the store actually took; the ranking pair is the before and after
+// the store actually held.
+//
+// The alternative — deriving these here from `career` — is the drift bug the
+// verify is named for: `career.hype` is the hype AFTER, and there is no memory
+// anywhere of what it was before, so a screen that recomputed would have to
+// invent the delta it was supposed to be reporting.
+//
+// ---------------------------------------------------------------------------
+// The register hand-back
+// ---------------------------------------------------------------------------
+//
+// §16.3 row 12 is the only row in the table with an ARROW in its register
+// column: `[Broadcast -> File]`. The bout ends in the arena and the
+// consequences are filed. Until this loop the screen simply rendered as File —
+// a cut, with the boundary §15.7's walkout exists to dramatise crossed
+// invisibly on the way back. It now mounts in Broadcast and moves to File after
+// a beat, and `Screen`'s root carries the transition that makes that legible.
+//
+// Reduced motion cuts to the end state on both halves: the numbers render final
+// (CountUp) and the register transition collapses to ~0 through index.css's
+// global rule. Nothing here is a slowed-down version of itself.
 
+import { useEffect, useState } from 'preact/hooks';
+import { acceptGymMove } from '../../career/gym';
 import { useCageStore } from '../../state/store';
-import { HUB_ROUTE } from '../../routes';
+import { HUB_ROUTE, LADDER_ROUTE } from '../../routes';
 import { Button } from '../components/Button';
+import { CountUp } from '../components/CountUp';
 import { FormRow } from '../components/FormRow';
+import { Ledger } from '../components/Ledger';
 import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
 import { Stamp } from '../components/Stamp';
+import { prefersReducedMotion } from '../components/Walkout';
 
 const OUTCOME_LABEL: Record<'win' | 'loss' | 'draw', string> = {
   win: 'Win',
@@ -27,22 +59,51 @@ const OUTCOME_LABEL: Record<'win' | 'loss' | 'draw', string> = {
   draw: 'Draw',
 };
 
-/** A ranking move, in the direction a player reads it: 1 is the top. */
+/** How long the screen stays in the Broadcast register before filing itself.
+ *  Short enough to read as a hand-off rather than a pause. */
+const HANDBACK_MS = 600;
+
+const money = (value: number) => `$${Math.round(value).toLocaleString('en-US')}`;
+
+/**
+ * The ranking row, as a player reads it — 1 is the top, so "up" is a smaller
+ * number and the words have to say so or the arrow lies.
+ *
+ * Loop 8.6 adds the fourth case, and it is the one the ladder screen found:
+ * `nextRanking` now returns null for a fighter who loses off the bottom rung,
+ * so "fell out of the rankings" is a real outcome rather than an impossible
+ * one. Before this loop that fighter silently became #17 on a fifteen-rung
+ * ladder and this row printed it without blinking.
+ */
 function rankingLine(before: number | null, after: number | null): string {
-  if (after === null) return 'Unranked';
+  if (before === null && after === null) return 'Unranked';
   if (before === null) return `Entered the rankings at #${after}`;
+  if (after === null) return `#${before} → out of the rankings`;
   if (after === before) return `#${after}, unchanged`;
-  return after < before ? `#${before} → #${after}` : `#${before} → #${after}`;
+  return `#${before} → #${after}`;
 }
 
 export function AftermathScreen() {
   const report = useCageStore((state) => state.lastAftermath);
-  const retired = useCageStore((state) => state.career.retired);
+  const career = useCageStore((state) => state.career);
+  const setCareer = useCageStore((state) => state.setCareer);
+  const retired = career.retired;
+
+  // The hand-back. Starts in Broadcast unless the player has asked for reduced
+  // motion, in which case the end state IS the first frame (§15.7).
+  const [filed, setFiled] = useState(() => prefersReducedMotion());
+  const [gymTaken, setGymTaken] = useState(false);
+  const [gymRefusal, setGymRefusal] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (filed) return;
+    const timer = setTimeout(() => setFiled(true), HANDBACK_MS);
+    return () => clearTimeout(timer);
+  }, [filed]);
 
   // Loop 8.1: the redirect that used to live here is gone. `resolveRoute` reads
   // `hasAftermath` and never routes here without one, so the screen no longer
-  // renders once and then corrects itself — and it no longer needs the
-  // `currentRoute()` race guard that made that correction safe.
+  // renders once and then corrects itself.
   //
   // The branch below stays as the empty state §16.3 asks every screen for: it is
   // what a direct render shows, not a navigation.
@@ -61,22 +122,48 @@ export function AftermathScreen() {
     ? `${report.opponentName} “${report.opponentNickname}”`
     : report.opponentName;
 
+  const offer = report.gymOffer;
+
+  /**
+   * Take the move. `acceptGymMove` is pure and returns a refusal rather than
+   * throwing, and §16.8 asks for "a reason surfaced rather than a dead button" —
+   * so the button stays live and says why when it cannot be taken, which is the
+   * only way a player learns that the fee is the thing standing in their way.
+   */
+  function takeGymOffer() {
+    if (!offer) return;
+    const result = acceptGymMove(career, offer);
+    if (!result.ok) {
+      setGymRefusal(result.message);
+      return;
+    }
+    setCareer(result.career);
+    setGymTaken(true);
+  }
+
   return (
     <Screen
-      register="file"
+      register={filed ? 'file' : 'broadcast'}
       id="aftermath-screen"
       eyebrow="Bout report"
       title={OUTCOME_LABEL[report.outcome]}
       plate="medical"
     >
       <Sheet title="Result">
-        <FormRow label="Opponent" value={opponent} />
-        <FormRow label="Method" value={`${report.method}, round ${report.endRound}`} />
-        <FormRow label="Purse" value={`$${report.purseEarned.toLocaleString('en-US')}`} />
-        <FormRow label="Hype" value={`${report.hypeBefore} → ${report.hypeAfter}`} />
-        <FormRow label="Ranking" value={rankingLine(report.rankingBefore, report.rankingAfter)} />
+        <FormRow label="Opponent" value={opponent} prose />
+        <FormRow label="Method" value={`${report.method}, round ${report.endRound}`} prose />
+        {/* §15.7: "numbers count up on aftermath". The purse counts from zero
+            because it is an amount earned rather than a value that moved; hype
+            and the bank count from where they were, because those are moves. */}
+        <FormRow label="Purse" value={<CountUp from={0} to={report.purseEarned} format={money} />} />
+        <FormRow
+          label="Hype"
+          value={<CountUp from={report.hypeBefore} to={report.hypeAfter} format={String} />}
+        />
+        <FormRow label="Ranking" value={rankingLine(report.rankingBefore, report.rankingAfter)} prose />
         <FormRow
           label="Injuries"
+          prose
           value={
             report.injuries.length === 0
               ? 'None'
@@ -84,6 +171,37 @@ export function AftermathScreen() {
           }
         />
       </Sheet>
+
+      {/* §16.3 row 12's "the ledger entry" — the row that was just filed, in the
+          same component the hub and the career card render it in, from the same
+          `LedgerEntry` the store holds. One fight, so no `limit` is needed. */}
+      <Sheet variant="carbon" title="Filed">
+        <Ledger entries={[report.ledgerEntry]} />
+      </Sheet>
+
+      {/* §16.3 row 12's "any gym-move offer", and §16.8's move made at the one
+          moment in a career it fits: just paid, no camp under way. `gymMoveOffer`
+          has existed since Loop 7.9 and nothing had ever called it. */}
+      {offer && !retired && !gymTaken && (
+        <Sheet title="Somebody called">
+          <p>
+            {offer.gym.name} want you in the room. {offer.coach.name} would work your
+            corner.
+          </p>
+          <FormRow label="Reputation" value={String(offer.gym.reputation)} />
+          <FormRow label="Weekly dues" value={money(offer.gym.dues)} />
+          <FormRow label="Sign-on fee" value={money(offer.cost)} />
+          <FormRow label="In the bank" value={money(career.purse)} />
+          {gymRefusal && <p>{gymRefusal}</p>}
+          <Button variant="primary" onClick={takeGymOffer}>Take the move</Button>
+        </Sheet>
+      )}
+
+      {gymTaken && (
+        <Sheet title="Somebody called">
+          <p>You train at {offer?.gym.name} now. New room, new corner, nobody knows you.</p>
+        </Sheet>
+      )}
 
       {retired && (
         <Sheet title="Career">
@@ -94,7 +212,13 @@ export function AftermathScreen() {
       )}
 
       {!retired && (
-        <a href={`#${HUB_ROUTE}`}><Button variant="primary">Back to the career file</Button></a>
+        <div style={{ display: 'flex', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
+          <a href={`#${HUB_ROUTE}`}><Button variant="primary">Back to the career file</Button></a>
+          {/* The ranking moved on this screen; the ladder is where that move has
+              a scale. Named here rather than only on the hub because this is the
+              moment the player cares where they stand. */}
+          <a href={`#${LADDER_ROUTE}`}><Button variant="ghost">The ladder</Button></a>
+        </div>
       )}
     </Screen>
   );

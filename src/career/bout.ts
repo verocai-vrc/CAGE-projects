@@ -144,3 +144,100 @@ export function runBout(input: RunBoutInput): BoutRun {
     result: { ...result, seed, summary: { ...result.summary, seed } },
   };
 }
+
+// ---------------------------------------------------------------------------
+// Loop 8.6: the aftermath, as a pure function
+// ---------------------------------------------------------------------------
+//
+// This was fifteen lines inside `finishBout` in FightScreen.tsx, which made
+// §16.3 row 12's verify — "every value on the aftermath screen matches the
+// store after `applyAftermath` (no recomputation, no drift)" — untestable in
+// the only way that would have meant anything. A test could compute the same
+// values beside the handler and assert they agreed with themselves; it could
+// not assert anything about the code the game actually runs.
+//
+// The first version of `tests/aftermath.spec.ts` did exactly that, and it
+// showed: replacing `entries[entries.length - 1]` with `entries[0]` in the
+// handler left the whole file green. That is the failure mode Loop 8.5 named —
+// a check whose failure mode is silence is not a check — and the fix is the
+// same one: move the behaviour somewhere a test can call it.
+
+import { ledgerOf } from './ledger';
+import { applyAftermath, checkRetirement, type ProgressionBalance } from './progression';
+import { gymMoveOffer, type GymMoveBalance } from './gym';
+import type { AftermathReport, CareerState } from '../state/store';
+
+export interface AftermathInput {
+  career: CareerState;
+  /** The player as they went in — the record and injuries before this bout. */
+  player: Fighter;
+  opponent: Fighter;
+  /** The bout, already stamped with its ledger fields (`withLedger`). */
+  result: FightResult;
+  /** The offer that was accepted, for the purse. */
+  offer: { purse: number; hypeReward: number };
+  index: number;
+}
+
+export interface AftermathOutcome {
+  /** The career to write. `retired` is already folded in. */
+  career: CareerState;
+  /** The session-state deltas the aftermath screen renders, and nothing else. */
+  report: AftermathReport;
+}
+
+/**
+ * One bout's consequences: the career to store, and the report to show.
+ *
+ * Pure — every draw comes from `careerSeed` through `careerRng`, so the same
+ * bout produces the same injuries and the same gym-move offer on any device and
+ * on a re-run. The two RNGs are addressed separately (§16.2's
+ * `(seed, purpose, index)`) so neither can shift the other: an injury roll that
+ * happened to consume one more value would otherwise silently change which gym
+ * called.
+ *
+ * The report is built from `after` rather than recomputed: the purse is the
+ * difference the bank actually took, the hype pair is the store's two values,
+ * and the ledger row is the last row of the history the store now holds. That
+ * is the whole of "no recomputation, no drift", and it is here rather than in
+ * the screen so a test can hold it to it.
+ */
+export function buildAftermath(
+  input: AftermathInput,
+  balance: ProgressionBalance & GymMoveBalance,
+): AftermathOutcome {
+  const { career, player, opponent, result, offer, index } = input;
+
+  const after = applyAftermath(
+    career, player, result, offer, balance, careerRng(career.seed, 'injury', index),
+  );
+  const retired = checkRetirement(after, balance);
+
+  const outcome: 'win' | 'loss' | 'draw' =
+    result.winnerId === player.id ? 'win' : result.winnerId === opponent.id ? 'loss' : 'draw';
+
+  const entries = ledgerOf(after.fightHistory, player.id);
+
+  return {
+    career: { ...after, retired },
+    report: {
+      opponentName: opponent.name,
+      opponentNickname: opponent.nickname,
+      outcome,
+      method: result.method,
+      endRound: result.endRound,
+      purseEarned: after.purse - career.purse,
+      hypeBefore: career.hype,
+      hypeAfter: after.hype,
+      rankingBefore: career.ranking,
+      rankingAfter: after.ranking,
+      injuries: (after.player?.condition.injuries ?? []).slice(player.condition.injuries.length),
+      retired,
+      ledgerEntry: entries[entries.length - 1],
+      // §16.3 row 12's "any gym-move offer", on its own stream and indexed by
+      // bout — so it is the same offer if the player reloads the screen, and a
+      // different one after the next fight.
+      gymOffer: gymMoveOffer(careerRng(career.seed, 'gym', index), balance),
+    },
+  };
+}

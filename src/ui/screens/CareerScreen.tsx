@@ -128,6 +128,14 @@ export function CareerScreen() {
             <a href="#/card">
               <Button variant="primary">View career card</Button>
             </a>
+            {/* Loop 8.6: the ladder is legal for a finished career and named
+                here, because a retired fighter's last position is part of what
+                their card means. The "Elsewhere" sheet below is gated on an
+                active career, so without this the one screen a retired player
+                could reach would be the card. */}
+            <a href="#/ladder">
+              <Button variant="ghost">Ladder</Button>
+            </a>
           </div>
         </Sheet>
       ) : (
@@ -161,8 +169,8 @@ export function CareerScreen() {
           reason the driver typed a hash to reach the card mid-career: §16.3
           lists the card's entry as "retirement; hub (active career)", and only
           the retired half was ever built.
-          Loop 8.4's `#/life` and 8.5's `#/offers` have joined it; 8.6's
-          `#/ladder` and 8.8's `#/settings` follow as they are built. A "quit to title" belongs
+          Loop 8.4's `#/life`, 8.5's `#/offers` and 8.6's `#/ladder` have
+          joined it; 8.8's `#/settings` follows as it is built. A "quit to title" belongs
           here too and is deliberately absent: `#/` still renders this screen
           until Loop 8.2 builds `TitleScreen`, so the control would be a link
           back to where the player already is. */}
@@ -176,6 +184,10 @@ export function CareerScreen() {
           </a>
           <a href="#/offers">
             <Button variant="ghost">Offers</Button>
+          </a>
+          {/* Loop 8.6 (§16.3 rows 6 and 13). */}
+          <a href="#/ladder">
+            <Button variant="ghost">Ladder</Button>
           </a>
           <a href="#/card">
             <Button variant="ghost">Career card</Button>

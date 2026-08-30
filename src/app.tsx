@@ -7,9 +7,8 @@ import { FightScreen } from './ui/screens/FightScreen';
 import { CampScreen } from './ui/screens/CampScreen';
 import { LifeScreen } from './ui/screens/LifeScreen';
 import { OffersScreen } from './ui/screens/OffersScreen';
-import { ScoutScreen } from './ui/screens/ScoutScreen';
-import { CareerScreen } from './ui/screens/CareerScreen';
 import { AftermathScreen } from './ui/screens/AftermathScreen';
+import { CareerScreen } from './ui/screens/CareerScreen';
 import { ChargenWrapper } from './ui/screens/ChargenWrapper';
 import { TitleScreen } from './ui/screens/TitleScreen';
 import { NewRunScreen } from './ui/screens/NewRunScreen';
@@ -39,6 +38,32 @@ const DEFERRED_SCREENS: Record<string, () => Promise<{ default: ComponentType }>
   '/lab': () => import('./lab/LabScreen').then((m) => ({ default: m.LabScreen })),
   '/kit': () => import('./ui/screens/KitScreen').then((m) => ({ default: m.KitScreen })),
   '/card': () => import('./ui/screens/CareerCardScreen').then((m) => ({ default: m.CareerCardScreen })),
+  // Loop 8.6 adds `#/ladder` on §16.9's own criterion — "a route-split chunk is
+  // strictly better than a larger download for a screen the player may not
+  // reach for a minute". The ladder is that screen twice over: it is a
+  // reference the player consults, never a step the loop passes through, and
+  // most sessions look at it once if at all. It is also the heaviest thing this
+  // loop adds, because it renders fifteen `FighterIdentity` blocks and so pulls
+  // fifteen procedural portraits' worth of the same graph `#/card` already
+  // defers.
+  //
+  // This is a cut rather than an amendment on purpose. Loop 8.5 amended the M8
+  // JS ceiling 12 -> 16KB and gave a reason that was specific to it: M7's
+  // `identity.ts` bill arriving late. Nothing about the ladder is somebody
+  // else's bill, so the honest answer to "17.39 against 16" is to move bytes no
+  // player downloads on the path to fight night.
+  '/ladder': () => import('./ui/screens/LadderScreen').then((m) => ({ default: m.LadderScreen })),
+  // Loop 8.6 adds `#/scout/:i` on §16.9's criterion — "a route-split chunk is
+  // strictly better than a larger download for a screen the player may not
+  // reach for a minute". Scouting is optional by construction: `#/offers`
+  // carries "Take the fight" beside every "Scout", so a player can run a whole
+  // career without opening this screen once. It is also the app's heaviest
+  // non-fight screen, because §16.5's fidelity model (`identity.ts`) and the
+  // full `ScoutCard` live behind it and nothing else uses either.
+  //
+  // The fetch lands where a fetch should: the player has stopped to READ, on
+  // the one screen in the game whose whole purpose is deliberation.
+  '/scout': () => import('./ui/screens/ScoutScreen').then((m) => ({ default: m.ScoutScreen })),
 };
 
 /** Loads a deferred screen's chunk on first navigation to its route. Renders a
@@ -100,6 +125,26 @@ function useResolvedRoute(): string {
 
   useEffect(() => {
     if (resolved === requested) return;
+    // Loop 8.6: re-read the hash INSIDE the effect before correcting it.
+    //
+    // The effect closes over the `requested` of the render that scheduled it. A
+    // hash that changes between that render and this flush — a `location.hash`
+    // write, a link click, a `page.goto` to another hash on the same document —
+    // leaves this holding a correction for a route the app has already left,
+    // and writing it CLOBBERS the newer navigation with an older one.
+    //
+    // That is a real bug, not a test artefact: Loop 8.6 route-split
+    // `#/scout/:i`, which put a chunk fetch between the resolve and the render,
+    // and the driver started failing about one run in three on a sequence of
+    // fast hash changes ending in `#/scout/3` — landing back on `#/offers`,
+    // with the hash rewritten to match. The window was always there; splitting
+    // the screen only widened it enough to hit.
+    //
+    // Comparing against the live hash is what makes the correction conditional
+    // on still being needed. The one-frame guarantee above is untouched — the
+    // render already used `resolved`, so nothing illegal was ever on screen;
+    // this only decides whether the URL still needs the same fix.
+    if (currentRoute() !== requested) return;
     navigate(resolved, { replace: true });
   }, [resolved, requested]);
 
@@ -112,6 +157,18 @@ function Routed() {
   if (route in DEFERRED_SCREENS) return <DeferredScreen route={route} />;
   if (route === '/fight') return <FightScreen />;
   // Loop 7.16: the career's own loop runs hub -> #/fight -> #/aftermath -> hub.
+  //
+  // Loop 8.6 tried to route-split this and reverted it, which is worth
+  // recording because the numbers looked good: it took the M8 JS delta from
+  // 16.24 to 13.51KB. What it also did was pull a 3.5KB shared stylesheet out
+  // of index.css into a chunk of its own — no raw CSS change at all, and +500
+  // BYTES of gzip, because each stylesheet re-primes its own dictionary and
+  // §15.9's gzip line is a sum over files rather than over their concatenation.
+  //
+  // Trading 2.7KB of raw JS for 500 bytes of gzipped CSS is a worse download,
+  // and gzip is what a player actually waits for. This is the CSS form of the
+  // `manualChunks` trap Loop 8.5 documented: a split that improves the number
+  // being watched and the total it is a proxy for in opposite directions.
   if (route === '/aftermath') return <AftermathScreen />;
   if (route === '/camp') return <CampScreen />;
   // Loop 8.4 (§16.3 row 8): §12's event deck, and §8.3's bars with a choice on them.
@@ -120,7 +177,12 @@ function Routed() {
   // player's own fidelity. `#/scout/:i` is the app's only parameterised route,
   // and its parameter is validated in `resolveRoute` rather than in the screen.
   if (route === OFFERS_ROUTE) return <OffersScreen />;
-  if (route.startsWith(`${SCOUT_ROUTE}/`)) return <ScoutScreen />;
+  // `#/scout/:i` is the app's one parameterised route, so it cannot key
+  // `DEFERRED_SCREENS` by the resolved route the way every other split does —
+  // the map holds `/scout` and the hash holds `/scout/3`. The screen reads its
+  // own slot from the hash (`parseScoutSlot`), which `resolveRoute` has already
+  // validated, so the parameter is not lost by being dropped here.
+  if (route.startsWith(`${SCOUT_ROUTE}/`)) return <DeferredScreen route={SCOUT_ROUTE} />;
   if (route === '/chargen') return <ChargenWrapper />;
   // Loop 8.3 (§16.3 row 2): §9.3's three entry paths, off the title and onto
   // their own screen. `#/chargen` is still its own route — the wrapper is six

@@ -47,6 +47,13 @@ export const OFFERS_ROUTE = '/offers';
 /** §16.3 row 10's `#/scout/:i`, without the parameter. */
 export const SCOUT_ROUTE = '/scout';
 
+/**
+ * The ladder. §16.3 row 13 — where §4's "~#15 to the title" stops being an
+ * integer on `CareerState` and becomes fifteen rungs the player can look at
+ * (Loop 8.6).
+ */
+export const LADDER_ROUTE = '/ladder';
+
 /** How many offers a slate holds. Duplicated from `career/offers.ts`'s
  *  `SLATE_SIZE` rather than imported, because routes.ts is deliberately free of
  *  content and career imports — it is a pure table over `CareerState` and that
@@ -59,7 +66,6 @@ const SLATE_SIZE = 6;
  * and the route to fall back to when it is not.
  *
  * This is §16.3's table, minus the five screens that do not exist yet —
- * `#/offers` and `#/scout/:i` (8.5), `#/ladder` (8.6),
  * `#/settings` (8.8). They are added here as they are built, and nowhere else:
  * adding a screen to the app means adding a row to this table, which is the
  * property that stops the next dead end from being introduced by accident.
@@ -143,6 +149,12 @@ const ROUTES: Record<string, RouteRule> = {
     legal: (career) => hasCareer(career) && !career.retired && career.activeBout === null,
     fallback: homeFor,
   },
+
+  // §16.3 row 13. "hub if no career" is the whole precondition — and unlike
+  // camp, life and offers, a RETIRED player may still look. The ladder is a
+  // fact about the division rather than an action inside a career, and a
+  // finished career's last position is part of what its card means.
+  [LADDER_ROUTE]: { legal: hasCareer, fallback: () => TITLE_ROUTE },
 
   // §16.3 row 8. Life takes the same precondition as camp, and for the same
   // reason: an event moves the bars of a career that is still being run. A

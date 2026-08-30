@@ -1,0 +1,112 @@
+// LadderScreen.tsx — Loop 8.6 (§16.3 row 13): the ranking becomes a place.
+//
+// §4: "Single weight class in v1. A ranking ladder from ~#15 to the title."
+// `CareerState.ranking` has held that integer since Loop 3.4 and no player has
+// ever seen the ladder it indexes — only their own rung, printed as a bare `#7`
+// on the hub, with nothing above it and nothing below it. A number without a
+// scale is not a position, which is why "fighting up the ladder pays more" read
+// as flavour text in the offers copy rather than as a description of anything.
+//
+// What the screen owes, per §16.3 row 13:
+//
+//   entry       hub
+//   back        the hub
+//   empty       unranked -> "you are not ranked yet" + what ranks you
+//   reload      hub if no career
+//
+// The empty state is the interesting column, and it is NOT an empty screen: an
+// unranked player still sees all fifteen rungs, with none of them marked as
+// theirs. That is the honest picture and it is the useful one — the ladder is
+// what they are trying to get onto, so hiding it from the people not yet on it
+// would hide the goal from exactly the players who need it named.
+//
+// NO STYLESHEET, on purpose. §15.9's CSS line has stood at 27.73/28KB for three
+// loops running and this loop already spent ~90 bytes of its 270 on the
+// `sr-only` utility that makes §15.7's counting numbers accessible. The ladder
+// is a `Sheet` per rung composing `FighterIdentity` and `FormRow`, exactly as
+// `ScoutCard` was, and the one thing it needs that the kit does not have — the
+// player's rung reading differently from the rest — is `Sheet`'s existing
+// `carbon` variant rather than a rule of its own.
+
+import { rungsFor, winsToTitle, LADDER_DEPTH } from '../../career/ladder';
+import { balance } from '../../content';
+import { useCageStore } from '../../state/store';
+import { HUB_ROUTE } from '../../routes';
+import { Button } from '../components/Button';
+import { FighterIdentity } from '../components/FighterIdentity';
+import { FormRow } from '../components/FormRow';
+import { Screen } from '../components/Screen';
+import { Sheet } from '../components/Sheet';
+import { Stamp } from '../components/Stamp';
+
+const LADDER_BACK = { href: HUB_ROUTE, label: 'Career file' };
+
+export function LadderScreen() {
+  const career = useCageStore((s) => s.career);
+
+  // `resolveRoute` makes `#/ladder` illegal without a career, so this is the
+  // one-frame narrowing guard Loop 8.1 documented rather than an empty state.
+  if (!career.player) return null;
+
+  const rungs = rungsFor(career);
+  const wins = winsToTitle(career.ranking);
+
+  return (
+    <Screen
+      register="file"
+      id="ladder-screen"
+      eyebrow="Division"
+      title="The ladder"
+      plate="home"
+      back={LADDER_BACK}
+    >
+      {career.ranking === null ? (
+        // §16.3 row 13's empty state. "What ranks you" is one sentence and one
+        // control, because the answer is one thing: win a fight. The link goes
+        // to the slate rather than to the hub, since that is where the fight
+        // that ranks them is actually taken.
+        <Sheet title="You are not ranked yet">
+          <p>
+            The division carries {LADDER_DEPTH} ranked fighters and you are not one of
+            them. One win over anybody puts you in at #{balance.unrankedEntryRanking},
+            the bottom rung; from there it is {balance.rankingMoveOnWin} places a win to
+            the belt.
+          </p>
+          <a href="#/offers">
+            <Button variant="primary">See the slate</Button>
+          </a>
+        </Sheet>
+      ) : (
+        <Sheet title="Where you stand">
+          <FormRow label="Your ranking" value={`#${career.ranking}`} />
+          <FormRow
+            label="Wins to the title"
+            value={wins === 0 ? 'You hold it' : String(wins)}
+          />
+        </Sheet>
+      )}
+
+      {/* The player's rung is the carbon sheet, and its mark is BLUE rather
+          than vermilion — measured, not aesthetic. `--stamp` on `--paper` is
+          4.64:1, which tokens.css calls "the least headroom of any pair in the
+          palette"; on `--paper-carbon` the same mark falls to 3.87:1 and axe
+          fails it. `--stamp-blue` on carbon is 5.69:1.
+
+          The fix is at this call site rather than in `Stamp`, for the same
+          reason Loop 8.4's `ChoiceCard` fix was at its: vermilion on white
+          stock is correct everywhere it is already used, and a component is not
+          wrong for having been put somewhere new. Commission blue is also the
+          better reading — "YOU" on a ladder is an annotation, not a rubber
+          stamp on a form. */}
+      {rungs.map(({ ranking, fighter, isPlayer }) => (
+        <Sheet key={ranking} variant={isPlayer ? 'carbon' : 'white'}>
+          <FormRow
+            label={ranking === 1 ? 'Champion' : `#${ranking}`}
+            value={isPlayer ? <Stamp tone="blue">You</Stamp> : ''}
+          />
+          <FighterIdentity fighter={fighter} compact />
+        </Sheet>
+      ))}
+    </Screen>
+  );
+}

@@ -203,3 +203,19 @@ pre {
     --dur-slow: 0.01ms;
   }
 }
+
+/* ===== VISUALLY HIDDEN ===== */
+
+/* Loop 8.6: the game's first screen-reader-only text, and the only CSS this
+ * loop adds. §15.7's counting numbers (`CountUp`) animate through values that
+ * are not the truth for ~800ms; the digits on screen are `aria-hidden` and the
+ * final value rides here, so assistive tech is told the number once, correctly,
+ * rather than being handed a mid-animation snapshot of it. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

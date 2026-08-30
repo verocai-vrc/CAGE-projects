@@ -32,11 +32,9 @@ import type {
 import { balance, judges } from '../../content';
 import { offerQuality } from '../../career/matchmaking';
 import { opponentAt, slateRankings } from '../../career/offers';
-import { applyAftermath, checkRetirement } from '../../career/progression';
 import { sponsorPurseMultiplier } from '../../career/life';
 import { classifyCut, initialCutProgress } from '../../career/weightcut';
-import { careerRng } from '../../career/seed';
-import { runBout, type ActiveBout } from '../../career/bout';
+import { buildAftermath, runBout, type ActiveBout } from '../../career/bout';
 import { headlineFrom, withLedger } from '../../career/ledger';
 import { useCageStore, type AftermathReport, type CareerState } from '../../state/store';
 import { resolveGym } from '../../career/gym';
@@ -642,7 +640,6 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
    * afterwards: the career holds the new hype and no memory of the old one.
    */
   function finishBout() {
-    const injuryRng = careerRng(career.seed, 'injury', bout.index);
     // §16.5's ledger, stamped from the narration the player actually read. On
     // the degraded path (§16.6, pool failed to load) the headline is empty and
     // the entry still records who it was and what happened.
@@ -650,29 +647,23 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
       opponent: fighterB,
       headline: narration ? headlineFrom(beats, narration) : '',
     });
-    const after = applyAftermath(career, fighterA, filed, offer, balance, injuryRng);
-    const retired = checkRetirement(after, balance);
-    const outcome: 'win' | 'loss' | 'draw' =
-      result.winnerId === fighterA.id ? 'win' : result.winnerId === fighterB.id ? 'loss' : 'draw';
-
-    setLastAftermath({
-      opponentName: fighterB.name,
-      opponentNickname: fighterB.nickname,
-      outcome,
-      method: result.method,
-      endRound: result.endRound,
-      purseEarned: after.purse - career.purse,
-      hypeBefore: career.hype,
-      hypeAfter: after.hype,
-      rankingBefore: career.ranking,
-      rankingAfter: after.ranking,
-      injuries: (after.player?.condition.injuries ?? []).slice(fighterA.condition.injuries.length),
-      retired,
-    });
+    // Loop 8.6: the whole of the aftermath is one pure call now
+    // (`career/bout.ts`). It used to be fifteen lines here, which made §16.3
+    // row 12's "no recomputation, no drift" untestable — a test could only
+    // recompute the same values beside this handler and assert they agreed with
+    // themselves. Sabotaging the ledger line left the suite green; that is the
+    // failure mode Loop 8.5 named, and this is the structural fix for it.
+    const { career: after, report } = buildAftermath(
+      { career, player: fighterA, opponent: fighterB, result: filed, offer, index: bout.index },
+      balance,
+    );
+    setLastAftermath(report);
 
     setCareer({
       ...after,
-      retired,
+      // `retired` is already folded into `after` by `buildAftermath` — the two
+      // used to be set separately here, which is one more chance for the career
+      // written and the report shown to disagree about whether the run is over.
       // The cut is a single-use camp-long resource — consumed on fight night,
       // and discipline has to be rebuilt from scratch for the next one.
       weightCutProgress: initialCutProgress,

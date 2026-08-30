@@ -174,6 +174,10 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
     // not-built tripwire below and into the stamped list.
     'src/ui/screens/OffersScreen.tsx',
     'src/ui/screens/ScoutScreen.tsx',
+    // Loop 8.6: `#/ladder`, off the tripwire and into the stamped list. The
+    // fourth screen to make this trip and the fourth time the tripwire below
+    // did its job.
+    'src/ui/screens/LadderScreen.tsx',
     'src/ui/screens/CareerCardScreen.tsx',
     'src/ui/screens/NewRunScreen.tsx',
     'src/ui/screens/TitleScreen.tsx',
@@ -184,19 +188,19 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
     expect(read(file)).toMatch(/register="file"/);
   });
 
-  // `#/ladder` is Loop 8.6's and `#/settings` is 8.8's. Both are on §16.3's
-  // list and neither exists yet, so what is asserted is that they are still
-  // absent — when one arrives, this fails and whoever adds it moves it into the
-  // list above rather than forgetting the stamp. `#/life` made exactly that
-  // trip in Loop 8.4, and `#/offers` in 8.5.
-  it.each(['/ladder', '/settings'])('%s is not built yet, so its stamp is later work', (route) => {
+  // `#/settings` is 8.8's — the last row of §16.3 with no screen behind it. It
+  // is asserted still absent, so when it arrives this fails and whoever adds it
+  // moves it into the list above rather than forgetting the stamp. `#/life`
+  // made exactly that trip in Loop 8.4, `#/offers` in 8.5, and `#/ladder` in
+  // 8.6.
+  it.each(['/settings'])('%s is not built yet, so its stamp is later work', (route) => {
     expect(KNOWN_ROUTES).not.toContain(route);
   });
 
   // And the other half of that hand-off, asserted rather than assumed: the
   // routes the tripwires used to guard are in the table, with screens behind
   // them.
-  it.each(['/life', '/offers'])('§16.3: %s is built, and stamped like every other File screen', (route) => {
+  it.each(['/life', '/offers', '/ladder'])('§16.3: %s is built, and stamped like every other File screen', (route) => {
     expect(KNOWN_ROUTES).toContain(route);
   });
 

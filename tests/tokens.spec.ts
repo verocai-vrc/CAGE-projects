@@ -112,6 +112,29 @@ describe('text contrast meets AA (≥4.5:1) at body size', () => {
   });
 });
 
+describe('the vermilion stamp has one surface, and it is white stock (Loop 8.6)', () => {
+  // §15.2's rule, found by putting a Stamp somewhere it had never been. The
+  // ladder marks the player's rung on a CARBON sheet, and axe failed the mark
+  // for contrast: `--stamp` on `--paper` is 4.64:1 — the least headroom of any
+  // pair in the palette — and the same mark on `--paper-carbon` is 3.87:1.
+  //
+  // Documented as a failure rather than "fixed" by lightening the token, for
+  // exactly the reason the corner fills below are: vermilion on white stock is
+  // correct everywhere it is already used, and the answer for the other two
+  // surfaces is the blue twin, which is pinned at 5.69:1 above.
+  it.each([['paper-carbon'], ['paper-pink']])(
+    '--stamp is below AA on --%s, so a mark there must be blue',
+    (surface) => {
+      expect(ratio('stamp', surface)).toBeLessThan(4.5);
+      expect(ratio('stamp-blue', surface)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it('is above AA on the one surface it is used on', () => {
+    expect(ratio('stamp', 'paper')).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe('corner fills are fills, and the -text variants are the reason', () => {
   // §15.2: --red-corner and --blue-corner FAIL AA for body text. That is not a
   // defect to fix by lightening them — they are meter fills and radar polygons, and

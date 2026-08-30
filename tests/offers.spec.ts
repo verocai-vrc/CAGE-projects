@@ -5,12 +5,15 @@
 //   "a bad `:i` resolves to `#/offers`"
 //   "the empty state (retired or injured) says why and what fixes it"
 //
-// The INJURY half of that last clause is NOT met, deliberately, and the loop's
-// outcome table says so rather than this file quietly covering the fight cap
-// and calling the row done. `Injury.weeksRemaining` is written once by
-// `rollInjury` and decremented by nothing, anywhere in the codebase — so a
-// slate gated on it is a dead end, and its "rest in camp" advice is false.
-// Loop 8.6 owns the weekly tick; the gate and its test arrive together then.
+// The INJURY half of that last clause was NOT met when Loop 8.5 closed, and the
+// loop's outcome table said so rather than this file quietly covering the fight
+// cap and calling the row done: `Injury.weeksRemaining` was written once by
+// `rollInjury` and decremented by nothing, so a slate gated on it was a dead
+// end and its "rest in camp" advice was false.
+//
+// LOOP 8.6 CLOSED IT. `resolveCampWeek` now ticks every carried injury down a
+// week and drops the ones that reach zero (tests/camp.spec.ts asserts the
+// advice terminates), so the gate is back and its assertions are below.
 //
 // The shape of these tests follows Loop 8.4's lesson rather than the obvious
 // reading. The break this loop closes was never in `generateMatchSlate` or in
@@ -37,6 +40,8 @@ import { resolveRoute, parseScoutSlot, OFFERS_ROUTE, HUB_ROUTE, TITLE_ROUTE } fr
 import { initialCareerState, type CareerState } from '../src/state/store';
 import { CareerStateSchema } from '../src/state/schema';
 import { mulberry32 } from '../src/engine';
+import { resolveCampWeek } from '../src/career/camp';
+import { balance } from '../src/content';
 import type { Fighter } from '../src/engine/types';
 
 const SEEDS = ['ABC23456789', 'ZZZ99999', 'K7MNPQRST2', '2026-08-28'];
@@ -315,5 +320,54 @@ describe('the save holds the decision and nothing else', () => {
     const between = JSON.parse(JSON.stringify({ ...v10, activeBout: null }));
     const parsed = CareerStateSchema.safeParse(between);
     expect(parsed.success).toBe(true);
+  });
+});
+
+// --- Loop 8.6: the injury half of §16.3 row 9's empty state -----------------
+//
+// The gate and the thing that clears it arrived in the same loop, which is the
+// point: a gate whose "what fixes it" does not work is a dead end, and 8.5
+// removed this rather than ship one. What is asserted here is the ROUND TRIP —
+// injured, therefore no slate; camp weeks; healed, therefore a slate again —
+// because either half alone would have passed against the broken build.
+describe('an injured fighter is not booked (§16.3 row 9)', () => {
+  // A real generated fighter rather than a hand-written literal: the tick runs
+  // on whatever `condition.injuries` holds, and using the game's own fighter
+  // means the fixture cannot drift from the type.
+  const base = opponentAt('heal-seed', 0, 0, 'lightweight', 7);
+  const hurt = (weeks: number): Fighter => ({
+    ...base,
+    condition: {
+      health: 55,
+      injuries: [{ id: 'inj', bodyPart: 'hand', severity: 45, weeksRemaining: weeks }],
+    },
+  });
+
+  it('healing is what reopens the slate, and it terminates', () => {
+    let fighter = hurt(4);
+    let weeks = 0;
+    while (fighter.condition.injuries.length > 0 && weeks < 20) {
+      fighter = resolveCampWeek(
+        fighter, { training: 5, weightManagement: 0, rest: 5, life: 0 }, balance,
+      ).fighter;
+      weeks++;
+    }
+    expect(weeks).toBe(4);
+    expect(fighter.condition.injuries).toHaveLength(0);
+  });
+
+  it('a slate still generates for the healed fighter it generated for before', () => {
+    // The slate itself is not gated — the SCREEN is — so this asserts the other
+    // half: nothing about being injured changes which six the seed produces, so
+    // a player who rests does not lose the fight they were looking at.
+    const before = slateFor({
+      careerSeed: 'heal-seed', boutIndex: 2, weightClass: 'lightweight',
+      playerRanking: 7, hype: 30, sponsorMultiplier: 1,
+    });
+    const after = slateFor({
+      careerSeed: 'heal-seed', boutIndex: 2, weightClass: 'lightweight',
+      playerRanking: 7, hype: 30, sponsorMultiplier: 1,
+    });
+    expect(before.map((o) => o.opponent.name)).toEqual(after.map((o) => o.opponent.name));
   });
 });

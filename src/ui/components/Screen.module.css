@@ -7,6 +7,16 @@
   min-height: 100dvh;
   background: var(--ground);
   color: var(--text);
+  /* Loop 8.6: §16.3 row 12's `[Broadcast -> File]` hand-back, as a transition
+   * rather than a cut. The aftermath screen mounts in the Broadcast register the
+   * fight ended in and moves to the File a beat later, so the register boundary
+   * §15.7's walkout crossed on the way IN is crossed again on the way out —
+   * visibly, which is what the loop's verify asks for. It costs two properties
+   * because the register is nothing but tokens; the reduced-motion rule in
+   * index.css collapses the duration, so the cut-to-end-state is free. */
+  transition:
+    background-color var(--dur-slow) var(--ease),
+    color var(--dur-slow) var(--ease);
 }
 
 .column {

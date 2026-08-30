@@ -21,6 +21,11 @@ import { mulberry32, seedFromString, type RNG } from '../engine';
  *  prospect straight from the date string, and the skip path now matches). */
 export type SeedPurpose =
   | 'origin'
+  // Declared since Loop 7.1 and unused until Loop 8.6, when the post-fight
+  // gym-move offer (§16.8, §16.3 row 12) became the first thing to draw a gym
+  // on a career's own stream. Indexed by BOUT, so the offer after fight 4 is
+  // the same offer on a reload — a move is a decision, and a decision that
+  // changes shape when the player refreshes is not one.
   | 'gym'
   | 'coach'
   | 'opponent'

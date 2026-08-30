@@ -9,7 +9,8 @@ import { initialLifeBars, type LifeBars } from '../career/life';
 import { initialCutProgress } from '../career/weightcut';
 // Type-only: career/gym.ts imports CareerState back from here, and `import
 // type` erases at compile time, so the cycle never exists at runtime.
-import type { Gym } from '../career/gym';
+import type { Gym, GymMoveOffer } from '../career/gym';
+import type { LedgerEntry } from '../career/ledger';
 import type { Coach } from '../career/coach';
 import type { ActiveBout } from '../career/bout';
 
@@ -136,6 +137,33 @@ export interface AftermathReport {
   /** Injuries picked up in this bout, not the whole carried list. */
   injuries: Injury[];
   retired: boolean;
+  /**
+   * Loop 8.6 (§16.3 row 12): "the ledger entry".
+   *
+   * The fight that was just filed, read from the player's side — the same
+   * `LedgerEntry` the hub and the career card render, so the row the player
+   * sees on the aftermath screen is the row that will be in their file forever
+   * rather than a second rendering of the same fight that could disagree with
+   * it.
+   *
+   * Captured here rather than recomputed by the screen from `fightHistory`
+   * because §16.3 row 12's verify is "no recomputation, no drift": the screen
+   * renders what `applyAftermath` produced, at the moment it produced it.
+   */
+  ledgerEntry: LedgerEntry;
+  /**
+   * §16.3 row 12's "any gym-move offer".
+   *
+   * `gymMoveOffer` has existed since Loop 7.9 and — like `generateMatchSlate`
+   * before Loop 8.5, and `drawLifeEvent` before 8.4 — has never been called by
+   * application code. §16.8: "a gym that does not touch camp does not ship."
+   * The move touches camp through `gymId`; what was missing was anywhere for
+   * the offer to be made. After a fight is that place: it is the one moment in
+   * a career when a fighter has just been paid and has no camp under way.
+   *
+   * Null on the weeks nobody comes calling, which is most of them.
+   */
+  gymOffer: GymMoveOffer | null;
 }
 
 export interface CageStore {

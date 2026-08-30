@@ -137,11 +137,36 @@ export function resolveCampWeek(
     budget - (spent.training + spent.weightManagement + spent.rest + spent.life),
   );
 
+  // Loop 8.6: injuries heal. `Injury.weeksRemaining` was written once by
+  // `rollInjury` (career/progression.ts) and decremented by NOTHING, anywhere,
+  // from M4 until here — nine camp weeks in a row left a six-week injury at six
+  // weeks. Loop 8.5 was the first code ever to read the field, gated the offer
+  // slate on it, and found the gate was a dead end: the empty state's advice
+  // ("rest in camp — injuries heal a week at a time") described behaviour that
+  // did not exist. 8.5 pulled the gate and handed the tick here rather than
+  // shipping a screen that told the player to do something that could not work.
+  //
+  // A camp week is the right clock for it. It is the only unit of time the
+  // career advances in, and `rest` already regenerates `condition.health` in
+  // the line above — so a fighter recovering from a hard night was already half
+  // modelled here, with the injury half inert beside it.
+  //
+  // The tick is FLAT: one week per week, not scaled by rest. Rest buys health
+  // back; time is what closes a broken hand, and making the two the same
+  // resource would mean a player could train through an injury by refusing to
+  // spend energy on it. An injury at zero weeks is gone from the list rather
+  // than kept at zero, so `condition.injuries` stays a list of what is CURRENTLY
+  // wrong — which is what `ui/portrait/wear.ts` and the offer slate both read it
+  // as.
+  const injuries = fighter.condition.injuries
+    .map((injury) => ({ ...injury, weeksRemaining: injury.weeksRemaining - 1 }))
+    .filter((injury) => injury.weeksRemaining > 0);
+
   return {
     fighter: {
       ...fighter,
       attributes,
-      condition: { ...fighter.condition, injuries: fighter.condition.injuries, health },
+      condition: { ...fighter.condition, injuries, health },
     },
     energySpent: spent,
     energyRemaining,

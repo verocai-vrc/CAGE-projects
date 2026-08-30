@@ -129,12 +129,11 @@ describe('resolveRoute — §16.3 route table', () => {
     ['/garbage', noCareer, TITLE_ROUTE],
     ['/garbage', active, TITLE_ROUTE],
     ['/garbage', retired, TITLE_ROUTE],
-    // Real §16.3 routes that do not exist yet — 8.6's and 8.8's. A route in the
-    // design but not in the table is as unknown as a typo, which is what stops
-    // a half-built screen from being linkable before it renders. `/life` was on
-    // this list until Loop 8.4 built it, and `/offers` and `/scout/:i` until
-    // Loop 8.5; all three have real rows below now.
-    ['/ladder', active, TITLE_ROUTE],
+    // Real §16.3 routes that do not exist yet — 8.8's. A route in the design
+    // but not in the table is as unknown as a typo, which is what stops a
+    // half-built screen from being linkable before it renders. `/life` was on
+    // this list until Loop 8.4 built it, `/offers` and `/scout/:i` until Loop
+    // 8.5, and `/ladder` until Loop 8.6; all four have real rows below now.
     ['/settings', active, TITLE_ROUTE],
     ['/camp/extra', active, TITLE_ROUTE],
     ['/life/extra', active, TITLE_ROUTE],
@@ -175,7 +174,7 @@ describe('resolveRoute — the properties, not the cells', () => {
   });
 
   it.each(states)('never returns a route outside its own table (%s)', (_what, career, ctx) => {
-    for (const route of [...KNOWN_ROUTES, '/garbage', '', '/ladder']) {
+    for (const route of [...KNOWN_ROUTES, '/garbage', '', '/settings']) {
       expect(KNOWN_ROUTES).toContain(resolveRoute(career, route, ctx));
     }
   });
@@ -273,5 +272,62 @@ describe('§16.3 — every screen has a way out', () => {
   ])('%s routes to the title (%s)', (file) => {
     const source = readFileSync(fileURLToPath(new URL(`../src/${file}`, import.meta.url)), 'utf-8');
     expect(source).toMatch(/TITLE_ROUTE/);
+  });
+});
+
+// --- Loop 8.6: the correction must not clobber a newer navigation -----------
+//
+// `useResolvedRoute` (app.tsx) corrects an illegal hash in an EFFECT, because
+// writing to `location` is a side effect. The effect closes over the
+// `requested` of the render that scheduled it, so a hash that changes before
+// the effect flushes leaves it holding a correction for a route the app has
+// already left — and writing that correction replaces the newer navigation with
+// an older one.
+//
+// Loop 8.6 hit this for real. Route-splitting `#/scout/:i` put a chunk fetch
+// between the resolve and the render, and the driver began failing about one
+// run in three on a fast sequence of hash changes ending at `#/scout/3`,
+// landing back on `#/offers`. The window predates the split; the split only
+// widened it enough to catch.
+//
+// The fix is a live re-read of the hash inside the effect. That is app.tsx's to
+// hold, not `resolveRoute`'s — this function is pure and was never wrong. What
+// is asserted here is the PROPERTY the fix depends on: that a correction
+// computed for one request says nothing about a different one, so applying it
+// blind is unsound. If `resolveRoute` were idempotent across requests the guard
+// would be unnecessary, and this test is what would notice that changing.
+describe('a correction is about ONE request (Loop 8.6)', () => {
+  it('resolves two illegal-then-legal requests to different answers', () => {
+    // `/scout/x` is illegal and resolves to the slate; `/scout/3` is legal and
+    // resolves to itself. An effect scheduled for the first and applied while
+    // the hash reads the second would send the player to the slate — which is
+    // exactly the observed failure.
+    const withBout = { ...active, activeBout: null } as CareerState;
+    expect(resolveRoute(withBout, '/scout/x')).toBe('/offers');
+    expect(resolveRoute(withBout, '/scout/3')).toBe('/scout/3');
+    expect(resolveRoute(withBout, '/scout/x')).not.toBe(resolveRoute(withBout, '/scout/3'));
+  });
+
+  it('app.tsx re-reads the live hash before applying a correction', () => {
+    // The structural half. The two assertions above establish that a
+    // correction is request-specific; only this one notices if the guard that
+    // acts on that fact is deleted. A property test cannot see an effect body.
+    const app = readFileSync(
+      fileURLToPath(new URL('../src/app.tsx', import.meta.url)),
+      'utf8',
+    );
+    const effect = app.slice(app.indexOf('if (resolved === requested) return;'));
+    const body = effect.slice(0, effect.indexOf('navigate(resolved'));
+    expect(body).toContain('currentRoute() !== requested');
+  });
+
+  it('resolves a legal route to itself, so a correction for it is a no-op', () => {
+    // The other half: whenever the live hash and the closed-over request AGREE,
+    // applying the correction is harmless — which is why the guard is a live
+    // re-read rather than dropping the correction altogether.
+    const withBout = { ...active, activeBout: null } as CareerState;
+    for (const route of ['/offers', '/camp', '/ladder', '/life', '/hub', '/']) {
+      expect(resolveRoute(withBout, route)).toBe(route);
+    }
   });
 });

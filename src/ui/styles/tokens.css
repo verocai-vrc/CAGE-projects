@@ -20,6 +20,9 @@
  *     --ink-soft   on --paper           6.02:1  AA
  *     --stamp-blue on --paper           6.82:1  AA
  *     --stamp      on --paper           4.64:1  AA   <- least headroom of any pair
+ *     --stamp      on --paper-carbon    3.87:1  FAIL <- Loop 8.6: NOT a text pair
+ *     --stamp      on --paper-pink      3.63:1  FAIL <- nor is this one
+ *     --stamp-blue on --paper-pink      5.33:1  AA   <- the mark those sheets take
  *     --ink        on --paper-carbon   11.21:1  AAA
  *     --ink-soft   on --paper-carbon    5.03:1  AA
  *     --ink        on --paper-pink     10.50:1  AAA

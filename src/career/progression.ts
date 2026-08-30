@@ -51,7 +51,23 @@ function nextRanking(
     return outcome === 'win' ? balance.unrankedEntryRanking : null;
   }
   if (outcome === 'win') return Math.max(1, currentRanking - balance.rankingMoveOnWin);
-  return currentRanking + balance.rankingMoveOnLoss;
+  // Loop 8.6: the floor the ladder screen made visible.
+  //
+  // This line was `currentRanking + rankingMoveOnLoss`, unbounded, since Loop
+  // 3.4. The ladder is `unrankedEntryRanking` rungs deep (§4: "~#15 to the
+  // title"), so a #15 who lost became #17 — a position off the bottom of the
+  // ladder, on a career that had no way to render one. Nothing was wrong until
+  // `#/ladder` had to answer "where is #17", and the answer is that there is no
+  // such rung.
+  //
+  // Falling past the bottom returns the fighter to UNRANKED rather than
+  // clamping them to #15. Clamping would make the bottom rung a place you
+  // cannot be dropped from, which reads as protection the ladder does not
+  // offer; unranked is what "you are no longer one of the fifteen" means, and
+  // it is recoverable on exactly the terms it was earned on — one win re-enters
+  // at `unrankedEntryRanking`, the same door every fighter comes in through.
+  const dropped = currentRanking + balance.rankingMoveOnLoss;
+  return dropped > balance.unrankedEntryRanking ? null : dropped;
 }
 
 function nextHype(currentHype: number, outcome: FightOutcome, balance: ProgressionBalance): number {
