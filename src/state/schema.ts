@@ -568,6 +568,12 @@ export const BalanceSchema = z.object({
   injuryWeeksMax: z.number().int().min(0),
   maxCareerFights: z.number().int().min(1),
   retirementHealthFloor: z.number().min(0).max(100),
+  // Loop 8.7 (§8.3, §8.5): what a bout takes off `condition.health`, which is
+  // what makes `retirementHealthFloor` a reachable ending rather than a branch
+  // nothing could satisfy. See `boutHealthCost` in career/progression.ts.
+  boutHealthCost: z.number().min(0).max(100),
+  boutHealthCostPerKnockdown: z.number().min(0).max(100),
+  boutHealthCostFinished: z.number().min(0).max(100),
   lifeGainPerEnergy: z.number().min(0),
   weightCutGainPerEnergy: z.number().min(0),
   cutQualityThreshold: z.number().min(0).max(100),

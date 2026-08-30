@@ -9,9 +9,11 @@
 // layers, so side by side they read as the same person, older.
 
 import { useState } from 'preact/hooks';
+import { balance } from '../../content';
 import { computeCareerCardData, formatShareText } from '../../career/shareCard';
+import { retirementBeat, retirementReason } from '../../career/retirement';
 import { useCageStore } from '../../state/store';
-import { faceWear } from '../portrait/wear';
+import { faceWear, type WearLayers } from '../portrait/wear';
 import { Portrait } from '../portrait/Portrait';
 import { Button } from '../components/Button';
 import { FormRow } from '../components/FormRow';
@@ -35,6 +37,35 @@ import styles from './CareerCardScreen.module.css';
 // one starts.
 const CARD_BACK = { href: HUB_ROUTE, label: 'Career file' };
 
+/**
+ * Loop 8.7: what the career left on the face, in words.
+ *
+ * §15.4's claim is that "a fighter's face is their record", and the pair of
+ * portraits above this line is the whole argument for it — the same `FaceCode`
+ * rendered twice, differing only in the wear layers `faceWear` derives from
+ * fights that actually happened. At 7rem a player reads that as "he looks
+ * older" and cannot say why, which is exactly one sentence short of the point.
+ *
+ * So the wear is NAMED. Not as a second source of truth — every clause below is
+ * read off the same `WearLayers` object the right-hand portrait is drawn from,
+ * so a caption that says "nose" is a caption on a face with a broken nose. A
+ * debut face has none of them and gets no line at all, which is the honest
+ * empty state for a fighter nothing has happened to yet.
+ */
+function formatList(items: string[]): string {
+  if (items.length < 2) return items.join('');
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+function wearNotes(wear: WearLayers): string[] {
+  const notes: string[] = [];
+  if (wear.cauliflowerEar > 0) notes.push(wear.cauliflowerEar > 1 ? 'both ears gone' : 'an ear starting to go');
+  if (wear.browScarring > 0) notes.push(wear.browScarring > 2 ? 'scar tissue over both eyes' : 'a brow that has been opened');
+  if (wear.noseBreak) notes.push('a nose that sits off centre');
+  if (wear.weathering > 1) notes.push('the years in the face');
+  return notes;
+}
+
 export function CareerCardScreen() {
   const career = useCageStore((s) => s.career);
   const [copied, setCopied] = useState(false);
@@ -52,9 +83,12 @@ export function CareerCardScreen() {
 
   const { player, fightHistory } = career;
   const wear = faceWear(player, player.record, fightHistory);
+  const notes = wearNotes(wear);
   const ledger = ledgerOf(fightHistory, player.id);
   const rival = deriveRival(fightHistory, player.id);
   const highlights = highlightsOf(fightHistory, player.id);
+  const retirement = card.retired ? retirementReason(career, balance) : null;
+  const totalFights = card.wins + card.losses + card.draws;
 
   async function copyShareText() {
     const text = formatShareText(card!, player!.name);
@@ -70,7 +104,14 @@ export function CareerCardScreen() {
   }
 
   return (
-    <Screen register="file" id="career-card-screen" eyebrow="Career card" title={player.name} back={CARD_BACK}>
+    <Screen
+      register="file"
+      id="career-card-screen"
+      eyebrow="Career card"
+      title={player.name}
+      plate="home"
+      back={CARD_BACK}
+    >
       <Sheet title={player.name} caption={card.archetype}>
         <div class={styles.faces}>
           <div class={styles.face}>
@@ -83,11 +124,24 @@ export function CareerCardScreen() {
           </div>
         </div>
 
+        {/* One `FaceCode`, two renders — see `wearNotes`. Same man, and the
+            sentence says what the difference cost him. */}
+        {notes.length > 0 && (
+          <p class={styles.status}>Same face, {formatList(notes)}.</p>
+        )}
+
         <p class={styles.status}>
           <Stamp tone={card.retired ? 'mark' : 'blue'} flat>
             {card.retired ? 'Retired' : 'Active'}
           </Stamp>
         </p>
+
+        {/* Loop 8.7 (§8.5): the retirement beat, the same sentence `#/aftermath`
+            ended the run on. The card is read long after that screen is gone —
+            often in a session that reloaded since — so the artifact carries its
+            own account of why there was no twenty-sixth fight rather than
+            relying on the player having read one. */}
+        {retirement && <p id="retirement-beat">{retirementBeat(retirement, totalFights)}</p>}
 
         <FormRow
           label="Record"
@@ -114,7 +168,7 @@ export function CareerCardScreen() {
         <Sheet title="The one that got away">
           <p>
             {rival.nickname ? `${rival.name} “${rival.nickname}”` : rival.name} —{' '}
-            {rival.meetings - rival.losses}-{rival.losses} in{' '}
+            {rival.wins}-{rival.losses}-{rival.draws} in{' '}
             {rival.meetings} {rival.meetings === 1 ? 'meeting' : 'meetings'}.
           </p>
           {rival.headline && <p>{rival.headline}</p>}

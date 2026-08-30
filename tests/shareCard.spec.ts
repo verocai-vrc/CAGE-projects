@@ -156,6 +156,44 @@ describe('formatShareText', () => {
     expect(text).not.toContain('{');
   });
 
+  // Loop 8.7's verify: "share text copies clean with no ids or JSON". The test
+  // above covers the ids for one hand-built career; this covers the shape of the
+  // output for a REAL one, on the two failure modes a share button actually has
+  // — pasting a fragment of the save, and pasting something that needs a
+  // monospace column to make sense.
+  it('is four lines of prose and glyphs, with no structural punctuation anywhere', () => {
+    const card = computeCareerCardData({
+      ...initialCareerState,
+      player: { ...player, record: { wins: 9, losses: 3, draws: 1, noContests: 0 } },
+      ranking: 2,
+      purse: 187_400,
+      retired: true,
+      fightHistory: [
+        fightSummary({ winnerId: 'player-1', method: 'KO' }),
+        fightSummary({ winnerId: null, method: 'DRAW' }),
+        fightSummary({ winnerId: 'opp-1', method: 'UD' }),
+      ],
+    })!;
+    const text = formatShareText(card, 'Your Fighter');
+
+    const lines = text.split('\n');
+    expect(lines).toHaveLength(4);
+    // No JSON, no arrays, no quoted keys. And no ids: every id this game mints
+    // is a word followed by a hyphen and a suffix (`player-1`, `opp-3`,
+    // `injury-k2f`), which is a shape the record's own `9-3-1` is not.
+    expect(text).not.toMatch(/[{}[\]"\\]/);
+    expect(text).not.toMatch(/[a-z]{3,}-[a-z0-9]/);
+    // Nothing a paste into a chat window would mangle: no tabs, no trailing
+    // whitespace, no blank lines in the middle.
+    expect(text).not.toMatch(/\t| $|\n\n/m);
+    // Every line carries something.
+    expect(lines.every((line) => line.trim().length > 0)).toBe(true);
+    // The numbers on it are the numbers on the card, not a second computation.
+    expect(text).toContain('9-3-1');
+    expect(text).toContain(`Grade ${card.grade}`);
+    expect(text).toContain('#2');
+  });
+
   it('renders a placeholder row rather than an empty line when no fights have happened yet', () => {
     const card = computeCareerCardData({ ...initialCareerState, player })!;
     const text = formatShareText(card, 'Your Fighter');

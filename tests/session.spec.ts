@@ -45,6 +45,48 @@ beforeEach(() => {
   useCageStore.setState({ career: initialCareerState });
 });
 
+// --- Loop 8.7: the unload flush ------------------------------------------------
+//
+// The post-8.6 review handed this forward: "There is no unload flush on the
+// save. `session.ts` subscribes every store change to a 500ms-debounced
+// `saveCareer`, and nothing writes on `pagehide`. A tab closed inside that
+// window loses the last write — a fight result, or the round a bout resumes
+// from."
+//
+// The test env has no DOM, so `window` is stubbed. That is not a workaround
+// around the check — the listener registration IS the behaviour, and the stub
+// is what lets a node test assert that the handler exists, is registered on
+// `pagehide`, and writes SYNCHRONOUSLY rather than scheduling another debounce.
+describe('the save is flushed on the way out', () => {
+  it('registers a pagehide handler that writes immediately', () => {
+    const storage = makeMemoryStorage();
+    const handlers = new Map<string, () => void>();
+    vi.stubGlobal('window', {
+      addEventListener: (type: string, fn: () => void) => handlers.set(type, fn),
+    });
+
+    try {
+      startSession(storage);
+      const flush = handlers.get('pagehide');
+      expect(flush).toBeTypeOf('function');
+
+      // A change the debounce has NOT had time to write. Reading storage here
+      // is what the closing tab would have taken with it.
+      const late = { ...careerFromSeed('UNLOAD01'), week: 12, purse: 99_000 };
+      useCageStore.getState().setCareer(late);
+      expect(storage.getItem(STORAGE_KEY)).toBeNull();
+
+      flush!();
+
+      const written = JSON.parse(storage.getItem(STORAGE_KEY)!).career as CareerState;
+      expect(written.week).toBe(12);
+      expect(written.purse).toBe(99_000);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('startSession hydrates the store from storage', () => {
   it('restores a saved career and reports "loaded"', () => {
     const storage = makeMemoryStorage();

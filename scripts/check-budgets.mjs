@@ -148,7 +148,56 @@ const BUDGETS = {
   // 17KB leaves ~0.95KB for §16.3's last row (settings) — the same room the life
   // screen actually used, and no more. If 8.8 needs more than that, the answer is
   // a cut, not a third amendment.
-  m8JsDeltaRaw: 17 * KB,
+  //
+  // ---------------------------------------------------------------------------
+  // Amended 17 -> 18KB at Loop 8.7, against that sentence, and the reason it is
+  // not the thing that sentence forbids.
+  // ---------------------------------------------------------------------------
+  //
+  // The sentence above allocates the remaining headroom to 8.8 and to nothing
+  // else. It was written by the post-8.6 review, which was reasoning about
+  // §16.3's REMAINING ROWS — and 8.7's row (14, the career card) already
+  // existed as a screen, so the forecast budgeted Loop 8.7 at ZERO. Loop 8.7 is
+  // not a row; it is §8.5's artifact, and its build list is the retirement flow,
+  // the rival, the highlights and the share text.
+  //
+  // That the ceiling has no room for it at all — rather than not enough room —
+  // is measured, not argued. Stripping the loop's own feature work back to just
+  // the two fixes the review handed forward (the `pagehide` flush, `deriveRival`
+  // counting a draw as a win) plus the beat itself, and leaving §8.5's wear
+  // ending unreachable, still lands at **17.05KB**. The cheapest version of the
+  // loop that does anything at all breaches by 50 bytes.
+  //
+  // A CUT WAS LOOKED FOR FIRST, and the search is the part worth keeping:
+  //
+  //   - Route-splitting `#/chargen` was measured for the first time. The JS line
+  //     drops handsomely — 17.45 -> **13.41KB** — and **CSS gzip goes 6.81 ->
+  //     7.58KB**, blowing a different §15.9 ceiling outright, because Rollup
+  //     hoists the shared component graph into a second eager chunk and its
+  //     stylesheet with it. That is the SAME trap Loop 8.6 measured on
+  //     `#/aftermath` and rejected three times, now confirmed on a second route:
+  //     splitting an eager screen that shares components with the rest of the
+  //     app moves raw JS out and gzipped CSS in, because this file sums gzip
+  //     over files rather than over their concatenation. Two routes, one
+  //     mechanism — treat it as a property of the build, not a coincidence.
+  //   - The structural cut that WOULD pay, and why it is not this loop's: the
+  //     life-event deck (`content/events/life.json`, 40KB of authored text) sits
+  //     in the eager chunk for a screen no player reaches before their first
+  //     camp week. §16.9's own criterion fits it exactly. But it has been in the
+  //     bundle since Loop 4.5, which means it is IN THE M7 BASELINE — cutting it
+  //     would not pay this loop's bill, it would take the M8 delta to roughly
+  //     -18KB and retire this check as a meter for the rest of the milestone.
+  //     A cut should be proportionate to the spend it answers. That one is an
+  //     accounting change to §16.9 and belongs in a pass of its own.
+  //
+  // So: 18KB, and the honest statement of what it leaves. Loop 8.7 lands at
+  // 17.45, so §16.3's last row (settings) has ~0.55KB rather than the ~0.95KB
+  // the sentence above promised it. If 8.8 needs more, the answer is the life
+  // deck — sized and named above — and NOT a fourth amendment.
+  //
+  // The check that binds is unmoved and has not been close all milestone: total
+  // transfer 128.58/150KB gzip at this build.
+  m8JsDeltaRaw: 18 * KB,
   totalGzip: 150 * KB,
   // §16.9's second new check. Inert until Loop 7.10 creates the chunk.
   narrationChunkGzip: 13 * KB,

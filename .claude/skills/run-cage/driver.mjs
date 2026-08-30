@@ -41,6 +41,55 @@ async function shot(page, label) {
   console.log('SCREENSHOT', shotPath);
 }
 
+/**
+ * Where the driver writes to `localStorage` — a same-origin URL the app does
+ * NOT run on (the static server 404s it; the origin, and so the storage, is the
+ * same).
+ *
+ * Loop 8.7 needs this and it is the loop's most useful accident. `session.ts`
+ * now flushes the store to storage on `pagehide`, which closes the data-loss
+ * window the post-8.6 review handed forward — and the flush fires on every
+ * navigation, INCLUDING the `reload()` that every fixture in this file used to
+ * end with. So the old sequence
+ *
+ *     evaluate(() => localStorage.setItem('cage:save', fixture))   // on the app
+ *     reload()                                                      // pagehide -> flush
+ *
+ * wrote the fixture and then had the live store write straight over it, and the
+ * screen under test rendered the career the driver was trying to replace. It
+ * cost eleven assertions across three loops' gates on the first run after the
+ * flush landed, and every one of them failed pointing at the screen rather than
+ * at the setup.
+ *
+ * Writing from a document the app is not running on is the fix, and it is the
+ * honest one: the app's behaviour is correct — a tab closing should not lose a
+ * career — and it was the DRIVER that had been quietly depending on there being
+ * no unload flush.
+ */
+const FIXTURE_DOC = BASE_URL + '/__driver-fixture';
+
+/** Clear storage and open the app cold, with no live store to flush over it. */
+async function coldOpen(p) {
+  await p.goto(FIXTURE_DOC);
+  await p.evaluate(() => localStorage.clear());
+  await p.goto(BASE_URL + '/');
+}
+
+/**
+ * Edit the saved career off-app, then open `route` against it.
+ *
+ * `mutate` runs on the fixture document and is handed the parsed career; return
+ * a value to assert the setup actually happened. Returning nothing when the save
+ * is missing is the silent-setup failure 8.5 and 8.6 each shipped once — callers
+ * assert on the return.
+ */
+async function editSave(p, mutate, route) {
+  await p.goto(FIXTURE_DOC);
+  const result = await p.evaluate(mutate);
+  if (route) await p.goto(BASE_URL + '/#' + route);
+  return result;
+}
+
 // --- Loop 7.16: the career fights the fight --------------------------------
 //
 // Every fight used to resolve on the hub in one click. It now goes through
@@ -312,12 +361,22 @@ const browser = await chromium.launch({
 const context = await browser.newContext({ viewport: { width: 1000, height: 900 } });
 const page = await context.newPage();
 const consoleErrors = [];
-page.on('console', (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+/**
+ * The driver's own fixture document is a deliberate 404 (see `FIXTURE_DOC`),
+ * and the browser logs every one of them as a console error. That is the
+ * DRIVER's noise on the app's channel: filtered by URL rather than by message
+ * text, so a real 404 from the app — a missing chunk, a missing font — still
+ * fails the gate it is supposed to fail.
+ */
+function isDriverNoise(msg) {
+  return (msg.location()?.url || '').includes('__driver-fixture');
+}
+page.on('console', (msg) => {
+  if (msg.type() === 'error' && !isDriverNoise(msg)) consoleErrors.push(msg.text());
+});
 page.on('pageerror', (err) => consoleErrors.push('PAGEERROR: ' + String(err)));
 
-await page.goto(BASE_URL + '/');
-await page.evaluate(() => localStorage.clear());
-await page.reload();
+await coldOpen(page);
 // Loop 8.2: a cold open lands on the TITLE now, not on the career file's
 // no-career branch. That branch is gone — `#/hub` is legal only with a career,
 // so a player without one is resolved to `#/`, where the three ways in live.
@@ -632,9 +691,7 @@ const labText = await page.textContent('body');
 console.log('lab screen text (first 800 chars):', labText.replace(/\s+/g, ' ').trim().slice(0, 800));
 
 console.log('--- skip path ---');
-await page.goto(BASE_URL + '/');
-await page.evaluate(() => localStorage.clear());
-await page.reload();
+await coldOpen(page);
 await page.waitForSelector('#title-screen');
 await startRun(page, 'skip');
 await page.waitForSelector('#career-screen h1');
@@ -758,9 +815,7 @@ console.log('\n--- back paths: reach and leave every screen by clicking ---');
 // --- chargen steps back, one moment at a time ------------------------------
 console.log('\n--- chargen back paths (§16.3 rows 3-5) ---');
 {
-  await page.goto(BASE_URL + '/');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await coldOpen(page);
   await page.waitForSelector('#title-screen');
   await startRun(page, 'chargen');
 
@@ -803,9 +858,7 @@ console.log('\n--- chargen back paths (§16.3 rows 3-5) ---');
 // --- fight night is the ONLY screen with no back path ----------------------
 console.log('\n--- the one exception, and that it stays the only one ---');
 {
-  await page.goto(BASE_URL + '/');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await coldOpen(page);
   await page.waitForSelector('#title-screen');
   await startRun(page, 'skip');
   await page.waitForTimeout(200);
@@ -846,11 +899,14 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
 
   /** Put storage in a chosen state, cold-open the title, and shoot it. */
   async function titleBranchShot(label, setup, expectText) {
-    await page.goto(BASE_URL + '/');
+    // Loop 8.7: storage is set from the fixture document, not from the app. The
+    // `pagehide` flush means a save written on the app page is overwritten by
+    // the live store on the way out — which made the "no-save" and "discarded"
+    // branches both render the career that was still in memory.
+    await page.goto(FIXTURE_DOC);
     await page.evaluate(() => localStorage.clear());
     if (setup) await setup();
     await page.goto(BASE_URL + '/#/');
-    await page.reload();
     await page.waitForSelector('#title-screen', { timeout: 10_000 });
     const text = await page.textContent('#title-screen');
     assertGate(
@@ -916,9 +972,7 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
   // 3. In progress — a live career. Started by clicking, then re-entered cold so
   //    the branch is reached through hydration rather than through the store it
   //    was just written to.
-  await page.goto(BASE_URL + '/');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await coldOpen(page);
   await page.waitForSelector('#title-screen');
   await startRun(page, 'skip');
   await page.waitForSelector('#career-screen', { timeout: 10_000 });
@@ -1049,9 +1103,7 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
   // A live career, not the finished one the branch above left behind: §16.3 row
   // 6 is about the hub a running career has, and a closed career has no hub to
   // render a back path on at all.
-  await page.goto(BASE_URL + '/');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await coldOpen(page);
   await page.waitForSelector('#title-screen');
   await startRun(page, 'skip');
   await page.waitForSelector('#career-screen', { timeout: 10_000 });
@@ -1081,9 +1133,7 @@ console.log('\n=== LOOP 8.3 GATE — the new-run screen and the daily stamp (§1
   const VIEWPORTS = [360, 768, 1280];
 
   // §9.3's three paths, on one screen, reached by clicking from the title.
-  await page.goto(BASE_URL + '/');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await coldOpen(page);
   await page.waitForSelector('#title-screen');
   await page.click('#title-screen a[href="#/new"]');
   await page.waitForSelector('#new-run-screen', { timeout: 10_000 });
@@ -1157,9 +1207,7 @@ console.log('\n=== LOOP 8.3 GATE — the new-run screen and the daily stamp (§1
 
   // And the other half of the verify, which is the half a screenshot cannot
   // show: NOWHERE in a normal run. Same three screens, a rolled seed.
-  await page.goto(BASE_URL + '/');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await coldOpen(page);
   await page.waitForSelector('#title-screen');
   await startRun(page, 'skip');
   assertGate(!(await stamped()), 'a normal run does not stamp the hub');
@@ -1175,9 +1223,7 @@ console.log('\n=== LOOP 8.3 GATE — the new-run screen and the daily stamp (§1
 
   // Fight night is Broadcast, and §16.3 puts the mark on the File's sheets.
   // Checked in a DAILY run, because in a normal one it would pass vacuously.
-  await page.goto(BASE_URL + '/');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await coldOpen(page);
   await page.waitForSelector('#title-screen');
   await startRun(page, 'daily');
   await acceptAFight(page);
@@ -1203,9 +1249,7 @@ console.log('\n=== LOOP 8.4 GATE — the life screen and the event deck (§16.3 
 {
   const VIEWPORTS = [360, 768, 1280];
 
-  await page.goto(BASE_URL + '/');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await coldOpen(page);
   await page.waitForSelector('#title-screen');
   await startRun(page, 'skip');
   await page.waitForSelector('#career-screen', { timeout: 10_000 });
@@ -1356,9 +1400,7 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
 // no player at all — so a check that does not click proves nothing about the
 // bug this loop fixed.
 {
-  await page.goto(BASE_URL + '/');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await coldOpen(page);
   await page.waitForSelector('#title-screen');
   await startRun(page, 'skip');
   await page.waitForSelector('#career-screen', { timeout: 10_000 });
@@ -1510,6 +1552,9 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
   //
   // Wait for the save, then edit it, then assert the edit landed.
   await page.waitForFunction(() => localStorage.getItem('cage:save') !== null, { timeout: 10_000 });
+  // Loop 8.7: off-app, so the `pagehide` flush cannot write the live career back
+  // over the fixture on the way to `#/offers` (see FIXTURE_DOC).
+  await page.goto(FIXTURE_DOC);
   const capSetup = await page.evaluate(() => {
     const raw = localStorage.getItem('cage:save');
     if (!raw) return 'no save';
@@ -1527,7 +1572,6 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
   });
   assertGate(capSetup === 'ok', '§16.3 row 9: the fight-cap fixture is actually written', capSetup);
   await page.goto(BASE_URL + '/#/offers');
-  await page.reload();
   await page.waitForTimeout(400);
   const capped = await page
     .waitForSelector('#offers-screen', { timeout: 10_000 })
@@ -1570,9 +1614,7 @@ console.log('\n=== LOOP 8.5 GATE — offers and scouting (§16.3 rows 9-10, §16
 // to make impossible.
 console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
 {
-  await page.goto(BASE_URL + '/');
-  await page.evaluate(() => localStorage.clear());
-  await page.reload();
+  await coldOpen(page);
   await startRun(page, 'skip');
   await goHub(page);
 
@@ -1776,9 +1818,11 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
   // The round trip, through the browser: injured -> no slate, with a reason and
   // a way out; camp weeks; healed -> the slate is back. Either half alone would
   // have passed against the pre-8.6 build, where the "way out" did nothing.
-  await page.evaluate(() => {
+  // Off-app, and asserted rather than returned void — see FIXTURE_DOC and 8.5's
+  // silent-setup lesson, which this fixture had inherited the other half of.
+  const injurySetup = await editSave(page, () => {
     const raw = localStorage.getItem('cage:save');
-    if (!raw) return;
+    if (!raw) return 'no save';
     const save = JSON.parse(raw);
     save.career.activeBout = null;
     save.career.player.record = { wins: 1, losses: 0, draws: 0, noContests: 0 };
@@ -1786,9 +1830,10 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
       { id: 'gate-injury', bodyPart: 'hand', severity: 45, weeksRemaining: 2 },
     ];
     localStorage.setItem('cage:save', JSON.stringify(save));
+    return 'ok';
   });
+  assertGate(injurySetup === 'ok', '§16.3 row 9: the injury fixture is actually written', injurySetup);
   await page.goto(BASE_URL + '/#/offers');
-  await page.reload();
   await page.waitForSelector('#offers-screen', { timeout: 10_000 });
   await shot(page, 'loop86-offers-injured');
 
@@ -1829,6 +1874,434 @@ console.log('\n--- Loop 8.6: aftermath and the ladder (§16.3 rows 12-13) ---');
     '§16.3 row 9: resting in camp actually reopens the slate',
     healedCount + ' offers after 2 camp weeks',
   );
+}
+
+// --- Loop 8.7 gate: retirement and the career card -------------------------
+//
+// §8.5's artifact, and the loop's four verify items:
+//
+//   "debut and retirement faces read as the same person aged"
+//   "the rival derivation picks the opponent a human would name"
+//   "share text copies clean with no ids or JSON"
+//   "screenshot at three viewports"
+//
+// Plus the thing the build list asks for and no screen had: the flow. A career
+// ended, `retired` flipped, and every run got the same eleven words. Both
+// ENDINGS are played through the UI below — the fight cap and, for the first
+// time in the project's history, accumulated wear.
+//
+// The two endings are reached by fixture plus ONE REAL BOUT rather than by
+// playing twenty-five, which is the same technique 8.5 used for the fight cap
+// and 8.6 for the injury gate. The fixture sets the two inputs the trigger
+// reads and nothing else; the bout that crosses the line is a real bout, taken
+// off the real slate, through fight night.
+console.log('\n--- Loop 8.7: retirement and the career card (§8.5) ---');
+{
+  // The share-text verify needs the clipboard the button actually writes to.
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE_URL });
+
+  /**
+   * Rewrite the saved career, then reload so the app hydrates from it.
+   *
+   * Returns the career it wrote, or throws — a fixture that gives up quietly is
+   * how 8.5's fight-cap setup no-oped and then reported a missing empty state
+   * on a screen that was entirely correct. "A setup whose failure mode is
+   * silence is not a setup either."
+   */
+  async function rewriteSave(mutate) {
+    await page.waitForFunction(() => localStorage.getItem('cage:save') !== null, { timeout: 10_000 });
+    // Off-app (FIXTURE_DOC): written from the app page, the `pagehide` flush
+    // this loop added would put the live career straight back over it.
+    await page.goto(FIXTURE_DOC);
+    const wrote = await page.evaluate((fn) => {
+      const save = JSON.parse(localStorage.getItem('cage:save'));
+      new Function('career', fn)(save.career);
+      localStorage.setItem('cage:save', JSON.stringify(save));
+      return save.career;
+    }, mutate);
+    if (!wrote || !wrote.player) throw new Error('8.7 fixture: no career to rewrite');
+    return wrote;
+  }
+
+  /** Play one bout off the slate and stop on the aftermath. */
+  async function oneBoutToAftermath() {
+    await goHub(page);
+    await acceptAFight(page);
+    await skipWalkout(page);
+    await page.click('#fight-screen button:has-text("Skip to end")').catch(() => {});
+    await page.waitForTimeout(400);
+    await page.click('#fight-screen button:has-text("Result")');
+    await page.waitForSelector('#aftermath-screen', { timeout: 15_000 });
+    // Past the register hand-back, so the screenshot is the filed state.
+    await page.waitForTimeout(900);
+  }
+
+  const endings = {};
+
+  // === ENDING ONE: wear ======================================================
+  //
+  // The ending §8.5 has described since M3 and that NOTHING could reach until
+  // this loop: `condition.health` only ever went up, because the engine's
+  // health is fight-state discarded with the event log and `applyAftermath`
+  // carried the career's condition through untouched.
+  //
+  // Health is set to the floor plus the flat per-bout cost, so ANY bout crosses
+  // it — the assertion is about the trigger existing, not about how hard this
+  // particular seeded opponent hits.
+  {
+    await coldOpen(page);
+    await startRun(page, 'skip');
+    await goHub(page);
+
+    const before = await rewriteSave(`
+      career.activeBout = null;
+      career.retired = false;
+      career.player.record = { wins: 3, losses: 0, draws: 0, noContests: 0 };
+      career.player.condition.injuries = [];
+      career.player.condition.health = 23;
+    `);
+    assertGate(before.player.condition.health === 23, '8.7 fixture: condition set below the wear margin');
+    await page.goto(BASE_URL + '/#/hub');
+    await page.waitForSelector('#career-screen', { timeout: 10_000 });
+
+    // §16.3 row 7: camp is where the only lever on condition lives, so it is
+    // where the number has to be readable. Nothing in the game had ever shown
+    // `condition.health` to a player before this loop.
+    await page.click('#career-screen a[href="#/camp"]');
+    await page.waitForSelector('#camp-screen', { timeout: 10_000 });
+    const campText = (await page.evaluate(() => document.querySelector('#camp-screen').innerText))
+      .replace(/\s+/g, ' ');
+    assertGate(
+      /Condition/i.test(campText),
+      '§8.3: camp shows the condition that rest is being spent on',
+      campText.slice(0, 100),
+    );
+    await goHub(page);
+
+    await oneBoutToAftermath();
+    await shot(page, 'loop87-retired-wear-aftermath');
+
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('cage:save')).career);
+    assertGate(
+      after.player.condition.health < before.player.condition.health,
+      '§8.5: a bout takes condition off the career — the wear trigger can now fire at all',
+      `${before.player.condition.health} -> ${after.player.condition.health}`,
+    );
+    assertGate(after.retired === true, '§8.5: crossing the health floor ends the career', `health ${after.player.condition.health}`);
+
+    const sheet = (await page.evaluate(() => document.querySelector('#aftermath-screen').innerText))
+      .replace(/\s+/g, ' ');
+    // Case-INSENSITIVE, and that is not laziness. `innerText` returns text as
+    // rendered, and §15.8's labels carry `text-transform: uppercase` — so the
+    // stamp reads RETIRED and the row reads CONDITION on a screen that is
+    // entirely correct. This is the same family as 8.6's `textContent`/`innerText`
+    // finding: an assertion about what the player sees has to read what the
+    // player sees, including how it was transformed on the way to the screen.
+    assertGate(/Retired/i.test(sheet), '§16.3 row 12: the aftermath stamps the career retired', sheet.slice(0, 80));
+    assertGate(/Condition/i.test(sheet), '§16.3 row 12: and reports the condition it cost');
+
+    // Read rather than waited for: a beat that is not there is a FAILED
+    // assertion, not an exception that aborts the run. The first pass of this
+    // gate did throw, and the M6 and M7 gates below it never ran at all — which
+    // is the driver's own version of the failure mode this project keeps
+    // naming, one level up.
+    endings.wear = await page
+      .textContent('#aftermath-screen #retirement-beat', { timeout: 5_000 })
+      .catch(() => null);
+    assertGate(
+      typeof endings.wear === 'string' && endings.wear.trim().length > 20,
+      '§8.5: the run ends on a retirement beat, not on a flag',
+      endings.wear,
+    );
+
+    // Row 12's two exits for a finished career.
+    assertGate(
+      (await page.locator('#aftermath-screen a[href="#/card"]').count()) > 0 &&
+        (await page.locator('#aftermath-screen a[href="#/hub"]').count()) > 0,
+      '§16.3 row 12: "-> hub; -> card if retired" — both, not just the card',
+    );
+
+    // trigger -> beat -> CARD, by clicking.
+    await page.click('#aftermath-screen a[href="#/card"] button');
+    await page.waitForSelector('#career-card-screen', { timeout: 15_000 });
+    const cardBeat = await page
+      .textContent('#career-card-screen #retirement-beat', { timeout: 5_000 })
+      .catch(() => null);
+    assertGate(
+      cardBeat === endings.wear,
+      '§8.5: the card carries the SAME sentence the run ended on',
+      JSON.stringify((cardBeat || '').slice(0, 60)),
+    );
+  }
+
+  // === ENDING TWO: the fight cap =============================================
+  {
+    await coldOpen(page);
+    await startRun(page, 'skip');
+    await goHub(page);
+
+    // One short of the cap, and healthy — so the ending that fires is the other
+    // one. `retirementReason` checks wear FIRST, so a fixture that left the
+    // fighter broken would report 'wear' at twenty-five fights and this check
+    // would be measuring the wrong branch.
+    await rewriteSave(`
+      career.activeBout = null;
+      career.retired = false;
+      career.player.record = { wins: 14, losses: 9, draws: 1, noContests: 0 };
+      career.player.condition.injuries = [];
+      career.player.condition.health = 100;
+    `);
+    await page.goto(BASE_URL + '/#/hub');
+    await page.waitForSelector('#career-screen', { timeout: 10_000 });
+
+    await oneBoutToAftermath();
+    await shot(page, 'loop87-retired-cap-aftermath');
+
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('cage:save')).career);
+    const fights = after.player.record.wins + after.player.record.losses + after.player.record.draws;
+    assertGate(after.retired === true && fights === 25, '§8.5: the fight cap ends the career', `${fights} fights`);
+
+    endings.fights = await page
+      .textContent('#aftermath-screen #retirement-beat', { timeout: 5_000 })
+      .catch(() => null);
+    assertGate(
+      endings.fights !== endings.wear,
+      '§8.5: the two endings do not read the same — a career says WHY it ended',
+      JSON.stringify([(endings.wear || '').slice(0, 40), (endings.fights || '').slice(0, 40)]),
+    );
+    assertGate(
+      typeof endings.fights === 'string' && endings.fights.includes('25'),
+      "§8.5: and the cap's beat counts the fights rather than asserting a number",
+      endings.fights,
+    );
+  }
+
+  // === THE CARD ITSELF =======================================================
+  //
+  // The history is rewritten here, and this is the one place in the gate that
+  // does it: the rival verify is "picks the opponent a HUMAN would name", which
+  // is a claim about judgement and cannot be tested against whatever three
+  // procedurally-generated opponents a seed happened to produce. So the career
+  // is given a shape a human can read off the page — with decoys chosen to
+  // catch each of the three ways the derivation could be wrong.
+  //
+  // Every entry is a CLONE of a real summary the engine produced, with only the
+  // opponent and the result changed, so it still satisfies the save schema.
+  {
+    const rivalPicked = await editSave(page, () => {
+      const save = JSON.parse(localStorage.getItem('cage:save'));
+      const c = save.career;
+      const template = c.fightHistory[c.fightHistory.length - 1];
+      const me = c.player.id;
+      // A face and a handle per MAN, not per bout: the ledger draws
+      // `opponentFaceCode` and `opponentNickname` on every row, and a fixture
+      // that cloned one summary ten times produced a career in which every
+      // opponent was the same face under the same nickname. The assertions did
+      // not care; the exit artifact is a screenshot, and a screenshot of ten
+      // identical men is not one.
+      const men = {
+        'Danny Roach': ['3a71b0942c6d', null],
+        Nobody: ['81c3f2604a17', null],
+        'Sal Vitale': ['6b204e83d15a', 'The Notary'],
+        'Owen Pike': ['0f5a37c19e28', null],
+        'Marcus Bell': ['92e8c405b736', 'Midnight'],
+      };
+      const entry = (name, winner, headline) => ({
+        ...template,
+        opponentName: name,
+        opponentFaceCode: men[name][0],
+        opponentNickname: men[name][1],
+        winnerId: winner,
+        headline,
+      });
+      c.fightHistory = [
+        // Decoy 1 — RECENCY. Beat you once, a long time ago.
+        entry('Danny Roach', 'opp', 'Roach takes it on the cards.'),
+        entry('Nobody', me, 'You put him away in the second.'),
+        // Decoy 2 — MEETINGS. The man you have met most, and beaten most.
+        entry('Sal Vitale', me, 'You crack him and he folds.'),
+        entry('Sal Vitale', me, 'Vitale never solves the jab.'),
+        entry('Sal Vitale', 'opp', 'Vitale finally gets one back.'),
+        // Decoy 3 — DRAWS. Beat you once, drew twice. `meetings - losses` reads
+        // that as 2-1 in your favour, which is how the pre-8.7 derivation filed
+        // him as "a scalp, not a rival". A human would say you never beat him.
+        entry('Owen Pike', 'opp', 'Pike edges a close one.'),
+        entry('Owen Pike', null, 'Nobody wins that.'),
+        entry('Owen Pike', null, 'Level again.'),
+        // THE ANSWER. Beat you twice, most recently, and you have never beaten
+        // him. Every column in the derivation points here.
+        entry('Marcus Bell', 'opp', 'Bell drops you in the third.'),
+        entry('Marcus Bell', 'opp', 'Bell does it again, and worse.'),
+      ];
+      c.player.record = { wins: 3, losses: 6, draws: 2, noContests: 0 };
+      c.retired = true;
+      c.player.condition.health = 100;
+      localStorage.setItem('cage:save', JSON.stringify(save));
+      return c.fightHistory.length;
+    });
+    assertGate(rivalPicked === 10, '8.7 fixture: the rival history is actually written', `${rivalPicked} bouts`);
+
+    await page.goto(BASE_URL + '/#/card');
+    await page.waitForSelector('#career-card-screen', { timeout: 15_000 });
+    await shot(page, 'loop87-career-card');
+
+    const card = (await page.evaluate(() => document.querySelector('#career-card-screen').innerText))
+      .replace(/\s+/g, ' ');
+
+    // --- the rival ---------------------------------------------------------
+    assertGate(
+      /Marcus Bell/.test(card),
+      '§8.5: the rival is the man a human would name',
+      card.slice(card.indexOf('got away'), card.indexOf('got away') + 120),
+    );
+    assertGate(
+      !/Sal Vitale/.test(card.slice(card.indexOf('got away'), card.indexOf('got away') + 200)),
+      '§8.5: and not the man you met most and beat',
+    );
+    assertGate(
+      /0-2-0 in 2 meetings/.test(card),
+      '§8.5: the head-to-head reads W-L-D, so a draw is not printed as a win',
+      card.slice(card.indexOf('Marcus Bell'), card.indexOf('Marcus Bell') + 80),
+    );
+    // The draw decoy is the post-8.6 note, fixed. Owen Pike is not the rival
+    // (Bell outranks him on losses), but the DERIVATION must no longer exclude
+    // him — so he is checked at the source, through the same save the screen
+    // rendered from.
+    const pike = await page.evaluate(() => {
+      const c = JSON.parse(localStorage.getItem('cage:save')).career;
+      const mine = c.fightHistory.filter((f) => f.opponentName === 'Owen Pike');
+      return {
+        meetings: mine.length,
+        losses: mine.filter((f) => f.winnerId !== null && f.winnerId !== c.player.id).length,
+        wins: mine.filter((f) => f.winnerId === c.player.id).length,
+      };
+    });
+    assertGate(
+      pike.meetings === 3 && pike.losses === 1 && pike.wins === 0,
+      '§8.5: a man you drew with twice and lost to once has never been beaten',
+      JSON.stringify(pike),
+    );
+
+    // --- three highlights, each a sentence that was on screen ---------------
+    const highlights = await page.evaluate(() => {
+      const sheets = [...document.querySelectorAll('#career-card-screen h3, #career-card-screen h2')];
+      const head = sheets.find((h) => /Three you remember/i.test(h.textContent));
+      if (!head) return null;
+      // `closest('section')`, NOT `closest('section, div')`: §15.8's `Sheet`
+      // wraps its heading in a `div.head` inside the section, so the looser
+      // selector stops at the header — which has no prose in it — and reported
+      // zero highlights on a card showing three.
+      const sheet = head.closest('section');
+      return [...sheet.querySelectorAll('p')].map((p) => p.textContent.trim()).filter(Boolean);
+    });
+    assertGate(
+      highlights !== null && highlights.length === 3,
+      '§8.5: three highlight fight-moments',
+      highlights ? `${highlights.length}` : 'sheet not found',
+    );
+    const headlines = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem('cage:save')).career.fightHistory.map((f) => f.headline),
+    );
+    assertGate(
+      // Non-empty FIRST. `[].every()` is true, so the previous form of this
+      // check passed against a sheet the driver had failed to read one line
+      // above it — a check that agrees with an empty result is the vacuous pass
+      // this project keeps finding, and it found it in its own gate this time.
+      Array.isArray(highlights) && highlights.length > 0 &&
+        highlights.every((h) => headlines.includes(h)),
+      '§16.5: and each one is a line the fight actually produced, not a generated summary',
+      JSON.stringify(highlights),
+    );
+
+    // --- the faces ---------------------------------------------------------
+    //
+    // "Debut and retirement faces read as the same person aged." The assertion
+    // is that it is ONE face code drawn twice and that only the second carries
+    // wear — anything else is two men, and the screenshot would be arguing for
+    // something the code is not doing.
+    const faces = await page.evaluate(() => {
+      const labels = [...document.querySelectorAll('#career-card-screen span')]
+        .filter((s) => /^(Debut|Retirement|Current)$/.test(s.textContent.trim()));
+      return labels.map((label) => {
+        const svg = label.parentElement.querySelector('svg');
+        return {
+          label: label.textContent.trim(),
+          uses: [...svg.querySelectorAll('use')].map((u) => u.getAttribute('href')),
+        };
+      });
+    });
+    assertGate(faces.length === 2, '§15.4: the card renders two portraits', JSON.stringify(faces.map((f) => f.label)));
+    const [debut, retirement] = faces;
+    assertGate(
+      debut.label === 'Debut' && retirement.label === 'Retirement',
+      '§15.4: debut beside retirement',
+      JSON.stringify([debut.label, retirement.label]),
+    );
+    // Same person: every symbol the debut face is built from is still in the
+    // retirement face. Aged: the retirement face has symbols the debut has not.
+    const missing = debut.uses.filter((u) => !retirement.uses.includes(u));
+    const gained = retirement.uses.filter((u) => !debut.uses.includes(u));
+    assertGate(
+      missing.length === 0,
+      '§15.4: the retirement face keeps every feature the debut face had — same man',
+      JSON.stringify(missing),
+    );
+    assertGate(
+      gained.length > 0,
+      '§15.4: and carries what the career put on it — aged',
+      JSON.stringify(gained),
+    );
+    assertGate(
+      /Same face,/.test(card),
+      '§15.4: and the card says in words what the difference cost him',
+      card.slice(card.indexOf('Same face'), card.indexOf('Same face') + 110),
+    );
+
+    // --- grade, and the share text -----------------------------------------
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cage:save')).career);
+    const rec = saved.player.record;
+    assertGate(
+      new RegExp(`${rec.wins}-${rec.losses}-${rec.draws}`).test(card),
+      "§8.5: the card's record is the record in the save",
+      `${rec.wins}-${rec.losses}-${rec.draws}`,
+    );
+    assertGate(/Grade [SABCDF]/.test(card), '§8.5: a grade', card.slice(card.indexOf('Grade'), card.indexOf('Grade') + 12));
+
+    const onScreen = await page.textContent('#career-card-screen pre');
+    await page.click('#career-card-screen button:has-text("Copy shareable result")');
+    await page.waitForTimeout(200);
+    const clipboard = await page.evaluate(() => navigator.clipboard.readText());
+    assertGate(
+      clipboard === onScreen,
+      '§8.5: the copy button copies exactly what the card shows',
+      JSON.stringify((clipboard || '').slice(0, 40)),
+    );
+    assertGate(
+      !/[{}[\]"\\]/.test(clipboard) && !/[a-z]{3,}-[a-z0-9]/.test(clipboard),
+      '§8.5: share text copies clean — no ids, no seeds, no JSON',
+      JSON.stringify(clipboard),
+    );
+    assertGate(
+      clipboard.split('\n').length === 4 && clipboard.includes(saved.player.name),
+      '§8.5: and is four readable lines with the fighter on it',
+      JSON.stringify(clipboard.split('\n')),
+    );
+
+    // --- the loop's fourth verify: three viewports -------------------------
+    //
+    // The sweep below already shoots `#/card`, but it shoots whatever career it
+    // is carrying — which is an ACTIVE one. The exit artifact is the RETIREMENT
+    // card, so it gets its own three shots with the run actually finished.
+    for (const width of [360, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.waitForTimeout(150);
+      await shot(page, `loop87-card-${width}`);
+      const overflow = await page.evaluate(() =>
+        document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+      assertGate(!overflow, `§15.9: the retirement card does not scroll sideways at ${width}px`);
+    }
+    await page.setViewportSize({ width: 1000, height: 900 });
+  }
 }
 
 // The full screen inventory as of M6. `needsCareer` starts a career first —
@@ -1893,7 +2366,26 @@ async function ensureCareer(p) {
   await p.waitForSelector('#career-screen, #title-screen');
   // Loop 8.3: the skip path is one screen further in — title -> `#/new` — so
   // this delegates rather than carrying its own copy of the click.
-  if ((await p.locator('#title-screen').count()) > 0) await startRun(p, 'skip');
+  if ((await p.locator('#title-screen').count()) > 0) {
+    await startRun(p, 'skip');
+    return;
+  }
+  // Loop 8.7: a RETIRED career also renders the hub — §16.3 row 6 is not gated
+  // on `retired`, and row 13 makes that deliberate. But every screen this
+  // function sets up for needs a career that can still DO something: camp, life
+  // and offers are all illegal for a retired fighter, and `ensureBout` cannot
+  // accept an offer that no longer exists.
+  //
+  // Found the hard way. The 8.7 gate ends on a finished career, and the node
+  // ceiling ran straight into it: `ensureBout` waited thirty seconds for a
+  // `#/fight` that could never render and took the whole M6 gate down with it,
+  // so a run that had already passed 149 assertions reported nothing about the
+  // rest. A helper that silently hands back the wrong state is the same defect
+  // as a fixture that silently fails to write.
+  if ((await p.locator('#career-screen:has-text("Career over")').count()) > 0) {
+    await coldOpen(p);
+    await startRun(p, 'skip');
+  }
 }
 
 /**
@@ -2049,9 +2541,7 @@ await page.setViewportSize({ width: 1000, height: 900 });
 // dropped the career on the floor.
 console.log('\n--- persistence across a reload ---');
 await page.setViewportSize({ width: 1000, height: 900 });
-await page.goto(BASE_URL + '/');
-await page.evaluate(() => localStorage.clear());
-await page.reload();
+await coldOpen(page);
 await page.waitForSelector('#title-screen');
 await startRun(page, 'skip');
 await page.waitForTimeout(150);
@@ -2150,8 +2640,12 @@ await shot(page, 'gate-persistence-after-reload');
 // it. §16.2 asks for "a plain explanation, not a stack trace", and the title's
 // `discarded` branch is that explanation. So the assertion is no longer "it
 // recovered", it is "it recovered AND said so".
+// Off-app (see FIXTURE_DOC): a corrupt save written from the app page is
+// replaced by the live store's own valid one on the way out, and the branch
+// under test never renders.
+await page.goto(FIXTURE_DOC);
 await page.evaluate(() => localStorage.setItem('cage:save', '{not valid json::'));
-await page.reload();
+await page.goto(BASE_URL + '/');
 await page.waitForSelector('#title-screen');
 const afterCorrupt = await page.textContent('#title-screen');
 assertGate(
@@ -2202,9 +2696,7 @@ async function tabTo(p, predicate, limit = 60) {
 // the hub and `#/fight` replayed a fixture, so there was no path between them
 // to walk.
 console.log('\n--- Loop 7.16: hub -> offer -> fight night -> aftermath -> hub, by clicking ---');
-await page.goto(BASE_URL + '/');
-await page.evaluate(() => localStorage.clear());
-await page.reload();
+await coldOpen(page);
 await page.waitForSelector('#title-screen');
 await startRun(page, 'skip');
 await page.waitForTimeout(150);
@@ -2339,9 +2831,7 @@ assertGate(true, '7.16: the aftermath hands the player back to the hub');
 console.log('\n=== M7 EXIT GATE ===\n');
 console.log('--- hub -> offer -> fight night -> aftermath -> ledger, by clicking ---');
 await page.setViewportSize({ width: 1000, height: 900 });
-await page.goto(BASE_URL + '/');
-await page.evaluate(() => localStorage.clear());
-await page.reload();
+await coldOpen(page);
 await page.waitForSelector('#title-screen');
 await startRun(page, 'skip');
 await page.waitForTimeout(150);
@@ -2469,9 +2959,7 @@ assertGate(
 await page.waitForSelector('#career-screen');
 
 console.log('\n--- full career by keyboard alone ---');
-await page.goto(BASE_URL + '/');
-await page.evaluate(() => localStorage.clear());
-await page.reload();
+await coldOpen(page);
 await page.waitForSelector('#title-screen');
 await page.evaluate(() => document.body.focus());
 
@@ -2610,7 +3098,17 @@ for (let i = 0; i < 120; i++) {
   await page.keyboard.press('Enter');
   await page.waitForSelector('#aftermath-screen', { timeout: 10_000 });
   await page.evaluate(() => document.body.focus());
-  const kbBack = await tabTo(page, (el) => /Back to the career file|View the career card/.test(el.text));
+  // Matched on the HREF first, and the label only as a fallback. Loop 8.7
+  // renamed these two buttons and this line — the only thing standing between
+  // the keyboard career and the retirement it is asserting — silently stopped
+  // finding them, so a career that HAD retired reported "career reached
+  // retirement: FAIL" at fourteen fights. Fifth stale label assertion in five
+  // loops; the route a control goes to is the thing that does not churn.
+  const kbBack = await tabTo(
+    page,
+    (el) => el.href === '#/hub' || el.href === '#/card' ||
+      /Back to the career file|View the career card/.test(el.text),
+  );
   if (!kbBack) break;
   await page.keyboard.press('Enter');
   await page.waitForTimeout(150);
@@ -2673,12 +3171,10 @@ console.log('\n--- full career under prefers-reduced-motion: reduce ---');
 const rmContext = await browser.newContext({ viewport: { width: 1000, height: 900 }, reducedMotion: 'reduce' });
 const rmPage = await rmContext.newPage();
 const rmErrors = [];
-rmPage.on('console', (m) => { if (m.type() === 'error') rmErrors.push(m.text()); });
+rmPage.on('console', (m) => { if (m.type() === 'error' && !isDriverNoise(m)) rmErrors.push(m.text()); });
 rmPage.on('pageerror', (e) => rmErrors.push('PAGEERROR: ' + String(e)));
 
-await rmPage.goto(BASE_URL + '/');
-await rmPage.evaluate(() => localStorage.clear());
-await rmPage.reload();
+await coldOpen(rmPage);
 await rmPage.waitForSelector('#title-screen');
 await startRun(rmPage, 'skip');
 await rmPage.waitForTimeout(150);

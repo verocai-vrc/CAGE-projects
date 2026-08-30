@@ -136,6 +136,18 @@ export interface AftermathReport {
   rankingAfter: number | null;
   /** Injuries picked up in this bout, not the whole carried list. */
   injuries: Injury[];
+  /**
+   * Loop 8.7: career condition either side of the bout (§8.3's wear).
+   *
+   * A pair rather than a single number, for the same reason hype is a pair: the
+   * career holds the value AFTER, and a screen that wanted to report the move
+   * would have to invent the half that is already gone. This is the first thing
+   * in the game that has ever shown `condition.health` to a player, and it is
+   * shown at the moment it moves — a fighter retired on wear should have
+   * watched it happen rather than been told about it afterwards.
+   */
+  healthBefore: number;
+  healthAfter: number;
   retired: boolean;
   /**
    * Loop 8.6 (§16.3 row 12): "the ledger entry".

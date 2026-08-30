@@ -212,9 +212,11 @@ export function CareerScreen() {
             label="Rival"
             value={rival.nickname ? `${rival.name} “${rival.nickname}”` : rival.name}
           />
+          {/* Loop 8.7: W-L-D, because `meetings - losses` counted a draw as a
+              win — the same arithmetic `deriveRival` was excluding rivals on. */}
           <FormRow
             label="Record against"
-            value={`${rival.meetings - rival.losses}-${rival.losses} in ${rival.meetings} ${rival.meetings === 1 ? 'meeting' : 'meetings'}`}
+            value={`${rival.wins}-${rival.losses}-${rival.draws} in ${rival.meetings} ${rival.meetings === 1 ? 'meeting' : 'meetings'}`}
           />
           {rival.headline && <p>{rival.headline}</p>}
         </Sheet>

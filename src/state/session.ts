@@ -11,7 +11,7 @@
 // save with that empty state before the load landed. main.tsx calls this ahead
 // of `render`.
 
-import { loadCareer, saveCareer, type LoadStatus } from './persist';
+import { loadCareer, saveCareer, saveCareerImmediate, type LoadStatus } from './persist';
 import { useCageStore } from './store';
 
 let loadStatus: LoadStatus = 'empty';
@@ -60,6 +60,29 @@ export function startSession(storage?: Storage): LoadStatus {
     if (state.career === prev.career) return;
     saveCareer(state.career, storage);
   });
+
+  // Loop 8.7: flush on the way out, which the post-8.6 review handed forward.
+  //
+  // The subscription above is debounced 500ms, and nothing wrote on unload — so
+  // a tab closed inside that window lost the last change. §14 accepts that
+  // losing a save costs one session, which is why this was recorded as a trade
+  // rather than a defect; what it is not is a trade anybody chose. The window
+  // is at its worst at exactly the two moments a run has something to lose: the
+  // round a bout resumes from, and the fight that just retired the fighter.
+  //
+  // `pagehide` rather than `beforeunload`: it is the event that actually fires
+  // on mobile Safari's back-forward cache path, where `beforeunload` does not,
+  // and it does not risk a browser dialog. `saveCareerImmediate` bypasses the
+  // debounce and clears its pending timer, so this cannot race the write it is
+  // standing in for.
+  //
+  // Guarded on `window` because `startSession` is called from tests with an
+  // injected storage and no DOM.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', () => {
+      saveCareerImmediate(useCageStore.getState().career, storage);
+    });
+  }
 
   return loadStatus;
 }

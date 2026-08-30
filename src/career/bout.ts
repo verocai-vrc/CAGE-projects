@@ -232,6 +232,8 @@ export function buildAftermath(
       rankingBefore: career.ranking,
       rankingAfter: after.ranking,
       injuries: (after.player?.condition.injuries ?? []).slice(player.condition.injuries.length),
+      healthBefore: player.condition.health,
+      healthAfter: after.player?.condition.health ?? player.condition.health,
       retired,
       ledgerEntry: entries[entries.length - 1],
       // §16.3 row 12's "any gym-move offer", on its own stream and indexed by

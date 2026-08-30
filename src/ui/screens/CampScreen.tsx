@@ -121,6 +121,13 @@ export function CampScreen() {
       back={CAMP_BACK}
     >
       <Sheet title="Standing" caption={`Week ${career.week + 1}`}>
+        {/* Loop 8.7: the first place in the game `condition.health` is visible.
+            Camp is where it belongs, because camp is where the only lever on it
+            is — `rest` competes with training for the same weekly budget, and
+            until this row a player spending energy on rest was feeding a number
+            no screen displayed. It is also the number that ends a career on
+            wear (§8.5), which is not a reading to spring on somebody. */}
+        <Meter label="Condition" value={career.player.condition.health} />
         <Meter label="Training partners" value={career.lifeBars.trainingPartners} />
         <Meter label="Personal life" value={career.lifeBars.partner} />
         <Meter label="Sponsors" value={career.lifeBars.sponsors} />

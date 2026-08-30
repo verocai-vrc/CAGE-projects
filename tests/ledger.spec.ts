@@ -278,10 +278,57 @@ describe('§8.5\'s rival, derived rather than tracked', () => {
     expect(deriveRival(history, player)?.name).toBe('Twice');
   });
 
+  // Loop 8.7 — the note the post-8.6 review handed forward, now a fix.
+  //
+  // "`deriveRival` counts a draw as a win. It excludes an opponent when
+  // `meetings - losses >= losses`, so a fighter who beat you once and drew with
+  // you twice is filed as 'evened up — a scalp, not a rival'." §8.5's phrase is
+  // "the rival you never beat", and a draw is not a beating.
+  it('a draw is not a win: a man who beat you once and drew twice is still a rival', () => {
+    const history = [
+      entry({ opponentName: 'Unfinished', winnerId: 'o', headline: 'He gets the nod.' }),
+      entry({ opponentName: 'Unfinished', winnerId: null }),
+      entry({ opponentName: 'Unfinished', winnerId: null }),
+    ];
+    const rival = deriveRival(history, player);
+    expect(rival?.name).toBe('Unfinished');
+    expect(rival?.wins).toBe(0);
+    expect(rival?.losses).toBe(1);
+    expect(rival?.draws).toBe(2);
+    expect(rival?.meetings).toBe(3);
+  });
+
+  it('but a real win still evens it up, however many draws sit beside it', () => {
+    const history = [
+      entry({ opponentName: 'Even', winnerId: 'o' }),
+      entry({ opponentName: 'Even', winnerId: player }),
+      entry({ opponentName: 'Even', winnerId: null }),
+    ];
+    expect(deriveRival(history, player)).toBeNull();
+  });
+
+  it('the head-to-head it reports adds up to the meetings it counted', () => {
+    const history = [
+      entry({ opponentName: 'Nemesis', winnerId: 'o' }),
+      entry({ opponentName: 'Nemesis', winnerId: 'o' }),
+      entry({ opponentName: 'Nemesis', winnerId: null }),
+      entry({ opponentName: 'Nemesis', winnerId: player }),
+    ];
+    const rival = deriveRival(history, player)!;
+    expect(rival.wins + rival.losses + rival.draws).toBe(rival.meetings);
+    expect(rival.wins).toBe(1);
+    expect(rival.draws).toBe(1);
+  });
+
   it('a real career either has a rival with a losing head-to-head, or none', () => {
     const rival = deriveRival(career.fightHistory, career.player!.id);
     if (rival) {
-      expect(rival.losses).toBeGreaterThan(rival.meetings - rival.losses);
+      // Loop 8.7: against `wins`, not against `meetings - losses`. The old form
+      // of this assertion was the bug written down as a check — it passed for a
+      // rival the player had drawn with, because it counted those draws as wins
+      // on both sides of the comparison.
+      expect(rival.losses).toBeGreaterThan(rival.wins);
+      expect(rival.wins + rival.losses + rival.draws).toBe(rival.meetings);
       expect(rival.name).not.toBe('');
     }
   });

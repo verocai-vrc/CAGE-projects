@@ -5,14 +5,15 @@
 // (Loop 4.1) — this loop only applies a one-shot post-fight injury check.
 
 import type { RNG } from '../engine';
-import type { Fighter, FightRecord, FightResult, Injury, Origin } from '../engine/types';
+import type { Fighter, FightRecord, FightResult, FightSummary, Injury, Origin } from '../engine/types';
+import { retirementReason, type RetirementBalance } from './retirement';
 import { fighterFromOrigin } from './origin';
 import { nicknameFor } from './identity';
 import { careerRng } from './seed';
 import { generateCoach } from './coach';
 import { initialCareerState, type CareerState } from '../state/store';
 
-export interface ProgressionBalance {
+export interface ProgressionBalance extends RetirementBalance {
   purseWinBonus: number;
   hypeGainWin: number;
   hypeLossLoss: number;
@@ -25,8 +26,10 @@ export interface ProgressionBalance {
   injurySeverityMax: number;
   injuryWeeksMin: number;
   injuryWeeksMax: number;
-  maxCareerFights: number;
-  retirementHealthFloor: number;
+  /** Loop 8.7: what one bout takes off `condition.health`. See `boutHealthCost`. */
+  boutHealthCost: number;
+  boutHealthCostPerKnockdown: number;
+  boutHealthCostFinished: number;
 }
 
 export type FightOutcome = 'win' | 'loss' | 'draw';
@@ -91,6 +94,53 @@ function rollInjury(outcome: FightOutcome, balance: ProgressionBalance, rng: RNG
   return { id, bodyPart, severity, weeksRemaining };
 }
 
+/**
+ * Loop 8.7 (DESIGN.md §8.3, §8.5): what a bout takes out of a fighter.
+ *
+ * THE HOLE THIS FILLS. `checkRetirement` has offered two endings since Loop
+ * 3.4 — the fight cap, and `condition.health` at or under
+ * `retirementHealthFloor` — and only one of them could ever happen. Nothing in
+ * the game had ever moved career health DOWNWARD: the engine's health is
+ * fight-state, discarded with the event log when the bout ends (§2), and
+ * `applyAftermath` carried `player.condition` through untouched. Career health
+ * only ever went up, by resting in camp. So §8.3's "injury / wear -> forced
+ * withdrawals" and §8.5's "accumulated wear has broken them down" described a
+ * branch that was unreachable for five milestones — the same species of defect
+ * as `nextRanking`'s missing floor (8.6), `weeksRemaining` decremented by
+ * nothing (8.6), and `gymMoveOffer` called by nothing (7.9 to 8.6).
+ *
+ * WHAT IT COSTS, and why these three terms. The bout itself is the flat part;
+ * everything else is punishment actually taken, read off the same two summary
+ * fields §15.4's wear layers read (`knockdownsA`/`knockdownsB`, added to
+ * `FightSummary` at Loop 6.6 precisely because a missing signal belongs on the
+ * summary). A fighter who wins clean pays the flat cost and rests it off in a
+ * single camp week; a fighter who gets dropped three times and stopped pays
+ * about a quarter of a career's health in one night. That is the shape §8.3
+ * asks for — the tension is not that health drains, it is that REST COMPETES
+ * with training for the same weekly energy budget, and until this loop rest
+ * bought a number no screen displayed and no rule read.
+ *
+ * Pure, and deliberately not seeded: what a beating costs is not a roll. The
+ * injury roll beside it is.
+ */
+export function boutHealthCost(
+  summary: FightSummary,
+  fighterId: string,
+  balance: ProgressionBalance,
+): number {
+  const knockdownsTaken =
+    summary.fighterAId === fighterId ? summary.knockdownsB : summary.knockdownsA;
+  const stopped =
+    summary.winnerId !== null &&
+    summary.winnerId !== fighterId &&
+    (summary.method === 'KO' || summary.method === 'TKO');
+  return (
+    balance.boutHealthCost +
+    knockdownsTaken * balance.boutHealthCostPerKnockdown +
+    (stopped ? balance.boutHealthCostFinished : 0)
+  );
+}
+
 // Pure: applies one fight's aftermath to career state. `offer` is the
 // matchmaking offer (Loop 3.3's offerQuality) that was accepted for this
 // bout — purse is always paid; a win pays a bonus on top.
@@ -121,9 +171,17 @@ export function applyAftermath(
   const updatedPlayer: Fighter = {
     ...player,
     record,
-    condition: injury
-      ? { ...player.condition, injuries: [...player.condition.injuries, injury] }
-      : player.condition,
+    // Loop 8.7: the bout is subtracted from career health here, in the same
+    // object as the injury, because they are the same event seen at two
+    // resolutions — the injury is what has a name and a number of weeks on it,
+    // the health cost is everything else the night took. Floored at zero: a
+    // fighter is retired by `retirementHealthFloor` long before this, and a
+    // negative health would render as a negative meter on the way there.
+    condition: {
+      ...player.condition,
+      health: Math.max(0, player.condition.health - boutHealthCost(result.summary, player.id, balance)),
+      injuries: injury ? [...player.condition.injuries, injury] : player.condition.injuries,
+    },
   };
 
   return {
@@ -141,13 +199,14 @@ export function applyAftermath(
 // down past the point the fiction can plausibly continue. Age isn't part of
 // the v1 data model (DESIGN.md §4), so fight count stands in for it — a
 // bounded 20-40 minute run naturally caps out well under maxCareerFights.
+//
+// Loop 8.7 moves the decision itself to career/retirement.ts and leaves this as
+// the boolean its callers want. The two are one function now on purpose: while
+// they were two, "is this career over" and "why is this career over" could
+// answer differently, and the card would have had to guess at a sentence for a
+// run the game had already ended.
 export function checkRetirement(career: CareerState, balance: ProgressionBalance): boolean {
-  if (career.retired) return true;
-  if (career.player === null) return false;
-  const { wins, losses, draws } = career.player.record;
-  if (wins + losses + draws >= balance.maxCareerFights) return true;
-  if (career.player.condition.health <= balance.retirementHealthFloor) return true;
-  return false;
+  return retirementReason(career, balance) !== null;
 }
 
 // Fresh CareerState from an Origin (Loop 3.5: stub Origin only, real

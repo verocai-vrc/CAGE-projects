@@ -110,7 +110,14 @@ export interface Rival {
   nickname: string | null;
   /** How many times they met. */
   meetings: number;
+  /**
+   * The head-to-head, from the player's side. Loop 8.7 splits `wins` and
+   * `draws` out of what used to be `meetings - losses`, because a draw is not a
+   * win and the screens were printing it as one.
+   */
+  wins: number;
   losses: number;
+  draws: number;
   /** The headline from the meeting that stung most — the last loss to them. */
   headline: string;
 }
@@ -129,6 +136,15 @@ export interface Rival {
  * §8.5's phrase is "the rival you never beat", and a fighter the player has
  * evened up with is a scalp, not unfinished business.
  *
+ * Loop 8.7 fixes what "beaten" counts as, which the post-8.6 review handed
+ * forward as a note rather than a fix. The test was `meetings - losses >=
+ * losses`, and `meetings - losses` is wins PLUS DRAWS — so a fighter who beat
+ * the player once and drew with them twice was filed as evened up, "a scalp",
+ * and never named. A draw is not a beating; §8.5's phrase is the whole
+ * specification and it says beat. Wins are counted as wins now, and a man the
+ * player has never actually beaten stays a rival however many times they went
+ * the distance together.
+ *
  * Returns null for a career that never lost, which is a real outcome and not an
  * empty state to apologise for.
  *
@@ -142,6 +158,7 @@ export function deriveRival(history: readonly FightSummary[], playerId: string):
   interface Head {
     meetings: number;
     losses: number;
+    draws: number;
     last: FightSummary;
     lastLoss: FightSummary | null;
     /** Position in `fightHistory` of the last loss — the recency tie-break. */
@@ -151,16 +168,19 @@ export function deriveRival(history: readonly FightSummary[], playerId: string):
 
   for (const [at, summary] of history.entries()) {
     if (!summary.opponentName) continue;
-    const lost = summary.winnerId !== null && summary.winnerId !== playerId;
+    const drew = summary.winnerId === null;
+    const lost = !drew && summary.winnerId !== playerId;
     const entry = byName.get(summary.opponentName);
     if (entry) {
       entry.meetings++;
+      if (drew) entry.draws++;
       if (lost) { entry.losses++; entry.lastLoss = summary; entry.lastLossAt = at; }
       entry.last = summary;
     } else {
       byName.set(summary.opponentName, {
         meetings: 1,
         losses: lost ? 1 : 0,
+        draws: drew ? 1 : 0,
         last: summary,
         lastLoss: lost ? summary : null,
         lastLossAt: lost ? at : -1,
@@ -171,8 +191,8 @@ export function deriveRival(history: readonly FightSummary[], playerId: string):
   let best: (Head & { name: string }) | null = null;
   for (const [name, entry] of byName) {
     if (entry.losses === 0) continue;
-    const wins = entry.meetings - entry.losses;
-    if (wins >= entry.losses) continue; // evened up: a scalp, not a rival
+    const wins = entry.meetings - entry.losses - entry.draws;
+    if (wins >= entry.losses) continue; // never beaten them more than they beat you
     const better =
       best === null ||
       entry.losses > best.losses ||
@@ -189,7 +209,9 @@ export function deriveRival(history: readonly FightSummary[], playerId: string):
     faceCode: source.opponentFaceCode,
     nickname: source.opponentNickname,
     meetings: best.meetings,
+    wins: best.meetings - best.losses - best.draws,
     losses: best.losses,
+    draws: best.draws,
     headline: source.headline,
   };
 }

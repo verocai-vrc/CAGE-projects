@@ -41,7 +41,9 @@
 // global rule. Nothing here is a slowed-down version of itself.
 
 import { useEffect, useState } from 'preact/hooks';
+import { balance } from '../../content';
 import { acceptGymMove } from '../../career/gym';
+import { retirementBeat, retirementReason } from '../../career/retirement';
 import { useCageStore } from '../../state/store';
 import { HUB_ROUTE, LADDER_ROUTE } from '../../routes';
 import { Button } from '../components/Button';
@@ -142,6 +144,21 @@ export function AftermathScreen() {
   const gymTaken = offer !== null && career.gymId === offer.gym.id;
 
   /**
+   * Loop 8.7: why the run ended, derived from the career the bout just wrote.
+   *
+   * Not carried on `AftermathReport`, though everything else on this screen is.
+   * The report exists for values that are UNRECOVERABLE once the career has
+   * moved on — the hype it used to be, the ranking it used to be. The reason is
+   * not one of those: the record and `condition.health` that produced it are
+   * still sitting on the retired fighter and will never change again. Putting a
+   * derivable fact in session state is the `gymTaken` bug the post-8.6 review
+   * removed from this very file.
+   */
+  const retirement = retired ? retirementReason(career, balance) : null;
+  const record = career.player?.record;
+  const fightsOnRecord = record ? record.wins + record.losses + record.draws : 0;
+
+  /**
    * Take the move. `acceptGymMove` is pure and returns a refusal rather than
    * throwing, and §16.8 asks for "a reason surfaced rather than a dead button" —
    * so the button stays live and says why when it cannot be taken, which is the
@@ -186,6 +203,15 @@ export function AftermathScreen() {
               : report.injuries.map((injury) => `${injury.bodyPart} (${injury.severity})`).join(', ')
           }
         />
+        {/* Loop 8.7 (§8.3): what the night took out of the fighter, counting
+            DOWN — the one number on this screen that is worse than it was, and
+            the one the retirement floor reads. It counts from the value before
+            rather than from zero for the same reason hype does: this is a move,
+            not an amount earned. */}
+        <FormRow
+          label="Condition"
+          value={<CountUp from={report.healthBefore} to={report.healthAfter} format={String} />}
+        />
       </Sheet>
 
       {/* §16.3 row 12's "the ledger entry" — the row that was just filed, in the
@@ -219,11 +245,28 @@ export function AftermathScreen() {
         </Sheet>
       )}
 
-      {retired && (
+      {/* Loop 8.7: THE RETIREMENT BEAT (§8.5).
+          §16.3's table has no `#/retire` row and this loop does not add one — the
+          beat belongs to the moment the career ended rather than to a screen of
+          its own, and row 12 already names the destination ("-> card if
+          retired"). So the last thing the Broadcast says before it files the
+          career is why there will not be another one, in `career/retirement.ts`'s
+          words rather than this screen's: the card reads the same sentence off
+          the same function, so what the player is told at the end of the run and
+          what the artifact says about it cannot drift apart.
+          Before this, a career ended on one hard-coded sentence that was true of
+          every career and an account of none of them. */}
+      {retired && retirement && (
         <Sheet title="Career">
           <Stamp>Retired</Stamp>
-          <p>That was the last one. The card is filed.</p>
-          <a href="#/card"><Button variant="primary">View the career card</Button></a>
+          <p id="retirement-beat">{retirementBeat(retirement, fightsOnRecord)}</p>
+          <a href="#/card"><Button variant="primary">View the career card</Button></a>{' '}
+          {/* Row 12's "-> hub" holds for a retired career too. The card is the
+              primary because it is what the run was for, but a finished career
+              still has a file, a ladder position and a ledger on the hub, and
+              leaving the card as the only exit made the end of a run narrower
+              than the game behind it. */}
+          <a href={`#${HUB_ROUTE}`}><Button variant="ghost">Back to the career file</Button></a>
         </Sheet>
       )}
 
