@@ -29,6 +29,10 @@
 // property the old build could not have satisfied at all, because it had no
 // slot to survive.
 
+/// <reference types="node" />
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   SLATE_SIZE, opponentAt, opponentStreamIndex, slateFor, slateRankings,
@@ -41,6 +45,8 @@ import { initialCareerState, type CareerState } from '../src/state/store';
 import { CareerStateSchema } from '../src/state/schema';
 import { mulberry32 } from '../src/engine';
 import { resolveCampWeek } from '../src/career/camp';
+import { bookingBlock } from '../src/career/offers';
+import type { Injury } from '../src/engine/types';
 import { balance } from '../src/content';
 import type { Fighter } from '../src/engine/types';
 
@@ -369,5 +375,90 @@ describe('an injured fighter is not booked (§16.3 row 9)', () => {
       playerRanking: 7, hype: 30, sponsorMultiplier: 1,
     });
     expect(before.map((o) => o.opponent.name)).toEqual(after.map((o) => o.opponent.name));
+  });
+});
+
+// --- Review finding: the scout screen bypassed both of row 9's empty states --
+//
+// `OffersScreen` owned the fight-cap and injury checks in its own render, and
+// `ScoutScreen` derives the same slate independently with its own "Take this
+// fight" button. So `#/scout/3` booked a bout the slate had just refused —
+// measured in a browser as a **26th fight past `maxCareerFights`**, the cap
+// `checkRetirement` depends on to end a run. The player path is ordinary:
+// scout, fight, come back injured, press Back twice.
+//
+// The fix is `bookingBlock` — ONE answer, consumed by `resolveRoute` so the
+// screen never mounts. What is asserted here is that single-sourcing, because
+// a test of `bookingBlock` alone would have passed against the broken build:
+// the predicate was never wrong, it just was not the thing `#/scout/:i` asked.
+describe('one answer to "can this career be booked?"', () => {
+  const withRecord = (wins: number, injuries: Injury[] = []): CareerState => ({
+    ...initialCareerState,
+    seed: 'book-seed',
+    player: {
+      ...opponentAt('book-seed', 0, 0, 'lightweight', 7),
+      record: { wins, losses: 0, draws: 0, noContests: 0 },
+      condition: { health: 80, injuries },
+    },
+  });
+  const hurt: Injury = { id: 'i', bodyPart: 'hand', severity: 40, weeksRemaining: 3 };
+
+  it('is open for a healthy fighter under the cap', () => {
+    expect(bookingBlock(withRecord(3))).toBeNull();
+  });
+
+  it('names the fight cap, with the count the screen prints', () => {
+    const block = bookingBlock(withRecord(balance.maxCareerFights));
+    expect(block?.reason).toBe('fight-cap');
+    expect(block).toMatchObject({ fights: balance.maxCareerFights });
+  });
+
+  it('names the WORST carried injury, not the first', () => {
+    const block = bookingBlock(withRecord(3, [
+      { ...hurt, id: 'short', weeksRemaining: 1 },
+      { ...hurt, id: 'long', weeksRemaining: 6 },
+    ]));
+    expect(block?.reason).toBe('injury');
+    expect(block).toMatchObject({ injury: { id: 'long' } });
+  });
+
+  it('reports the cap before an injury, because only one of them heals', () => {
+    // A fighter who is both at the cap and hurt must be told the run is over,
+    // not sent to camp to heal for a fight that will never be offered.
+    const block = bookingBlock(withRecord(balance.maxCareerFights, [hurt]));
+    expect(block?.reason).toBe('fight-cap');
+  });
+
+  it('closes #/scout/:i while it is blocked, and leaves #/offers open', () => {
+    // THE JOIN, and the property the old build could not have had. `#/offers`
+    // must stay reachable — it is where the explanation lives — and the
+    // scouting screen must not, because its button books the bout.
+    const career = withRecord(3, [hurt]);
+    const blocked = { hasAftermath: false, canBook: bookingBlock(career) === null };
+    expect(blocked.canBook).toBe(false);
+    expect(resolveRoute(career, '/scout/3', blocked)).toBe(OFFERS_ROUTE);
+    expect(resolveRoute(career, OFFERS_ROUTE, blocked)).toBe(OFFERS_ROUTE);
+  });
+
+  it('opens #/scout/:i again once nothing blocks it', () => {
+    const career = withRecord(3);
+    const open = { hasAftermath: false, canBook: bookingBlock(career) === null };
+    expect(open.canBook).toBe(true);
+    expect(resolveRoute(career, '/scout/3', open)).toBe('/scout/3');
+  });
+
+  it('is the only place either rule is written', () => {
+    // The structural half. Two screens asking the same question two ways is how
+    // the bypass happened; a third copy would be the same mistake with better
+    // odds. Neither screen may re-derive the cap or read an injury list.
+    for (const file of ['OffersScreen', 'ScoutScreen']) {
+      const src = readFileSync(
+        fileURLToPath(new URL(`../src/ui/screens/${file}.tsx`, import.meta.url)),
+        'utf8',
+      );
+      const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      expect(code).not.toContain('maxCareerFights');
+      expect(code).not.toContain('condition.injuries');
+    }
   });
 });

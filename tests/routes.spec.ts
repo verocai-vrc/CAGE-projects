@@ -34,7 +34,11 @@ const active: CareerState = { ...initialCareerState, seed: 's', player };
 const inBout: CareerState = { ...active, activeBout: bout };
 const retired: CareerState = { ...active, retired: true };
 
-const withAftermath: RouteContext = { hasAftermath: true };
+const withAftermath: RouteContext = { hasAftermath: true, canBook: true };
+// Loop 8.6 review: a career that cannot take a fight — at the cap, or carrying
+// an unhealed injury. `#/offers` stays legal to say why; `#/scout/:i` must not,
+// because its "Take this fight" books the bout the slate has refused.
+const cannotBook: RouteContext = { hasAftermath: false, canBook: false };
 
 interface Case {
   what: string;
@@ -328,6 +332,103 @@ describe('a correction is about ONE request (Loop 8.6)', () => {
     const withBout = { ...active, activeBout: null } as CareerState;
     for (const route of ['/offers', '/camp', '/ladder', '/life', '/hub', '/']) {
       expect(resolveRoute(withBout, route)).toBe(route);
+    }
+  });
+});
+
+// --- Review finding: `#/scout/:i` outlived the slate's own empty states ------
+//
+// `#/offers` refused to book an injured or capped fighter; `#/scout/:i`
+// re-derived the slate and booked one anyway. Measured in a browser as a 26th
+// fight past `maxCareerFights`. `canBook` is the precondition that closes it,
+// and it is asymmetric ON PURPOSE — the slate stays reachable to explain, the
+// scouting screen does not.
+describe('a blocked slate closes scouting but not the slate (review fix)', () => {
+  it('sends every scout route to the slate while booking is blocked', () => {
+    for (const route of ['/scout/0', '/scout/3', '/scout/5']) {
+      expect(resolveRoute(active, route, cannotBook)).toBe('/offers');
+    }
+  });
+
+  it('keeps the slate itself legal, because that is where the reason is', () => {
+    expect(resolveRoute(active, '/offers', cannotBook)).toBe('/offers');
+  });
+
+  it('reopens scouting the moment nothing blocks it', () => {
+    expect(resolveRoute(active, '/scout/3', emptyRouteContext)).toBe('/scout/3');
+  });
+
+  it('still resolves to a fixed point while blocked', () => {
+    // The property every route rule owes: whatever comes back must itself be
+    // legal, or the app redirects in a loop instead of resolving.
+    for (const route of KNOWN_ROUTES) {
+      const once = resolveRoute(active, route, cannotBook);
+      expect(resolveRoute(active, once, cannotBook)).toBe(once);
+    }
+  });
+
+  it('defaults to bookable, so nothing that omits the flag changes behaviour', () => {
+    expect(emptyRouteContext.canBook).toBe(true);
+  });
+});
+
+// --- Review finding: a failed chunk fetch was a dead end ---------------------
+//
+// `DeferredScreen`'s dynamic import had no rejection handler. A chunk that
+// failed to fetch left a bare unstyled `<p>Loading…</p>` — no register, no back
+// path, ZERO controls on the page — plus an unhandled `TypeError: Failed to
+// fetch dynamically imported module`. Measured by aborting the request in a
+// browser.
+//
+// Survivable while the only split routes were `#/lab` and `#/kit`. Loop 8.6 put
+// `#/scout/:i` and `#/ladder` behind it, both on a player's path, and §16.3's
+// hard requirement is that every screen has a named back path. A screen that
+// fails to load is still a screen.
+describe('a screen that fails to load is still a screen', () => {
+  const app = readFileSync(fileURLToPath(new URL('../src/app.tsx', import.meta.url)), 'utf8');
+
+  it('handles the import rejection rather than leaving it unhandled', () => {
+    // The whole defect in one assertion: there was no second argument.
+    expect(app).toMatch(/setFailed\(true\)/);
+  });
+
+  it('gives the failure a back path and a retry, in the File register', () => {
+    // Anchored to the whole component rather than to a branch's opening line:
+    // the first version sliced between `if (failed)` and `if (!Screen)`, and
+    // consolidating the two states into one wrapper made the second marker
+    // vanish — so the slice was empty and the assertion passed on ''. A slice
+    // that can silently match nothing is not an assertion about anything.
+    const start = app.indexOf('function DeferredScreen');
+    const component = app.slice(start, app.indexOf('\n}', start));
+    expect(component).not.toBe('');
+    expect(component).toContain('register="file"');
+    // The back path, and the retry that makes a transient failure recoverable.
+    expect(component).toContain('HUB_ROUTE');
+    expect(component).toContain('Try again');
+  });
+
+  it('retries by RELOADING, because a failed import is cached', () => {
+    // Measured, not assumed: the first version bumped a counter in the effect's
+    // dependency list to call `import()` again, and the browser never
+    // re-requested the file — a failed module fetch is cached in the module
+    // map, so every retry returned the same rejected promise. "Try again" was
+    // a control whose advice could not work, which is the same defect 8.5 found
+    // in "rest in camp" and 8.6 found in the ladder's empty state.
+    //
+    // A reload clears the module map, and the route rides in the hash, so the
+    // player lands back where they were.
+    const start = app.indexOf('function DeferredScreen');
+    const component = app.slice(start, app.indexOf('\n}', start));
+    expect(component).toContain('window.location.reload()');
+    expect(component).not.toMatch(/setAttempt|\[route, attempt\]/);
+  });
+
+  it('routes three PLAYER paths through it, which is why the above matters', () => {
+    // If this list ever shrinks back to developer surfaces the requirement
+    // relaxes — and if it grows, the failure state has to keep up.
+    const map = app.slice(app.indexOf('DEFERRED_SCREENS'), app.indexOf('function DeferredScreen'));
+    for (const route of ['/card', '/scout', '/ladder']) {
+      expect(map).toContain(`'${route}':`);
     }
   });
 });

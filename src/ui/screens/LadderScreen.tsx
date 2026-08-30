@@ -62,27 +62,57 @@ export function LadderScreen() {
     >
       {career.ranking === null ? (
         // §16.3 row 13's empty state. "What ranks you" is one sentence and one
-        // control, because the answer is one thing: win a fight. The link goes
-        // to the slate rather than to the hub, since that is where the fight
-        // that ranks them is actually taken.
-        <Sheet title="You are not ranked yet">
-          <p>
-            The division carries {LADDER_DEPTH} ranked fighters and you are not one of
-            them. One win over anybody puts you in at #{balance.unrankedEntryRanking},
-            the bottom rung; from there it is {balance.rankingMoveOnWin} places a win to
-            the belt.
-          </p>
-          <a href="#/offers">
-            <Button variant="primary">See the slate</Button>
+        // control, because the answer is one thing: win a fight.
+        //
+        // THE CONTROL BRANCHES ON `retired`, and the review found out why. The
+        // link went unconditionally to `#/offers` — which is illegal for a
+        // retired career, so a player who never made the ladder and then
+        // retired was told to go win a fight and was silently bounced to the
+        // hub when they tried. That is the dead end §16.3's empty-state column
+        // exists to prevent, produced by an empty state.
+        //
+        // A finished career gets the truth instead: the ladder is a record of
+        // a division they are no longer in, and the card is what their run
+        // amounts to.
+        <Sheet title={career.retired ? 'You never made the ladder' : 'You are not ranked yet'}>
+          {career.retired ? (
+            <p>
+              The division carries {LADDER_DEPTH} ranked fighters and you were never one
+              of them. One win at the right moment would have put you in at
+              #{balance.unrankedEntryRanking} — it did not come, and the run is over.
+            </p>
+          ) : (
+            <p>
+              The division carries {LADDER_DEPTH} ranked fighters and you are not one of
+              them. One win over anybody puts you in at #{balance.unrankedEntryRanking},
+              the bottom rung; from there it is {balance.rankingMoveOnWin} places a win to
+              the belt.
+            </p>
+          )}
+          <a href={career.retired ? '#/card' : '#/offers'}>
+            <Button variant="primary">
+              {career.retired ? 'Career card' : 'See the slate'}
+            </Button>
           </a>
         </Sheet>
       ) : (
-        <Sheet title="Where you stand">
+        <Sheet title={career.retired ? 'Where you finished' : 'Where you stand'}>
           <FormRow label="Your ranking" value={`#${career.ranking}`} />
-          <FormRow
-            label="Wins to the title"
-            value={wins === 0 ? 'You hold it' : String(wins)}
-          />
+          {/* "Wins to the title" is a forecast, and a finished career has no
+              future to forecast. Same class of mistake as the empty state
+              above: a screen that does not know the run ended. */}
+          {career.retired ? (
+            <FormRow
+              label="Finished"
+              prose
+              value={wins === 0 ? 'As champion.' : `${wins} wins short of the belt.`}
+            />
+          ) : (
+            <FormRow
+              label="Wins to the title"
+              value={wins === 0 ? 'You hold it' : String(wins)}
+            />
+          )}
         </Sheet>
       )}
 

@@ -15,6 +15,10 @@
 // reach through play is a position the ladder can render, and that the two
 // cannot drift apart.
 
+/// <reference types="node" />
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { LADDER_DEPTH, rungsFor, winsToTitle } from '../src/career/ladder';
 import { applyAftermath } from '../src/career/progression';
@@ -208,5 +212,46 @@ describe('the ladder is reachable', () => {
     // ladder is a fact about the division rather than an action inside a run.
     const retired = { ...careerAt(2), retired: true };
     expect(resolveRoute(retired, LADDER_ROUTE)).toBe(LADDER_ROUTE);
+  });
+});
+
+// --- Review finding: the empty state pointed at an illegal route -------------
+//
+// The ladder was deliberately made legal for a retired career (a finished
+// career's last position is part of what its card means). Its unranked empty
+// state's only control linked to `#/offers`, which is illegal once retired — so
+// a player who never made the ladder and then retired was told to go win a
+// fight and was silently bounced to the hub when they tried.
+//
+// That is the dead end §16.3's empty-state column exists to prevent, produced
+// BY an empty state. Reachable by losing: `nextRanking` returns null for an
+// unranked fighter who loses, so a career that never won retires unranked.
+describe('a finished career is never told to go win a fight', () => {
+  const retiredUnranked: CareerState = {
+    ...careerAt(null), retired: true,
+    player: { ...player, record: { wins: 0, losses: 25, draws: 0, noContests: 0 } },
+  };
+
+  it('cannot reach the slate the old empty state linked to', () => {
+    // The precondition that made the link a lie, stated directly.
+    expect(resolveRoute(retiredUnranked, '/offers')).not.toBe('/offers');
+    expect(resolveRoute(retiredUnranked, '/ladder')).toBe('/ladder');
+  });
+
+  it('offers the card instead, which is legal for a finished career', () => {
+    expect(resolveRoute(retiredUnranked, '/card')).toBe('/card');
+  });
+
+  it('branches its only control on `retired` rather than linking blind', () => {
+    // Structural, because this is a claim about which href is rendered and the
+    // route table cannot see a screen. A single unconditional `#/offers` here
+    // is exactly the bug that was found.
+    const src = readFileSync(
+      fileURLToPath(new URL('../src/ui/screens/LadderScreen.tsx', import.meta.url)),
+      'utf8',
+    );
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    expect(code).toContain("career.retired ? '#/card' : '#/offers'");
+    expect(code).not.toMatch(/href="#\/offers"/);
   });
 });

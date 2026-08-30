@@ -1136,6 +1136,34 @@ Sequencing rule: **7.1 through 7.3 come first and are not negotiable.** They are
 - **CSS raw moved for the first time in four loops: 27.73 → 27.92/28KB, 80 bytes of headroom.** Two rules, both load-bearing: `sr-only` (the game's first screen-reader-only text, which is what makes §15.7's counting numbers accessible) and a `background-color`/`color` transition on `Screen`'s root (which is what makes §16.3 row 12's register hand-back visible rather than a cut). The ladder itself introduced **no stylesheet** — it composes `Sheet`/`FormRow`/`FighterIdentity`/`Stamp`. One row of §16.3 remains (settings) and it has 80 bytes.
 - **The vermilion stamp has exactly one surface, and putting one somewhere new is how we learned it.** The ladder marks the player's rung on a **carbon** sheet, and axe failed it: `--stamp` on `--paper` is 4.64:1 — tokens.css already called it "the least headroom of any pair in the palette" — and on `--paper-carbon` the same mark is **3.87:1**. The fix is `tone="blue"` at the call site (5.69:1), not a lighter token, for the same reason Loop 8.4 fixed `ChoiceCard` at its call site: vermilion on white stock is correct everywhere it is already used, and a component is not wrong for having been put somewhere new. `tokens.css` and `tests/tokens.spec.ts` now record the failing pair as a failure, the way the corner fills are.
 
+### Post-8.6 review — six bugs, five of them older than the loop that found them
+
+Not a loop. A `/code-review` pass over `src/`, widened by hand into the older code, run because the diff-shaped reviews of 8.1–8.6 had each only ever looked at what that loop changed. **Every finding below was reproduced in a browser before it was touched, and the fix for each is bound by a test that fails when the fix is reverted.**
+
+| # | Defect | Shipped in | Confirmed by |
+|---|---|---|---|
+| 1 | `#/scout/:i` re-derived the slate and booked bouts `#/offers` refused — **a 26th fight past `maxCareerFights`** | 8.5 | booked it, in a browser |
+| 2 | The same route ignored 8.6's injury gate | 8.6 | `Take this fight` present with a 5-week injury |
+| 3 | A failed chunk fetch left a bare `Loading…`, **zero controls**, unhandled rejection | 6.12, made player-facing by 8.6 | request aborted; page had no way out |
+| 4 | `Try again` never retried — a failed dynamic import is cached in the module map | *the first fix for #3* | counted requests: 1, then 1 |
+| 5 | A taken gym move was re-pitched on remount, at a fee already deducted | 8.6 | bank 58,525 → 55,951, re-pitched, "You already train there." |
+| 6 | The ladder's unranked empty state linked a **retired** player to `#/offers` | 8.6 | clicked it, bounced to `#/hub` |
+
+**Four things worth naming.**
+
+1. **The worst bug was a second copy of a decision, not a wrong decision.** `bookingBlock` was never wrong — it did not exist. `OffersScreen` held the fight cap and the injury gate in its own render, and `ScoutScreen` derives the same slate independently with its own accept button, so `#/scout/3` booked what the slate had just refused. The player path is ordinary: scout, fight, come back injured, press Back twice. **The fix is not a second check in `ScoutScreen`** — two screens asking one question two ways is how this happened, and a third copy is the same mistake with better odds. One `bookingBlock` in `career/offers.ts`, consumed by `resolveRoute` through `RouteContext`, so the illegal screen never mounts. The gating is asymmetric on purpose: `#/offers` stays legal because it is where the reason lives.
+
+2. **Finding #4 is the one to keep.** The first fix for the chunk-fetch dead end gave the player a `Try again` button that bumped a counter in the effect's dependency list. It never re-requested the file — a failed module fetch is cached, so every retry returned the same rejected promise. **That is the same defect as the two it was written beside**: 8.5's "rest in camp" when nothing healed injuries, and 8.6's ladder telling a retired player to go win a fight. A control whose advice cannot work is worse than no control, and the only way any of the three was caught was by *doing what the screen said* and watching. The retry is a reload now, which clears the module map; the route rides in the hash, so the player lands back where they were.
+
+3. **Two of the six were `useState` where the fact was already in the career.** `gymTaken` reset on remount and re-pitched a purchased gym at a fee already taken out of the bank on screen. It is derived from `career.gymId === offer.gym.id` now — the same comparison `acceptGymMove` refuses on, so the button and the refusal cannot fall out of step. Session state that duplicates career state is a bug with a delay on it.
+
+4. **The M8 JS ceiling is amended 16 → 17KB, and it is the second amendment in three loops.** The fixes cost 1.05KB and land at 16.06. Every cut was *measured* rather than asserted and they total ~250 bytes, each removing something a player sees. Route-splitting `#/aftermath` fixes the line outright (13.55KB) and was rejected for the **third** time on the same measured grounds: +500 bytes of gzipped CSS for no raw change, because the budget sums gzip over files. 17KB leaves ~0.95KB for settings — what the life screen actually used, and no more. **8.5's amendment paid an accounting debt; this one buys correctness. A third would be neither, and should be a cut.**
+
+**Two notes handed to Loop 8.7, neither fixed here:**
+
+- **There is no unload flush on the save.** `session.ts` subscribes every store change to a 500ms-debounced `saveCareer`, and nothing writes on `pagehide`. A tab closed inside that window loses the last write — a fight result, or the round a bout resumes from. §14 accepts that losing a save costs one session, so this is a documented trade rather than a defect, but a `pagehide` flush is a few lines and closes it. It is also what made three of this session's driver checks flaky before they were taught to wait.
+- **`deriveRival` counts a draw as a win.** It excludes an opponent when `meetings - losses >= losses`, so a fighter who beat you once and drew with you twice is filed as "evened up — a scalp, not a rival". Defensible either way, which is why it is a note and not a fix: §8.5 says "the rival you never beat", and a draw is not a beating.
+
 ### Loop 8.7 — Retirement and the career card
 
 **Goal:** §8.5's full artifact.

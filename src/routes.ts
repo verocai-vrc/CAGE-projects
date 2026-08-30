@@ -88,9 +88,27 @@ interface RouteRule {
  */
 export interface RouteContext {
   hasAftermath: boolean;
+  /**
+   * Can a bout be accepted at all? (`career/offers.ts`'s `bookingBlock`.)
+   *
+   * Passed in rather than computed here for the same reason `SLATE_SIZE` is
+   * duplicated above: this module is a pure table over `CareerState` and stays
+   * free of content and career imports, and the answer depends on
+   * `balance.maxCareerFights`. `app.tsx` computes it and hands it in, exactly
+   * as it does `hasAftermath`.
+   *
+   * It gates `#/scout/:i` and NOT `#/offers`, which is the whole point:
+   * `#/offers` must stay reachable to say WHY there are no offers (§16.3 row
+   * 9's empty-state column), and the scouting screen must not, because its
+   * "Take this fight" button books a bout the slate has refused.
+   *
+   * Defaults to `true` so every existing caller — and every test that does not
+   * care — behaves exactly as before.
+   */
+  canBook: boolean;
 }
 
-export const emptyRouteContext: RouteContext = { hasAftermath: false };
+export const emptyRouteContext: RouteContext = { hasAftermath: false, canBook: true };
 
 /** A career exists once chargen (or a skip/daily roll) has committed a fighter. */
 function hasCareer(career: CareerState): boolean {
@@ -268,6 +286,12 @@ export function resolveRoute(
   if (route === SCOUT_ROUTE || route.startsWith(`${SCOUT_ROUTE}/`)) {
     const offers = ROUTES[OFFERS_ROUTE];
     if (!offers.legal(career, ctx)) return offers.fallback(career);
+    // A career that cannot be booked has nothing to scout, and the scouting
+    // screen's "Take this fight" would book the bout `#/offers` just refused.
+    // Sending it to the slate rather than to the hub is the same answer row 10
+    // gives a bad `:i`, for the same reason: the player asked about this
+    // slate, and the slate is where the explanation lives.
+    if (!ctx.canBook) return OFFERS_ROUTE;
     return parseScoutSlot(route) === null ? OFFERS_ROUTE : route;
   }
 

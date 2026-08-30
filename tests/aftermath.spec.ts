@@ -295,3 +295,62 @@ describe('the screen reads the report and not the career', () => {
     expect(code).toContain('career.purse');
   });
 });
+
+// --- Review finding: the gym offer was re-pitched after it was taken ---------
+//
+// `gymTaken` was component state, so leaving the aftermath for `#/ladder` and
+// pressing Back remounted the screen with it reset: the same gym pitched again,
+// at the same sign-on fee, with an "In the bank" figure already reduced by the
+// fee it was asking for. Clicking gave "You already train there."
+// (Measured in a browser: bank 58,525 -> 55,951, re-pitched, refused.)
+//
+// The fix derives it from `career.gymId`, which is the fact and survives the
+// remount. What is asserted here is the equivalence the screen now depends on:
+// the question it renders and the question `acceptGymMove` answers are the same
+// question, so they cannot fall out of step.
+describe('a taken gym move stays taken (review fix)', () => {
+  const someOffer = () =>
+    Array.from({ length: 40 }, (_, i) => gymMoveOffer(careerRng('rich-seed', 'gym', i), balance))
+      .find((o) => o !== null)!;
+
+  it('is answered by the career, not by how the screen got here', () => {
+    const offer = someOffer();
+    const before = baseCareer({ purse: 100_000 });
+    expect(before.gymId === offer.gym.id).toBe(false);
+
+    const result = acceptGymMove(before, offer);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // The predicate the screen renders on. A remount re-reads the career and
+    // gets the same answer; a `useState(false)` did not.
+    expect(result.career.gymId === offer.gym.id).toBe(true);
+  });
+
+  it('asks exactly the question the accept path refuses on', () => {
+    // If these two could disagree, the screen would show a live button that
+    // always refuses — which is what the player saw.
+    const offer = someOffer();
+    const moved = acceptGymMove(baseCareer({ purse: 100_000 }), offer);
+    if (!moved.ok) throw new Error('fixture did not move');
+
+    const second = acceptGymMove(moved.career, offer);
+    expect(second.ok).toBe(false);
+    if (second.ok) return;
+    expect(second.reason).toBe('already-there');
+    // The screen's `gymTaken` must be true in exactly the state the accept path
+    // calls 'already-there'.
+    expect(moved.career.gymId === offer.gym.id).toBe(true);
+  });
+
+  it('does not hold the answer in component state', () => {
+    // Structural: a `useState` for this is the bug, not an implementation
+    // detail. It is what did not survive the remount.
+    const src = readFileSync(
+      fileURLToPath(new URL('../src/ui/screens/AftermathScreen.tsx', import.meta.url)),
+      'utf8',
+    );
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+    expect(code).not.toMatch(/useState[^\n]*gymTaken|setGymTaken/);
+    expect(code).toContain('career.gymId === offer.gym.id');
+  });
+});

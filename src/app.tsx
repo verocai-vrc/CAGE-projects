@@ -3,6 +3,7 @@ import type { ComponentType } from 'preact';
 import { currentRoute, navigate, useHashRoute } from './router';
 import { HUB_ROUTE, LIFE_ROUTE, NEW_RUN_ROUTE, OFFERS_ROUTE, resolveRoute, SCOUT_ROUTE, TITLE_ROUTE } from './routes';
 import { useCageStore } from './state/store';
+import { bookingBlock } from './career/offers';
 import { FightScreen } from './ui/screens/FightScreen';
 import { CampScreen } from './ui/screens/CampScreen';
 import { LifeScreen } from './ui/screens/LifeScreen';
@@ -13,6 +14,11 @@ import { ChargenWrapper } from './ui/screens/ChargenWrapper';
 import { TitleScreen } from './ui/screens/TitleScreen';
 import { NewRunScreen } from './ui/screens/NewRunScreen';
 import { Sprite } from './ui/sprite/Sprite';
+// Aliased: `DeferredScreen`'s own local is called `Screen` (the component it
+// loaded), and the layout primitive needs a name that does not collide with it.
+import { Screen as Screens } from './ui/components/Screen';
+import { Sheet } from './ui/components/Sheet';
+import { Button } from './ui/components/Button';
 
 // Loop 6.12: `#/lab` and `#/kit` are not on any player's path — one is the
 // balance lab (DESIGN.md §10, a developer deliverable) and the other is the
@@ -66,24 +72,79 @@ const DEFERRED_SCREENS: Record<string, () => Promise<{ default: ComponentType }>
   '/scout': () => import('./ui/screens/ScoutScreen').then((m) => ({ default: m.ScoutScreen })),
 };
 
-/** Loads a deferred screen's chunk on first navigation to its route. Renders a
- *  bare status line while the chunk is in flight — these two routes are the only
- *  ones that can show one, and both are developer surfaces. */
+/**
+ * Loads a deferred screen's chunk on first navigation to its route.
+ *
+ * Five routes sit behind this now and three of them are on a player's path
+ * (`#/card`, `#/scout/:i`, `#/ladder`), so the loading and failure states are
+ * real screens in the File register with real back paths — not the bare status
+ * line this rendered while the only split routes were `#/lab` and `#/kit`.
+ */
 function DeferredScreen({ route }: { route: string }) {
   const [Screen, setScreen] = useState<ComponentType | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
     setScreen(null);
-    DEFERRED_SCREENS[route]().then((m) => {
-      if (live) setScreen(() => m.default);
-    });
+    setFailed(false);
+    DEFERRED_SCREENS[route]().then(
+      (m) => { if (live) setScreen(() => m.default); },
+      // THE DEAD END THIS CLOSES. The import had no rejection handler, so a
+      // chunk that failed to fetch left a bare unstyled `<p>Loading…</p>` — no
+      // register, no back path, ZERO controls on the page — plus an unhandled
+      // `TypeError: Failed to fetch dynamically imported module`. Measured by
+      // aborting the request in a browser.
+      //
+      // That was survivable while the only split routes were the two developer
+      // surfaces. Loop 8.6 put `#/scout/:i` and `#/ladder` behind this, both on
+      // a player's path, and §16.3's hard requirement is that EVERY screen has
+      // a named back path. A screen that fails to load is still a screen.
+      () => { if (live) setFailed(true); },
+    );
     return () => {
       live = false;
     };
   }, [route]);
 
-  if (!Screen) return <p aria-live="polite">Loading…</p>;
+  // One wrapper, two states. Both are real screens in the File register — the
+  // loading line used to render outside any `Screen` at all, which is why a
+  // failed fetch looked like a broken page rather than a screen with a problem.
+  // One wrapper, two states, and the back path comes from `Screen` itself —
+  // the same `back` prop every other screen in the game uses. The loading line
+  // used to render outside any `Screen` at all, which is why a failed fetch
+  // looked like a broken page rather than a screen with a problem.
+  if (failed || !Screen) {
+    return (
+      <Screens
+        register="file"
+        id={failed ? 'deferred-error' : 'deferred-loading'}
+        title={failed ? "That screen didn't load" : 'Loading'}
+        back={{ href: HUB_ROUTE, label: 'Career file' }}
+      >
+        {failed ? (
+          <Sheet>
+            <p>
+              This part of the game is fetched when you first open it, and the request
+              failed. Your career is safe — it is saved on this device, not in that file.
+            </p>
+            {/* A RELOAD, not a re-import, and the difference is measurable.
+                The first version bumped a counter in the effect's deps to call
+                `import()` again — and the browser never re-requested the file:
+                a failed module fetch is cached in the module map, so every
+                retry returned the same rejected promise. That made "Try again"
+                a control whose advice cannot work, which is the exact bug 8.5
+                found in "rest in camp" and 8.6 found in the ladder's empty
+                state. Reloading clears the module map, and the route rides in
+                the hash, so the player lands back where they were. */}
+            <Button variant="primary" onClick={() => window.location.reload()}>Try again</Button>
+          </Sheet>
+        ) : (
+          <p aria-live="polite">Loading…</p>
+        )}
+      </Screens>
+    );
+  }
   return <Screen />;
 }
 
@@ -105,6 +166,10 @@ function useResolvedRoute(): string {
   const stale = useHashRoute();
   const career = useCageStore((s) => s.career);
   const hasAftermath = useCageStore((s) => s.lastAftermath !== null);
+  // §16.3 row 9's two empty states, as a route precondition. Computed here
+  // rather than in routes.ts because it reads `balance` and routes.ts is a pure
+  // table over CareerState — the same reason `hasAftermath` is passed in.
+  const canBook = useCageStore((s) => bookingBlock(s.career) === null);
 
   // The race Loop 7.16 documented inside `FightScreen`, inherited here along
   // with the answer to it. `finishBout` clears `activeBout` and navigates to
@@ -121,7 +186,7 @@ function useResolvedRoute(): string {
   // fresher of the two sources it is choosing between.
   const requested = currentRoute() || stale;
 
-  const resolved = resolveRoute(career, requested, { hasAftermath });
+  const resolved = resolveRoute(career, requested, { hasAftermath, canBook });
 
   useEffect(() => {
     if (resolved === requested) return;

@@ -40,12 +40,13 @@
 // rather than overlooked: slot 0 of bout N is index `6N`, where the old code
 // used `N`. See `state/schema.ts` for why this does not cost anyone a career.
 
-import type { Fighter, WeightClass } from '../engine';
+import type { Fighter, Injury, WeightClass } from '../engine';
 import { archetypes, namePools, balance } from '../content';
 import { faceFromSeed, serializeFaceCode } from '../ui/portrait/faceCode';
 import { generateOpponent, offerQuality } from './matchmaking';
 import { generateGym, type Gym } from './gym';
 import { careerRng } from './seed';
+import type { CareerState } from '../state/store';
 
 /**
  * Six. §16.5's verification is "six scout cards side by side are
@@ -191,4 +192,58 @@ export function slateFor(input: SlateInput): Offer[] {
       ranking,
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Can this career be booked at all?
+// ---------------------------------------------------------------------------
+//
+// THE BUG THIS CLOSES. §16.3 row 9's two empty states — the fight cap and an
+// unhealed injury — lived in `OffersScreen`'s render and nowhere else. But
+// `ScoutScreen` derives the SAME slate independently, and its "Take this fight"
+// button calls `newActiveBout` directly, so `#/scout/3` booked a fight the
+// slate had just refused. A player reaches it without typing anything: scout an
+// opponent, fight, come back injured, press Back twice.
+//
+// Measured rather than argued: a career with a 25-fight record showed no
+// "Take the fight" on `#/offers` and booked a **26th fight** from `#/scout/3`,
+// past `maxCareerFights` — the cap `checkRetirement` depends on to end a run.
+//
+// The fix is not a second copy of the check in `ScoutScreen`. Two screens
+// asking the same question two ways is how this happened; a third would be the
+// same mistake with better odds. This is the one answer, and `resolveRoute`
+// consumes it so the illegal screen never mounts at all — §16.3's "the route is
+// derived, never trusted", which is the rule that already makes a bad `:i`
+// impossible rather than merely handled.
+
+/** Why no bout can be accepted, or null when one can. */
+export type BookingBlock =
+  | { reason: 'fight-cap'; fights: number }
+  | { reason: 'injury'; injury: Injury };
+
+/**
+ * The single decision behind both of §16.3 row 9's empty states.
+ *
+ * Pure and total. `null` means the slate is open; anything else is the reason
+ * it is not, in enough detail for a screen to say how long and what fixes it.
+ *
+ * The cap is checked FIRST because it is permanent and an injury is not: a
+ * fighter who is both at the cap and hurt should be told the run is over, not
+ * sent to camp to heal for a fight that will never be offered.
+ */
+export function bookingBlock(career: Pick<CareerState, 'player'>): BookingBlock | null {
+  const player = career.player;
+  if (player === null) return null;
+
+  const fights = player.record.wins + player.record.losses + player.record.draws;
+  if (fights >= balance.maxCareerFights) return { reason: 'fight-cap', fights };
+
+  // The worst carried injury, by how long it has left. A fighter with a hand
+  // and a rib is waiting on the rib, and naming the shorter one would
+  // understate the wait.
+  const injury = player.condition.injuries.reduce<Injury | null>(
+    (worst, next) => (worst === null || next.weeksRemaining > worst.weeksRemaining ? next : worst),
+    null,
+  );
+  return injury ? { reason: 'injury', injury } : null;
 }

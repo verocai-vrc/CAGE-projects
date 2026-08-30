@@ -17,10 +17,9 @@
 // derived on every render and stored nowhere. Only the accepted slot persists.
 
 import { balance } from '../../content';
-import type { Injury } from '../../engine/types';
 import { classifyCut } from '../../career/weightcut';
 import { sponsorPurseMultiplier } from '../../career/life';
-import { slateFor, SLATE_SIZE, type Offer } from '../../career/offers';
+import { bookingBlock, slateFor, SLATE_SIZE, type Offer } from '../../career/offers';
 import { newActiveBout } from '../../career/bout';
 import { useCageStore } from '../../state/store';
 import { navigate } from '../../router';
@@ -36,31 +35,24 @@ const OFFERS_BACK = { href: HUB_ROUTE, label: 'Career file' };
 /**
  * §16.3 row 9's "no offers (retired/injured) -> why, and what fixes it".
  *
- * BOTH HALVES ARE BUILT AS OF LOOP 8.6, and the story of the injury half is
- * worth keeping.
+ * BOTH HALVES ARE BUILT, and neither rule is written here.
  *
- * Loop 8.5 built exactly this gate and then REMOVED it. `Injury.weeksRemaining`
- * had been written once by `rollInjury` and decremented by nothing, anywhere,
- * since M4 — this screen was the first code ever to read the field — so an
- * injured fighter who followed the empty state's advice ("rest in camp") sat at
- * six weeks forever. That is a DEAD END, the one failure §16.3's "what fixes
- * it" column exists to prevent, and shipping a screen whose advice cannot work
- * is worse than not gating at all.
+ * The injury half has a history worth keeping. Loop 8.5 built it and then
+ * REMOVED it: `Injury.weeksRemaining` was written once by `rollInjury` and
+ * decremented by nothing, so an injured fighter told to "rest in camp" sat at
+ * six weeks forever — a dead end, which is the one failure this column exists
+ * to prevent. Loop 8.6 added the weekly tick to `resolveCampWeek`, so the
+ * advice works and the gate came back with it.
  *
- * Loop 8.6 adds the weekly tick to `resolveCampWeek`, so the advice is now
- * true: a camp week is one week off every carried injury, and an injury at zero
- * drops off the list. The gate comes back with it, in the same loop, because a
- * gate and the thing that clears it are one change.
+ * The review after 8.6 then found the gate was in the WRONG PLACE. It lived in
+ * this render and nowhere else, and `ScoutScreen` derives the same slate
+ * independently with its own "Take this fight" — so `#/scout/3` booked a bout
+ * this screen had just refused, including a 26th fight past `maxCareerFights`.
+ * Both rules now live in `bookingBlock` (career/offers.ts), `resolveRoute`
+ * consumes it so the scouting screen cannot mount while it is set, and this
+ * screen only renders the reason. Two screens asking the same question two
+ * ways is how the bypass happened.
  */
-function injuryBlocking(injuries: readonly Injury[]): Injury | null {
-  // The worst one, by how long it has left. A fighter with a hand and a rib is
-  // waiting on the rib, and naming the shorter one would understate the wait.
-  return injuries.reduce<Injury | null>(
-    (worst, injury) => (worst === null || injury.weeksRemaining > worst.weeksRemaining ? injury : worst),
-    null,
-  );
-}
-
 export function OffersScreen() {
   const career = useCageStore((s) => s.career);
   const updateCareer = useCageStore((s) => s.updateCareer);
@@ -69,12 +61,10 @@ export function OffersScreen() {
   // the one-frame guard Loop 8.1 documented rather than an empty state.
   if (!career.player) return null;
 
-  const totalFights =
-    career.player.record.wins + career.player.record.losses + career.player.record.draws;
-  const atCap = totalFights >= balance.maxCareerFights;
-  const injured = injuryBlocking(career.player.condition.injuries);
+  // The one decision, read rather than re-derived.
+  const block = bookingBlock(career);
 
-  const slate: Offer[] = atCap || injured ? [] : slateFor({
+  const slate: Offer[] = block ? [] : slateFor({
     careerSeed: career.seed,
     boutIndex: career.fightHistory.length,
     weightClass: career.player.weightClass,
@@ -107,10 +97,10 @@ export function OffersScreen() {
         <FormRow label="Would go in" value={classifyCut(career.weightCutProgress, balance)} prose />
       </Sheet>
 
-      {atCap && (
+      {block?.reason === 'fight-cap' && (
         <Sheet title="No offers">
           <p>
-            You have had {totalFights} professional fights. That is as many as a body takes;
+            You have had {block.fights} professional fights. That is as many as a body takes;
             the matchmaker has stopped calling and will not start again.
           </p>
           <p>Retire, and the card is yours to keep.</p>
@@ -120,12 +110,12 @@ export function OffersScreen() {
         </Sheet>
       )}
 
-      {!atCap && injured && (
+      {block?.reason === 'injury' && (
         <Sheet title="No offers">
           <p>
-            Nobody books a fighter with a {injured.bodyPart} that has not healed. The
-            matchmaker will call again when the medical clears — {injured.weeksRemaining}{' '}
-            {injured.weeksRemaining === 1 ? 'week' : 'weeks'} on the worst of it.
+            Nobody books a fighter with a {block.injury.bodyPart} that has not healed. The
+            matchmaker will call again when the medical clears — {block.injury.weeksRemaining}{' '}
+            {block.injury.weeksRemaining === 1 ? 'week' : 'weeks'} on the worst of it.
           </p>
           <p>
             A week in camp is a week off it, whatever you spend the energy on. Rest buys

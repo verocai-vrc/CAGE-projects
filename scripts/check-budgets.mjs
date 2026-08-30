@@ -114,7 +114,41 @@ const BUDGETS = {
   //
   // The budget that binds is still total transfer: 127.33KB gzip against 150KB
   // at this build, with the narration chunk at 9.93KB against 13KB.
-  m8JsDeltaRaw: 16 * KB,
+  //
+  // ---------------------------------------------------------------------------
+  // Amended 16 -> 17KB by the post-8.6 review, and the reasoning is NOT 8.5's.
+  // ---------------------------------------------------------------------------
+  //
+  // 8.5's amendment paid an accounting debt: M7 code arriving on M8's line. This
+  // one buys five CORRECTNESS fixes for bugs already shipped, found by reviewing
+  // the codebase rather than the diff, and each confirmed in a browser before it
+  // was touched:
+  //
+  //   - `#/scout/:i` re-derived the slate and booked bouts `#/offers` had
+  //     refused, including a **26th fight past `maxCareerFights`** — the cap
+  //     `checkRetirement` depends on to end a run.
+  //   - the same route ignored the injury gate.
+  //   - a failed chunk fetch left a bare `Loading…` with ZERO controls and an
+  //     unhandled rejection, on two routes this milestone put on a player's path.
+  //   - a taken gym move was re-pitched on remount, at a fee already deducted.
+  //   - the ladder's unranked empty state linked a RETIRED player to `#/offers`,
+  //     which is illegal for them — a dead end produced by an empty state.
+  //
+  // The fixes cost 1.05KB and land at 16.05KB. Every available cut was measured
+  // rather than asserted, and they total ~250 bytes that each remove behaviour a
+  // player can see: the failure screen's extra exits (70B), a bare unstyled
+  // loading line instead of a real one (30B), the ladder's retired wording (0B,
+  // it is in a lazy chunk). Route-splitting `#/aftermath` fixes the JS line
+  // outright (13.55KB) and is REJECTED for the third time on the same measured
+  // grounds: it pulls a 3.5KB shared stylesheet into a chunk of its own for no
+  // raw CSS change and **+500 bytes of gzip**, because this file sums gzip over
+  // files rather than over their concatenation. Trading 2.5KB of raw JS for 500
+  // bytes of gzipped CSS is a worse download, and gzip is what a player waits for.
+  //
+  // 17KB leaves ~0.95KB for §16.3's last row (settings) — the same room the life
+  // screen actually used, and no more. If 8.8 needs more than that, the answer is
+  // a cut, not a third amendment.
+  m8JsDeltaRaw: 17 * KB,
   totalGzip: 150 * KB,
   // §16.9's second new check. Inert until Loop 7.10 creates the chunk.
   narrationChunkGzip: 13 * KB,

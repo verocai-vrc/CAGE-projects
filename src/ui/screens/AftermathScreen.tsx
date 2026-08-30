@@ -92,7 +92,6 @@ export function AftermathScreen() {
   // The hand-back. Starts in Broadcast unless the player has asked for reduced
   // motion, in which case the end state IS the first frame (§15.7).
   const [filed, setFiled] = useState(() => prefersReducedMotion());
-  const [gymTaken, setGymTaken] = useState(false);
   const [gymRefusal, setGymRefusal] = useState<string | null>(null);
 
   useEffect(() => {
@@ -125,6 +124,24 @@ export function AftermathScreen() {
   const offer = report.gymOffer;
 
   /**
+   * Has the move already been taken?
+   *
+   * DERIVED from the career, not held in component state, and the difference is
+   * a bug the review caught. `gymTaken` was a `useState(false)`, so leaving for
+   * `#/ladder` and pressing Back remounted the screen with it reset — and the
+   * same gym was pitched again, at the same sign-on fee, with an "In the bank"
+   * figure already reduced by the fee it was asking for. Clicking then produced
+   * "You already train there." (Measured: bank 58,525 -> 55,951, re-pitched,
+   * refused.)
+   *
+   * `career.gymId` is the fact, it survives the remount because it is career
+   * state, and `acceptGymMove` refuses on exactly this comparison — so reading
+   * it here is the same question the accept path asks, rather than a second
+   * answer that can fall out of step with it.
+   */
+  const gymTaken = offer !== null && career.gymId === offer.gym.id;
+
+  /**
    * Take the move. `acceptGymMove` is pure and returns a refusal rather than
    * throwing, and §16.8 asks for "a reason surfaced rather than a dead button" —
    * so the button stays live and says why when it cannot be taken, which is the
@@ -138,7 +155,6 @@ export function AftermathScreen() {
       return;
     }
     setCareer(result.career);
-    setGymTaken(true);
   }
 
   return (
