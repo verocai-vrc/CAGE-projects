@@ -1,0 +1,86 @@
+[
+  {
+    "id": "groundEarly",
+    "tactics": [
+      "shootTakedowns",
+      "balanced"
+    ],
+    "defaults": {
+      "feetOffence": "shoot",
+      "feetDefence": "clinch",
+      "takedownTheirs": "sprawl",
+      "takedownYours": "drive",
+      "groundTop": "stayHeavy",
+      "groundBottom": "getUp",
+      "subTheirs": "defend",
+      "subYours": "tighten",
+      "hurtYou": "clinchUp",
+      "hurtThem": "swarm"
+    },
+    "fitsArchetypes": [
+      "wrestler"
+    ]
+  },
+  {
+    "id": "distance",
+    "tactics": [
+      "balanced"
+    ],
+    "defaults": {
+      "feetOffence": "counter",
+      "feetDefence": "slip",
+      "takedownTheirs": "sprawl",
+      "takedownYours": "abort",
+      "groundTop": "groundAndPound",
+      "groundBottom": "getUp",
+      "subTheirs": "scrambleOut",
+      "subYours": "tighten",
+      "hurtYou": "shell",
+      "hurtThem": "patient"
+    },
+    "fitsArchetypes": [
+      "allrounder"
+    ]
+  },
+  {
+    "id": "pressure",
+    "tactics": [
+      "pressPace"
+    ],
+    "defaults": {
+      "feetOffence": "pressure",
+      "feetDefence": "slip",
+      "takedownTheirs": "counterKnee",
+      "takedownYours": "drive",
+      "groundTop": "groundAndPound",
+      "groundBottom": "getUp",
+      "subTheirs": "scrambleOut",
+      "subYours": "tighten",
+      "hurtYou": "fireBack",
+      "hurtThem": "swarm"
+    },
+    "fitsArchetypes": [
+      "striker"
+    ]
+  },
+  {
+    "id": "counter",
+    "tactics": [
+      "protectLead",
+      "balanced"
+    ],
+    "defaults": {
+      "feetOffence": "counter",
+      "feetDefence": "slip",
+      "takedownTheirs": "sprawl",
+      "takedownYours": "abort",
+      "groundTop": "stayHeavy",
+      "groundBottom": "tieUp",
+      "subTheirs": "defend",
+      "subYours": "tighten",
+      "hurtYou": "shell",
+      "hurtThem": "patient"
+    },
+    "fitsArchetypes": []
+  }
+]

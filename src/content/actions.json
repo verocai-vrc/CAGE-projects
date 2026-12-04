@@ -1,0 +1,400 @@
+[
+  {
+    "id": "pressure",
+    "situation": "feetOffence",
+    "gesture": "tap",
+    "pillar": "striking",
+    "base": 0,
+    "onSuccess": {
+      "ticks": 8,
+      "ownStriking": 12,
+      "drain": 0.15
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownStriking": 4,
+      "ownDefence": -6,
+      "drain": 0.15
+    }
+  },
+  {
+    "id": "counter",
+    "situation": "feetOffence",
+    "gesture": "swipe",
+    "pillar": "striking",
+    "base": 0,
+    "onSuccess": {
+      "ticks": 8,
+      "ownDefence": 10,
+      "ownStriking": 4
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownDefence": -4
+    }
+  },
+  {
+    "id": "shoot",
+    "situation": "feetOffence",
+    "gesture": "hold",
+    "pillar": "grappling",
+    "base": 0,
+    "immediate": "takedown",
+    "onSuccess": {
+      "ticks": 8
+    },
+    "onFail": {
+      "ticks": 8,
+      "drain": 0.1
+    }
+  },
+  {
+    "id": "slip",
+    "situation": "feetDefence",
+    "gesture": "swipe",
+    "pillar": "striking",
+    "base": 0,
+    "onSuccess": {
+      "ticks": 8,
+      "ownDefence": 10,
+      "ownStriking": 4
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownDefence": -6
+    }
+  },
+  {
+    "id": "cover",
+    "situation": "feetDefence",
+    "gesture": "hold",
+    "pillar": "durability",
+    "base": 4,
+    "onSuccess": {
+      "ticks": 8,
+      "ownDefence": 14,
+      "ownStriking": -8
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownDefence": 6,
+      "ownStriking": -8
+    }
+  },
+  {
+    "id": "clinch",
+    "situation": "feetDefence",
+    "gesture": "tap",
+    "pillar": "grappling",
+    "base": 0,
+    "onSuccess": {
+      "ticks": 8,
+      "ownStriking": -10,
+      "ownDefence": 10,
+      "takedownChance": 0.08
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownDefence": -4
+    }
+  },
+  {
+    "id": "sprawl",
+    "situation": "takedownTheirs",
+    "gesture": "swipe",
+    "pillar": "grappling",
+    "base": 6,
+    "immediate": "defendTakedown",
+    "onSuccess": {
+      "ticks": 8
+    },
+    "onFail": {
+      "ticks": 8
+    }
+  },
+  {
+    "id": "counterKnee",
+    "situation": "takedownTheirs",
+    "gesture": "tap",
+    "pillar": "striking",
+    "base": -4,
+    "immediate": "defendTakedown",
+    "strikeOnSuccess": true,
+    "onSuccess": {
+      "ticks": 8,
+      "power": 1.2
+    },
+    "onFail": {
+      "ticks": 8,
+      "drain": 0.1
+    }
+  },
+  {
+    "id": "drive",
+    "situation": "takedownYours",
+    "gesture": "mash",
+    "pillar": "grappling",
+    "base": 6,
+    "immediate": "takedown",
+    "onSuccess": {
+      "ticks": 8
+    },
+    "onFail": {
+      "ticks": 8,
+      "drain": 0.15
+    }
+  },
+  {
+    "id": "abort",
+    "situation": "takedownYours",
+    "gesture": "none",
+    "pillar": "grappling",
+    "base": 0,
+    "immediate": "abandon",
+    "onSuccess": {
+      "ticks": 8
+    },
+    "onFail": {
+      "ticks": 8
+    }
+  },
+  {
+    "id": "groundAndPound",
+    "situation": "groundTop",
+    "gesture": "mash",
+    "pillar": "striking",
+    "base": 0,
+    "onSuccess": {
+      "ticks": 8,
+      "groundStriking": 12,
+      "control": -6
+    },
+    "onFail": {
+      "ticks": 8,
+      "groundStriking": 4,
+      "control": -10
+    }
+  },
+  {
+    "id": "hunt",
+    "situation": "groundTop",
+    "gesture": "hold",
+    "pillar": "grappling",
+    "base": 0,
+    "immediate": "sub",
+    "onSuccess": {
+      "ticks": 8
+    },
+    "onFail": {
+      "ticks": 8,
+      "control": -8
+    }
+  },
+  {
+    "id": "stayHeavy",
+    "situation": "groundTop",
+    "gesture": "tap",
+    "pillar": "grappling",
+    "base": 4,
+    "onSuccess": {
+      "ticks": 8,
+      "control": 10,
+      "groundStriking": -6
+    },
+    "onFail": {
+      "ticks": 8,
+      "control": 4,
+      "groundStriking": -6
+    }
+  },
+  {
+    "id": "getUp",
+    "situation": "groundBottom",
+    "gesture": "mash",
+    "pillar": "grappling",
+    "base": 4,
+    "immediate": "escape",
+    "onSuccess": {
+      "ticks": 8
+    },
+    "onFail": {
+      "ticks": 8,
+      "drain": 0.15
+    }
+  },
+  {
+    "id": "tieUp",
+    "situation": "groundBottom",
+    "gesture": "hold",
+    "pillar": "grappling",
+    "base": 4,
+    "onSuccess": {
+      "ticks": 8,
+      "ownDefence": 12,
+      "escape": -4
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownDefence": 4
+    }
+  },
+  {
+    "id": "subFromGuard",
+    "situation": "groundBottom",
+    "gesture": "tap",
+    "pillar": "grappling",
+    "base": -10,
+    "immediate": "sub",
+    "onSuccess": {
+      "ticks": 8
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownDefence": -6
+    }
+  },
+  {
+    "id": "defend",
+    "situation": "subTheirs",
+    "gesture": "hold",
+    "pillar": "grappling",
+    "base": 6,
+    "immediate": "defendSub",
+    "onSuccess": {
+      "ticks": 8
+    },
+    "onFail": {
+      "ticks": 8
+    }
+  },
+  {
+    "id": "scrambleOut",
+    "situation": "subTheirs",
+    "gesture": "mash",
+    "pillar": "grappling",
+    "base": 0,
+    "immediate": "defendSub",
+    "standOnSuccess": true,
+    "onSuccess": {
+      "ticks": 8
+    },
+    "onFail": {
+      "ticks": 8,
+      "drain": 0.1
+    }
+  },
+  {
+    "id": "tighten",
+    "situation": "subYours",
+    "gesture": "hold",
+    "pillar": "grappling",
+    "base": 4,
+    "immediate": "sub",
+    "onSuccess": {
+      "ticks": 8
+    },
+    "onFail": {
+      "ticks": 8
+    }
+  },
+  {
+    "id": "release",
+    "situation": "subYours",
+    "gesture": "none",
+    "pillar": "grappling",
+    "base": 0,
+    "immediate": "abandon",
+    "onSuccess": {
+      "ticks": 8,
+      "control": 4
+    },
+    "onFail": {
+      "ticks": 8
+    }
+  },
+  {
+    "id": "shell",
+    "situation": "hurtYou",
+    "gesture": "hold",
+    "pillar": "durability",
+    "base": 6,
+    "onSuccess": {
+      "ticks": 16,
+      "ownDefence": 16,
+      "ownStriking": -10
+    },
+    "onFail": {
+      "ticks": 16,
+      "ownDefence": 6,
+      "ownStriking": -10
+    }
+  },
+  {
+    "id": "clinchUp",
+    "situation": "hurtYou",
+    "gesture": "tap",
+    "pillar": "grappling",
+    "base": 0,
+    "onSuccess": {
+      "ticks": 16,
+      "ownStriking": -12,
+      "ownDefence": 12,
+      "drain": -0.1
+    },
+    "onFail": {
+      "ticks": 16,
+      "ownDefence": -4
+    }
+  },
+  {
+    "id": "fireBack",
+    "situation": "hurtYou",
+    "gesture": "tap",
+    "pillar": "striking",
+    "base": -4,
+    "onSuccess": {
+      "ticks": 16,
+      "ownStriking": 12,
+      "power": 1.15,
+      "ownDefence": -10
+    },
+    "onFail": {
+      "ticks": 16,
+      "ownDefence": -14
+    }
+  },
+  {
+    "id": "swarm",
+    "situation": "hurtThem",
+    "gesture": "mash",
+    "pillar": "striking",
+    "base": 0,
+    "onSuccess": {
+      "ticks": 8,
+      "ownStriking": 14,
+      "power": 1.3,
+      "drain": 0.3
+    },
+    "onFail": {
+      "ticks": 8,
+      "ownStriking": 6,
+      "ownDefence": -8,
+      "drain": 0.3
+    }
+  },
+  {
+    "id": "patient",
+    "situation": "hurtThem",
+    "gesture": "tap",
+    "pillar": "striking",
+    "base": 4,
+    "onSuccess": {
+      "ticks": 8,
+      "ownStriking": 4,
+      "power": 1.1
+    },
+    "onFail": {
+      "ticks": 8
+    }
+  }
+]

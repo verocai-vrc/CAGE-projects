@@ -87,6 +87,43 @@ export interface Origin {
 
 export type TacticId = 'pressPace' | 'shootTakedowns' | 'protectLead' | 'headhunt' | 'balanced';
 
+// Fight-night decision prompts: the situation/action vocabulary (Loop 9.6).
+export type PromptSituation = 'feetOffence' | 'feetDefence' | 'takedownTheirs' | 'takedownYours'
+  | 'groundTop' | 'groundBottom' | 'subTheirs' | 'subYours' | 'hurtYou' | 'hurtThem';
+export type Gesture = 'tap' | 'swipe' | 'hold' | 'mash' | 'none';
+export type GamePlanId = 'groundEarly' | 'distance' | 'pressure' | 'counter';
+export type Immediate = 'takedown' | 'defendTakedown' | 'escape' | 'sub' | 'defendSub' | 'abandon';
+/** Window modifiers; every field belongs to the acting side. */
+export interface WindowMods {
+  ticks: number;
+  ownStriking?: number; // adds to its strikes
+  ownDefence?: number; // adds to its striking defence (standing and ground)
+  power?: number; // multiplies its power
+  drain?: number; // adds to its per-tick stamina drain
+  takedownChance?: number; // overrides its per-tick takedown chance
+  groundStriking?: number; // adds to its strikes from top
+  control?: number; // resists the opponent's escapes while it is on top
+  escape?: number; // adds to its own escapes from bottom
+}
+export interface ActionDef {
+  id: string;
+  situation: PromptSituation;
+  gesture: Gesture;
+  pillar: Pillar;
+  base: number;
+  immediate?: Immediate;
+  strikeOnSuccess?: true;
+  standOnSuccess?: true;
+  onSuccess: WindowMods;
+  onFail: WindowMods;
+}
+export interface GamePlan {
+  id: GamePlanId;
+  tactics: TacticId[]; // per round; the last entry repeats
+  defaults: Record<PromptSituation, string>;
+  fitsArchetypes: string[];
+}
+
 // Fight-week cut quality (weightcut.ts resolves this into a cutPenalty).
 // Camp-long diet/hydration management that produces this classification is
 // M4 (Loop 4.2); for M1-M3 it's supplied directly.

@@ -9,6 +9,8 @@ import {
   NicknameContentSchema,
   GymContentSchema,
   CoachContentSchema,
+  ActionCatalogSchema,
+  GamePlansSchema,
 } from '../state/schema';
 import { loadContent } from './load';
 import balanceRaw from './balance.json';
@@ -24,6 +26,8 @@ import namesPolandRaw from './names/poland.json';
 import nicknamesRaw from './names/nicknames.json';
 import gymsRaw from './gyms.json';
 import coachesRaw from './coaches.json';
+import actionsRaw from './actions.json';
+import plansRaw from './plans.json';
 
 export const balance = loadContent('balance.json', balanceRaw, BalanceSchema);
 export const attributeMeta = loadContent('attributes.json', attributesRaw, z.array(AttributeMetaSchema));
@@ -46,3 +50,5 @@ export const namePools = Object.freeze(
 export const nicknames = loadContent('names/nicknames.json', nicknamesRaw, NicknameContentSchema);
 export const gymContent = loadContent('gyms.json', gymsRaw, GymContentSchema);
 export const coachContent = loadContent('coaches.json', coachesRaw, CoachContentSchema);
+export const actions = loadContent('actions.json', actionsRaw, ActionCatalogSchema);
+export const gamePlans = loadContent('plans.json', plansRaw, GamePlansSchema);

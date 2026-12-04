@@ -588,3 +588,50 @@ export const BalanceSchema = z.object({
   weightCutGainPerEnergy: z.number().min(0),
   cutQualityThreshold: z.number().min(0).max(100),
 });
+
+export const PromptSituationSchema = z.enum([
+  'feetOffence', 'feetDefence', 'takedownTheirs', 'takedownYours',
+  'groundTop', 'groundBottom', 'subTheirs', 'subYours', 'hurtYou', 'hurtThem',
+]);
+
+export const WindowModsSchema = z.object({
+  ticks: z.number().int().positive(),
+  ownStriking: z.number().optional(),
+  ownDefence: z.number().optional(),
+  power: z.number().positive().optional(),
+  drain: z.number().optional(),
+  takedownChance: z.number().min(0).max(1).optional(),
+  groundStriking: z.number().optional(),
+  control: z.number().optional(),
+  escape: z.number().optional(),
+}).strict();
+
+export const ActionDefSchema = z.object({
+  id: z.string().min(1),
+  situation: PromptSituationSchema,
+  gesture: z.enum(['tap', 'swipe', 'hold', 'mash', 'none']),
+  pillar: z.enum(['striking', 'grappling', 'durability', 'mind']),
+  base: z.number(),
+  immediate: z.enum(['takedown', 'defendTakedown', 'escape', 'sub', 'defendSub', 'abandon']).optional(),
+  strikeOnSuccess: z.literal(true).optional(),
+  standOnSuccess: z.literal(true).optional(),
+  onSuccess: WindowModsSchema,
+  onFail: WindowModsSchema,
+}).strict();
+
+export const ActionCatalogSchema = z.array(ActionDefSchema).min(1);
+
+export const GamePlanSchema = z.object({
+  id: z.enum(['groundEarly', 'distance', 'pressure', 'counter']),
+  tactics: z.array(TacticIdSchema).min(1),
+  defaults: z.object({
+    feetOffence: z.string().min(1), feetDefence: z.string().min(1),
+    takedownTheirs: z.string().min(1), takedownYours: z.string().min(1),
+    groundTop: z.string().min(1), groundBottom: z.string().min(1),
+    subTheirs: z.string().min(1), subYours: z.string().min(1),
+    hurtYou: z.string().min(1), hurtThem: z.string().min(1),
+  }).strict(),
+  fitsArchetypes: z.array(z.string().min(1)),
+}).strict();
+
+export const GamePlansSchema = z.array(GamePlanSchema).length(4);
