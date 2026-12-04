@@ -93,9 +93,9 @@ function observeVariants(): { observed: Set<string>; events: number } {
   for (let n = 0; n < BOUTS; n++) {
     const a = fighterFromArchetype('a', archetypeIds[n % archetypeIds.length]);
     const b = fighterFromArchetype('b', archetypeIds[(n * 7 + 3) % archetypeIds.length]);
-    // Loop 9.8: no archetype's stock power lands a strike of cutMinDamage, so a
-    // quarter of the sample are hard hitters — a developed career fighter —
-    // or `cut` and `cutWork` would never be observed.
+    // Loop 9.8: a quarter of the sample are hard hitters — a developed career
+    // fighter. Since Loop 9.9 stock fighters can be cut too, but well under
+    // once a bout, so the hard hitters keep `cut` and `cutWork` well observed.
     if (n % 4 === 3) {
       a.attributes.power = 95;
       b.attributes.power = 95;

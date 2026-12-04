@@ -86,8 +86,19 @@ function seedWithCutAtRound2(level: number): number {
 }
 
 describe('cuts (Loop 9.8)', () => {
-  it('the heavy sample actually contains cuts', () => {
-    expect(sample.reduce((sum, result) => sum + cutEvents(result).length, 0)).toBeGreaterThan(20);
+  it('the heavy sample actually contains cuts, at about cutChance per qualifying strike', () => {
+    // Every landed strike of a power-95 headhunter clears cutMinDamage, so
+    // each one draws for a cut. Draws at the cap (level 3) cannot cut, which
+    // only pulls the ratio down a little.
+    let cuts = 0;
+    let qualifying = 0;
+    for (const result of sample) {
+      cuts += cutEvents(result).length;
+      qualifying += result.events.filter((event) => event.t === 'strike' && event.damage >= balance.cutMinDamage).length;
+    }
+    expect(cuts).toBeGreaterThan(100);
+    expect(cuts / qualifying).toBeGreaterThan(balance.cutChance * 0.6);
+    expect(cuts / qualifying).toBeLessThan(balance.cutChance * 1.4);
   });
 
   it('a cut follows a landed strike of damage >= cutMinDamage by the other fighter', () => {
@@ -106,12 +117,48 @@ describe('cuts (Loop 9.8)', () => {
   });
 
   it('light hitters, whose strikes never reach cutMinDamage, are never cut', () => {
+    // Power 30 lands 0.84 a strike, 1.09 at the biggest power window (swarm,
+    // 1.3) — under cutMinDamage. The bound is checked, not assumed.
+    let strikes = 0;
     for (let seed = 0; seed < 200; seed++) {
-      const result = simulateFight(fighter('a', 'wrestler'), fighter('b', 'allrounder'), {}, mulberry32(seed));
-      const maxDamage = Math.max(0, ...result.events.map((event) => (event.t === 'strike' ? event.damage : 0)));
-      expect(maxDamage).toBeLessThan(balance.cutMinDamage);
+      const result = simulateFight(fighter('a', 'wrestler', 30), fighter('b', 'allrounder', 30), {}, mulberry32(seed));
+      const damages = result.events.flatMap((event) => (event.t === 'strike' ? [event.damage] : []));
+      strikes += damages.length;
+      expect(Math.max(0, ...damages)).toBeLessThan(balance.cutMinDamage);
       expect(cutEvents(result)).toEqual([]);
     }
+    expect(strikes).toBeGreaterThan(1000);
+  });
+
+  it('the threshold is live for stock fighters: a stock striker lands strikes on both sides of cutMinDamage', () => {
+    // Stock power 48 x baseStrikeDamage clears the threshold; a wrestler's 38
+    // does not without a power window. If a retune moves cutMinDamage out of
+    // the stock range, cuts go back to never happening (the Loop 9.8 finding).
+    const damages = Array.from({ length: 50 }, (_, seed) =>
+      simulateFight(fighter('a', 'striker'), fighter('b', 'wrestler'), {}, mulberry32(seed)),
+    ).flatMap((result) => result.events.flatMap((event) => (event.t === 'strike' ? [event.damage] : [])));
+    expect(damages.some((damage) => damage >= balance.cutMinDamage)).toBe(true);
+    expect(damages.some((damage) => damage < balance.cutMinDamage)).toBe(true);
+  });
+
+  it('a stock 3-round main event between stock archetypes averages 0.3-1.0 cuts in total', () => {
+    // Loop 9.9 (controller ruling): every ordered pairing of the stock
+    // archetypes, no corner calls, a fixed seeded sample.
+    const ids = archetypes.map((entry) => entry.id);
+    let bouts = 0;
+    let cuts = 0;
+    for (const idA of ids) {
+      for (const idB of ids) {
+        for (let seed = 0; seed < 300; seed++) {
+          const result = simulateFight(fighter('a', idA), fighter('b', idB), {}, mulberry32(70_000 + seed), { tier: 'main' });
+          cuts += cutEvents(result).length;
+          bouts++;
+        }
+      }
+    }
+    const perBout = cuts / bouts;
+    expect(perBout).toBeGreaterThanOrEqual(0.3);
+    expect(perBout).toBeLessThanOrEqual(1.0);
   });
 
   it('each cut raises the level by exactly one and it never exceeds 3', () => {

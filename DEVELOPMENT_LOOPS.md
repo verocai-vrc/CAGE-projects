@@ -1388,6 +1388,29 @@ M9 has a task-level plan: `docs/superpowers/plans/2026-12-04-m9-fight-night.md`.
 **Verify:** M1 gates with auto prompts; neutrality 47–53%; perfect play ≤ 75% and worst ≥ 25% between equals; perfect play ≤ 40% against +15.
 **Exit artifact:** the anti-goal "reflexes beat stats" is a failing test, not a hope.
 
+**Outcome (every gate green; data-only retune).** Gates are measured mirrored with auto prompts, N = 4000 per cell, fixed seeds (`tests/lab.spec.ts`); the weakness rows are `tests/weakness.spec.ts` at N = 3000, also mirrored now.
+
+| Gate | Band | Before (after 9.8) | After |
+|---|---|---|---|
+| Field average, striker / wrestler / all-rounder | ≤ 60% | 32.9 / **73.4** / 41.6 | 51.8 / 50.3 / 45.6 |
+| Wrestler vs striker | 35–65% | **86.2%** | 59.4% |
+| Finish rate (KO+TKO, SUB) | 55–85% (>5%, >5%) | 71.4% (44.6, 26.8) | 67.9% (52.7, 15.3) |
+| Neutrality: side a, auto, mirrored | 47–53% | 50.2% | 51.7% |
+| Perfect play, equals (striker / wrestler / all-rounder) | ≤ 75% | 58.7 / 60.5 / 52.3 | 56.5 / 60.4 / 51.5 |
+| Worst play, equals | ≥ 25% | 47.0 / 46.1 / 43.2 | 46.0 / 46.9 / 44.6 |
+| Perfect play vs +15 | ≤ 40% | 12.4 / 5.4 / 3.6 | 10.8 / 9.3 / 7.4 |
+| Weakness field average (max) | ≤ 60% | **73.7%** | 51.3% |
+| Weakness wrestler vs striker | 35–65% | **86.5%** | 58.4% |
+| Cuts per stock main event (`tests/cuts.spec.ts`) | 0.3–1.0 | 0.00 | 0.67 |
+
+Tuned (balance.json unless noted): `k` 13 → 19, `takedownAttemptChance` 0.04 → 0.03, `takedownAttemptChanceAggressive` 0.15 → 0.065, `submissionAttemptChance` 0.013 → 0.016, `pressPaceStrikingBonus` 20 → 6, `pressPaceStaminaDrainBonus` 0.15 → 0.06, `cutMinDamage` 3 → 1.2, `cutChance` 0.05 → 0.012; actions.json `counterKnee.base` −4 → 4. No engine code changed.
+
+- **The plans, not the prompts, broke the matchup.** Loop 9.7 gave the wrestler `shootTakedowns` in round 1 (0.15 a tick) and the striker `pressPace` every round (0.15 drain). A takedown against a 23-grappling striker lands every time, so the bout went to the mat and stayed there. Knocking the prompts out entirely (budget 0) moved wrestler-vs-striker by about 6 points; the two tactic rates moved it by about 20. Exchange-level numbers (`shoot`'s base, `stayHeavy`'s control window, `promptSubBonus`) each measured under a point.
+- **`k` was needed.** With every other lever tuned, `k` 13 leaves wrestler vs striker at ~70%. Appendix A says to tune `k` against lab data; at 19 a +15 opponent still beats perfect play ~90% of the time, so stats still lead.
+- **Skill tilts, and only a little.** Perfect minus worst is 7–14 points between equals, far inside the 75/25 gates — room for Loop 9.10 if gestures should matter more. Decision swing between equals is 0–6 points per situation (`#/lab`), reported, not gated.
+- **Several older tests are single-seed samples, and the retune had to pass them as they stand:** the corner's "first seed that reaches round 2 diverges", the title-tier "a decision in 300 striker-vs-wrestler bouts" (title bouts almost never go the distance: stamina is gone by round 4), the 60-bout prompt sample needing a `groundBottom`, and reachability's rarest variant (`prompt:subYours:success:played`, seen 1–4 times in 3,000). Each flips on small changes; none was loosened.
+- **Canaries updated to the new balance, not deleted:** "light hitters never cut" now uses power 30 (below `cutMinDamage` even at the biggest power window) and a new test checks a stock striker lands strikes on both sides of the threshold; the heavy sample checks cuts per qualifying strike ≈ `cutChance`; the prompt sample's `self.cut` is a valid level rather than 0; `content.spec` pins `k` at 19.
+
 ### Loop 9.10 — Gesture difficulty and scoring *(Task 11)*
 **Goal:** training is felt in your hands.
 **Build:** `qteSpec` driven by attributes and state (stamina, hurt, cut, first time); scoring for tap, swipe, hold and mash.

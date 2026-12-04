@@ -277,7 +277,10 @@ describe('prompts in the engine (Loop 9.7)', () => {
 
     for (const result of AUTO) {
       for (const { event } of promptsOf(result)) {
-        expect(event.self.cut).toBe(0);
+        // Loop 9.9: stock fighters can be cut now; tests/cuts.spec.ts checks
+        // the level against the replayed log. Here: always a valid level.
+        expect(event.self.cut).toBeGreaterThanOrEqual(0);
+        expect(event.self.cut).toBeLessThanOrEqual(3);
         expect(event.self.stamina).toBeGreaterThanOrEqual(0);
         expect(event.self.stamina).toBeLessThanOrEqual(100);
         if (event.situation === 'hurtYou') expect(event.self.hurt).toBe(true);

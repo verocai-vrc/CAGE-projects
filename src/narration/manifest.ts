@@ -92,9 +92,10 @@ export function eventVariant(event: VariantSource): string {
  *   corner tactics supplied".
  *
  *   `cut` and `cutWork` — Loop 9.8. A cut needs a landed strike of at least
- *   balance.cutMinDamage, which no archetype's stock power reaches (it takes
- *   power x tactic x window multipliers >= ~107), so the reachability sample
- *   includes hard-hitting fighters, and records cut work in its played half.
+ *   balance.cutMinDamage. Loop 9.9 retuned it so stock bouts average well
+ *   under one cut, and `cutWork` (automatic only from level 2) stays rare, so
+ *   the reachability sample still includes hard-hitting fighters, and records
+ *   cut work in its played half.
  */
 export const REACHABLE_EVENT_VARIANTS: readonly string[] = Object.freeze([
   'checkEnd:winner=a',

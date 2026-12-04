@@ -117,7 +117,7 @@
     "situation": "takedownTheirs",
     "gesture": "tap",
     "pillar": "striking",
-    "base": -4,
+    "base": 4,
     "immediate": "defendTakedown",
     "strikeOnSuccess": true,
     "onSuccess": {

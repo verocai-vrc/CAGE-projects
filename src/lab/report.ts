@@ -51,6 +51,43 @@
 // from zero, so the slope of the logistic there is not the binding constraint.
 // It stays at 6 rather than being changed for the sake of the sweep.
 
+// Loop 9.9 retune (spec M9-F), after Loop 9.7's prompts and game plans moved
+// the balance. Gates measured mirrored with auto prompts, N=4000 per
+// orientation, fixed seeds (tests/lab.spec.ts); weakness rows at N=3000
+// (tests/weakness.spec.ts):
+//
+//                                      before (9.8)        after
+//   field avg striker/wrestler/allr.   32.9/73.4/41.6      51.8/50.3/45.6
+//   wrestler vs striker (mirrored)     86.2%               59.4%
+//   finish / KO+TKO / SUB              71.4 / 44.6 / 26.8  67.9 / 52.7 / 15.3
+//   side a, mirrored (neutrality)      50.2%               51.7%
+//   weakness field avg (max)           73.7%               51.3%
+//   weakness wrestler vs striker       86.5%               58.4%
+//   perfect, equals (str/wr/allr)      58.7/60.5/52.3      56.5/60.4/51.5
+//   worst, equals                      47.0/46.1/43.2      46.0/46.9/44.6
+//   perfect vs +15                     12.4/5.4/3.6        10.8/9.3/7.4
+//   cuts per stock main event          0.00                0.67
+//
+//   k                                  13 -> 19
+//   takedownAttemptChance              0.04 -> 0.03
+//   takedownAttemptChanceAggressive    0.15 -> 0.065
+//   submissionAttemptChance            0.013 -> 0.016
+//   pressPaceStrikingBonus             20 -> 6
+//   pressPaceStaminaDrainBonus         0.15 -> 0.06
+//   cutMinDamage / cutChance           3 / 0.05 -> 1.2 / 0.012
+//   actions.json counterKnee.base      -4 -> 4
+//
+// What moved it: the plans gave the wrestler shootTakedowns in round 1 at
+// 0.15 a tick against a striker on pressPace's 0.15 drain, and a takedown
+// against a 23-grappling striker succeeds every time, so the bout was decided
+// on the mat. The two tactic rates carried most of it; k carried the rest
+// (at k 13 with everything else tuned, wrestler vs striker stays at ~70%).
+// Exchange-level numbers (shoot base, stayHeavy's control, promptSubBonus)
+// measured at under a point each and were left alone. Skill swing (perfect
+// minus worst) is 7-14 points between equals, well inside the 75/25 gates;
+// decision swing between equals is 0-6 points per situation (reported on
+// #/lab, not gated).
+
 import type { SimFightRecord } from './simulate';
 import { simulateStaminaCurve } from '../engine/round';
 import { archetypes, balance } from '../content';
@@ -138,4 +175,96 @@ export function buildStaminaFadeCurves(ticks = 60): Record<string, number[]> {
     curves[archetype.id] = simulateStaminaCurve(archetype.attributes.cardio, balance, ticks);
   }
   return curves;
+}
+
+// --- Loop 9.9: prompt policies (spec M9-F) ------------------------------------
+
+/** Side a's win rate over a batch (draws count as not-wins). */
+export function sideAWinRate(records: SimFightRecord[]): number {
+  if (records.length === 0) return 0;
+  return records.filter((r) => r.winner === 'a').length / records.length;
+}
+
+/** Cut events per bout over a batch. */
+export function cutsPerBout(records: SimFightRecord[]): number {
+  if (records.length === 0) return 0;
+  return records.reduce((sum, r) => sum + r.cuts, 0) / records.length;
+}
+
+export interface SkillSwingRow {
+  /** Side a's and side b's archetypes, and side b's attribute boost. */
+  archetypeA: string;
+  archetypeB: string;
+  boost: number;
+  /** Side a's win rate under each policy; null when the batch did not run it. */
+  auto: number | null;
+  perfect: number | null;
+  worst: number | null;
+  /** perfect - worst: how far gesture skill alone moves the bout. */
+  swing: number | null;
+}
+
+/**
+ * How much gesture skill moves a bout: side a's win rate at auto, perfect and
+ * worst play, per (side a, side b, boost) cell. Records that carry an action
+ * override are decision measurements and are left out. Gated (tests/lab.spec.ts).
+ */
+export function skillSwing(records: SimFightRecord[]): SkillSwingRow[] {
+  const cells = new Map<string, SimFightRecord[]>();
+  for (const r of records) {
+    if (r.override) continue;
+    const key = `${r.archetypeA}|${r.archetypeB}|${r.boost}`;
+    const cell = cells.get(key);
+    if (cell) cell.push(r);
+    else cells.set(key, [r]);
+  }
+  return [...cells.values()].map((cell) => {
+    const rate = (policy: SimFightRecord['policy']) => {
+      const subset = cell.filter((r) => r.policy === policy);
+      return subset.length > 0 ? sideAWinRate(subset) : null;
+    };
+    const auto = rate('auto');
+    const perfect = rate('perfect');
+    const worst = rate('worst');
+    return {
+      archetypeA: cell[0].archetypeA,
+      archetypeB: cell[0].archetypeB,
+      boost: cell[0].boost,
+      auto,
+      perfect,
+      worst,
+      swing: perfect !== null && worst !== null ? perfect - worst : null,
+    };
+  });
+}
+
+export interface DecisionSwingRow {
+  situation: string;
+  /** Side a's win rate when it always plays this action in the situation. */
+  winRateByAction: Record<string, number>;
+  /** Best action's win rate minus the worst's. */
+  swing: number;
+}
+
+/**
+ * How much the CHOICE of action moves a bout: for each situation, side a's win
+ * rate when it always plays each action there (everything else auto). Reported
+ * on #/lab, deliberately not gated — decisions are meant to matter (spec M9-F, G2).
+ */
+export function decisionSwing(records: SimFightRecord[]): DecisionSwingRow[] {
+  const bySituation = new Map<string, Map<string, SimFightRecord[]>>();
+  for (const r of records) {
+    if (!r.override) continue;
+    const actions = bySituation.get(r.override.situation) ?? new Map<string, SimFightRecord[]>();
+    bySituation.set(r.override.situation, actions);
+    const list = actions.get(r.override.action);
+    if (list) list.push(r);
+    else actions.set(r.override.action, [r]);
+  }
+  return [...bySituation.entries()].map(([situation, actions]) => {
+    const winRateByAction: Record<string, number> = {};
+    for (const [action, list] of actions) winRateByAction[action] = sideAWinRate(list);
+    const rates = Object.values(winRateByAction);
+    return { situation, winRateByAction, swing: Math.max(...rates) - Math.min(...rates) };
+  });
 }
