@@ -120,7 +120,7 @@ The full architecture, data model, engine spec, and milestone plan are in [`DESI
 - [x] M5 — Daily prospect
 - [x] M6 — Visual system
 - [x] M7 — Identity and voice
-- [ ] M8 — Front of house *(8.1–8.8 done; 8.9, the exit gate, remains)*
+- [x] M8 — Front of house
 
 ---
 

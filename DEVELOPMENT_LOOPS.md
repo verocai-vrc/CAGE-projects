@@ -1271,6 +1271,27 @@ Not a loop. A `/code-review` pass over `src/`, widened by hand into the older co
 
 **Exit artifact: M8 is done.** The game has a front of house, and a run has a shape from cold open to retirement.
 
+**Outcome (all verify items pass, measured on a real build).**
+
+| Check | Result |
+|---|---|
+| §16.3 rows present | all 13 player-facing screens plus the 2 dev surfaces: title, hub, chargen, camp, life, offers, scout, ladder, career card, settings, fight night (lab and kit dev-only), each at its route; aftermath and new-run exercised in their own sections |
+| Reload at every screen | **11 / 11 land on themselves** (title, hub, chargen, camp, life, offers, scout/0, ladder, card, settings, fight resuming the bout); `/aftermath` is session-only and not in the list |
+| Full career by keyboard alone | title to retirement card, no mouse: **13 fights, all by Enter** |
+| Full career under `prefers-reduced-motion: reduce` | retires after **15 fights**; no walkout nodes, HUD up at 400ms, card renders 2,226 chars, no console errors |
+| 360px | no horizontal scroll on any of **13** screens (scrollWidth 360 vs clientWidth 360) |
+| axe, serious+critical | **0** across 13 screens |
+| Node ceiling | busiest player-facing screen is the ladder at **702 / 1200**; the career card at full length 630 |
+| §15.9 budgets | **7/7**: M8 JS delta −11.37 / 18KB, narration 9.83 / 13KB gzip, CSS 27.94 / 28KB raw and 6.82 / 7KB gzip, fonts 39.12 / 60KB, total 122.03 / 150KB gzip, raster 0 |
+| Driver, end to end | **265 assertions, 0 failures, exit 0**, against `dist/` at the build's base path |
+| Test suite | **992 green** (991 + the daily card), typecheck and lint clean |
+
+**Closed here, from 8.7's hand-forward:** the daily card is now asserted. Two players who play the same daily the same way, six bouts each, get byte-identical share text (`tests/shareCard.spec.ts`). It pinned existing behaviour and passed on its first run.
+
+**The reload sweep found a bug in the driver, not the game.** `clearBout` wrote the save from the running app and then reloaded, and the app's unload flush wrote its in-memory career (bout and all) back over the edit. Every `needsNoBout` screen, offers and scout, had been screenshotted, axe-audited and node-counted as the hub, in the viewport sweep and the axe pass alike. Nothing asserted the route, so nothing noticed. `clearBout` now edits the save from a same-origin page that is not the app. A check that never looked at its subject is the 8.5 failure again; the reload sweep asserts the landed route, which is the check that would have caught it.
+
+**One flake, named.** The 8.8 check "commentary off: the tape grows on its own clock" (1 → 1 lines) failed once, on a run where `npm test` and lint were running alongside the driver, and passed on both clean reruns. It measures a 5s wall-clock window, so run the driver alone.
+
 ---
 
 # The revamp — M9 to M16

@@ -1,4 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { amateurMoments, archetypes, balance, namePools } from '../src/content';
+import { lifeEvents } from '../src/content/lifeDeck';
+import { runBout } from '../src/career/bout';
+import { buildDailySetup } from '../src/career/daily';
+import { withLedger } from '../src/career/ledger';
+import { sponsorPurseMultiplier } from '../src/career/life';
+import { generateOpponent, offerQuality } from '../src/career/matchmaking';
+import { applyAftermath, checkRetirement, startCareer } from '../src/career/progression';
+import { careerRng } from '../src/career/seed';
+import { classifyCut, initialCutProgress } from '../src/career/weightcut';
+import { faceFromSeed, serializeFaceCode } from '../src/ui/portrait/faceCode';
 import { computeCareerCardData, formatShareText } from '../src/career/shareCard';
 import type { Fighter } from '../src/engine/types';
 import type { FightSummary } from '../src/engine/types';
@@ -198,5 +209,48 @@ describe('formatShareText', () => {
     const card = computeCareerCardData({ ...initialCareerState, player })!;
     const text = formatShareText(card, 'Your Fighter');
     expect(text.split('\n').at(-1)).toBe('—');
+  });
+});
+
+// Loop 8.9: handed forward from 8.7. The daily is the one run two strangers can
+// compare, so "the same way" has to mean the same card, byte for byte.
+describe('the daily run card is reproducible', () => {
+  it('two players who play the same daily the same way get identical share text', () => {
+    const play = (): string => {
+      const date = '2026-08-15';
+      const { origin } = buildDailySetup(date, amateurMoments, lifeEvents);
+      let career = startCareer(origin, date, 'player-1', 'Lutador');
+      for (let index = 0; index < 6; index++) {
+        const player = career.player!;
+        const opponent = generateOpponent(
+          archetypes, namePools,
+          careerRng(career.seed, 'opponent', index),
+          { weightClass: player.weightClass, idPrefix: 'opp' },
+          (rng) => serializeFaceCode(faceFromSeed(rng)),
+        );
+        const { result } = runBout({
+          careerSeed: career.seed, index, player, opponent,
+          cutQuality: classifyCut(career.weightCutProgress, balance),
+          tactics: {}, momentOverrides: {},
+        });
+        const filed = withLedger(result, { opponent, headline: 'Filed.' });
+        const offer = offerQuality(
+          career.ranking, career.hype, balance, sponsorPurseMultiplier(career.lifeBars),
+        );
+        const after = applyAftermath(
+          career, player, filed, offer, balance, careerRng(career.seed, 'injury', index),
+        );
+        career = {
+          ...after,
+          retired: checkRetirement(after, balance),
+          weightCutProgress: initialCutProgress,
+          activeBout: null,
+        };
+      }
+      return formatShareText(computeCareerCardData(career)!, 'Lutador');
+    };
+    const first = play();
+    expect(first.length).toBeGreaterThan(0);
+    expect(play()).toBe(first);
   });
 });

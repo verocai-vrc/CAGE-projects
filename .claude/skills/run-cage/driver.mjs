@@ -2421,6 +2421,12 @@ async function ensureCareer(p) {
  */
 /** Clear any accepted bout so §16.3 row 9's screens are legal. */
 async function clearBout(p) {
+  // Loop 8.9: edit the save from a same-origin page that is NOT the app. Writing
+  // it from the running app and then reloading let the app's unload flush write
+  // its in-memory career (bout and all) straight back over the edit, so every
+  // `needsNoBout` screen in the sweeps below silently rendered the hub. The
+  // reload sweep, which asserts the route, is what caught it.
+  await p.goto(BASE_URL + '/__driver-fixture-no-app__');
   await p.evaluate(() => {
     const raw = localStorage.getItem('cage:save');
     if (!raw) return;
@@ -2428,7 +2434,8 @@ async function clearBout(p) {
     save.career.activeBout = null;
     localStorage.setItem('cage:save', JSON.stringify(save));
   });
-  await p.reload();
+  await p.goto(BASE_URL + '/#/hub');
+  await p.waitForSelector('#career-screen, #title-screen');
   await p.waitForTimeout(300);
 }
 
@@ -2557,6 +2564,28 @@ for (const screen of SCREENS) {
   console.log(`  SCREENSHOTS gate-${screen.label}-{360,768,1280}w.png`);
 }
 await page.setViewportSize({ width: 1000, height: 900 });
+
+// Loop 8.9 (§16.3): reload at every screen. `resolveRoute` runs on a fresh
+// document with only storage to go on, so each route must land on itself.
+// `/aftermath` is session-only and would land on the hub, but it is not a
+// SCREENS entry (it needs a finished bout); `/fight` resumes the bout.
+console.log('\n--- reload sweep: every screen lands on itself ---');
+for (const screen of SCREENS.filter((s) => !s.devOnly)) {
+  if (screen.needsCareer) await ensureCareer(page);
+  if (screen.needsNoBout) await clearBout(page);
+  if (screen.needsBout) await ensureBout(page);
+  await page.goto(BASE_URL + '/#' + screen.route);
+  await page.waitForSelector(screen.id, { timeout: 5000 }).catch(() => {});
+  await page.reload();
+  await page.waitForSelector(screen.id, { timeout: 5000 }).catch(() => {});
+  const landed = await page.evaluate(() => location.hash.replace(/^#/, ''));
+  const rendered = (await page.locator(screen.id).count()) > 0;
+  assertGate(
+    landed === screen.route && rendered,
+    `reload at ${screen.label} lands on ${screen.route}`,
+    `landed on "${landed}", ${screen.id} ${rendered ? 'rendered' : 'missing'}`,
+  );
+}
 
 // --- persistence: a career survives closing the tab (Loop 7.1, §16.2) ------
 // Every step of this failed before Loop 7.1: persist.ts was complete, tested,
