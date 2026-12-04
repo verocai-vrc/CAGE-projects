@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
 import { currentRoute, navigate, useHashRoute } from './router';
-import { HUB_ROUTE, LIFE_ROUTE, NEW_RUN_ROUTE, OFFERS_ROUTE, resolveRoute, SCOUT_ROUTE, TITLE_ROUTE } from './routes';
+import { HUB_ROUTE, LIFE_ROUTE, NEW_RUN_ROUTE, SETTINGS_ROUTE, OFFERS_ROUTE, resolveRoute, SCOUT_ROUTE, TITLE_ROUTE } from './routes';
 import { useCageStore } from './state/store';
 import { bookingBlock } from './career/offers';
 import { FightScreen } from './ui/screens/FightScreen';
@@ -13,6 +13,8 @@ import { CareerScreen } from './ui/screens/CareerScreen';
 import { ChargenWrapper } from './ui/screens/ChargenWrapper';
 import { TitleScreen } from './ui/screens/TitleScreen';
 import { NewRunScreen } from './ui/screens/NewRunScreen';
+import { SettingsScreen } from './ui/screens/SettingsScreen';
+import { KeyMapDialog } from './ui/components/KeyMap';
 import { Sprite } from './ui/sprite/Sprite';
 // Aliased: `DeferredScreen`'s own local is called `Screen` (the component it
 // loaded), and the layout primitive needs a name that does not collide with it.
@@ -236,7 +238,11 @@ function Routed() {
   // being watched and the total it is a proxy for in opposite directions.
   if (route === '/aftermath') return <AftermathScreen />;
   if (route === '/camp') return <CampScreen />;
-  // Loop 8.4 (§16.3 row 8): §12's event deck, and §8.3's bars with a choice on them.
+  // Loop 8.4 (§16.3 row 8): §12's event deck, and §8.3's bars with a choice on
+  // them. The SCREEN is eager and its DECK is not (content/lifeDeck.ts, fetched
+  // by the screen): route-splitting the screen itself was measured and hoisted
+  // a third eager chunk with its own stylesheet, CSS gzip 6.81 -> 7.16KB — the
+  // trap §15.9 documents for `#/aftermath` and `#/chargen`, on a third route.
   if (route === LIFE_ROUTE) return <LifeScreen />;
   // Loop 8.5 (§16.3 rows 9-10): the slate, and one opponent read at the
   // player's own fidelity. `#/scout/:i` is the app's only parameterised route,
@@ -254,6 +260,8 @@ function Routed() {
   // steps and a reveal, not a panel on this one — but this is now the only way
   // a player reaches it without typing a hash.
   if (route === NEW_RUN_ROUTE) return <NewRunScreen />;
+  // Loop 8.8 (§16.3 row 15): the last row of the table.
+  if (route === SETTINGS_ROUTE) return <SettingsScreen />;
 
   // Loop 8.2: `#/` and `#/hub` are two screens now, which is the whole point of
   // the loop. Until this line they were one — the career file's no-career branch
@@ -278,6 +286,8 @@ export function App() {
     <>
       <Sprite />
       <Routed />
+      {/* Loop 8.8: `?` opens the key map from any screen, fight night included. */}
+      <KeyMapDialog />
     </>
   );
 }

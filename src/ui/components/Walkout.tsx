@@ -39,9 +39,11 @@ const BEAT_TIMING = {
   done: 2500, // overlay fully gone, HUD takes over
 } as const;
 
-export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
+// Loop 8.8: the check moved to ui/prefs.ts so the player's override reaches it.
+// Re-exported here because CountUp, AftermathScreen and FightScreen import it
+// from this file, and churning three imports buys nothing.
+export { prefersReducedMotion } from '../prefs';
+import { prefersReducedMotion } from '../prefs';
 
 interface WalkoutProps {
   fighterA: Fighter;

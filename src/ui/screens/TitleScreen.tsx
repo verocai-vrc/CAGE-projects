@@ -43,7 +43,8 @@ import type { LoadStatus } from '../../state/persist';
 import { sessionLoadStatus } from '../../state/session';
 import { useCageStore } from '../../state/store';
 import { navigate } from '../../router';
-import { resolveRoute, HUB_ROUTE, NEW_RUN_ROUTE } from '../../routes';
+import { resolveRoute, HUB_ROUTE, NEW_RUN_ROUTE, TITLE_ROUTE } from '../../routes';
+import { settingsLinkProps } from './SettingsScreen';
 import { Button } from '../components/Button';
 import { FormRow } from '../components/FormRow';
 import { Screen } from '../components/Screen';
@@ -189,6 +190,10 @@ export function TitleScreen() {
             <Button variant={branch === 'in-progress' ? 'ghost' : 'primary'}>
               Start a new career
             </Button>
+          </a>
+          {/* Loop 8.8 (§16.3 row 1): "→ … settings". */}
+          <a {...settingsLinkProps(TITLE_ROUTE)}>
+            <Button variant="ghost">Settings</Button>
           </a>
         </div>
       </Sheet>

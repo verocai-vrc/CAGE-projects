@@ -24,7 +24,8 @@ import { sponsorPurseMultiplier } from '../../career/life';
 import { deriveRival, ledgerOf } from '../../career/ledger';
 import { useCageStore } from '../../state/store';
 import { navigate } from '../../router';
-import { TITLE_ROUTE } from '../../routes';
+import { HUB_ROUTE, TITLE_ROUTE } from '../../routes';
+import { settingsLinkProps } from './SettingsScreen';
 import { Button } from '../components/Button';
 import { FighterIdentity } from '../components/FighterIdentity';
 import { FormRow } from '../components/FormRow';
@@ -114,6 +115,10 @@ export function CareerScreen() {
         <FormRow label="Ranking" value={career.ranking === null ? 'Unranked' : `#${career.ranking}`} />
         <FormRow label="Purse" value={`$${career.purse.toLocaleString('en-US')}`} />
         <FormRow label="Hype" value={Math.round(career.hype)} />
+        {/* Loop 8.7 handed this forward: condition was readable in camp and on the
+            aftermath only, so the screen a player checks between fights never
+            said how close the wear ending was. */}
+        <FormRow label="Condition" value={`${Math.round(career.player.condition.health)}/100`} />
         <FormRow
           label="Cut discipline"
           value={`${Math.round(career.weightCutProgress)}/100`}
@@ -135,6 +140,10 @@ export function CareerScreen() {
                 could reach would be the card. */}
             <a href="#/ladder">
               <Button variant="ghost">Ladder</Button>
+            </a>
+            {/* Loop 8.8 (§16.3 rows 6 and 15). */}
+            <a {...settingsLinkProps(HUB_ROUTE)}>
+              <Button variant="ghost">Settings</Button>
             </a>
           </div>
         </Sheet>
@@ -169,8 +178,8 @@ export function CareerScreen() {
           reason the driver typed a hash to reach the card mid-career: §16.3
           lists the card's entry as "retirement; hub (active career)", and only
           the retired half was ever built.
-          Loop 8.4's `#/life`, 8.5's `#/offers` and 8.6's `#/ladder` have
-          joined it; 8.8's `#/settings` follows as it is built. A "quit to title" belongs
+          Loop 8.4's `#/life`, 8.5's `#/offers`, 8.6's `#/ladder` and 8.8's
+          `#/settings` have joined it. A "quit to title" belongs
           here too and is deliberately absent: `#/` still renders this screen
           until Loop 8.2 builds `TitleScreen`, so the control would be a link
           back to where the player already is. */}
@@ -191,6 +200,10 @@ export function CareerScreen() {
           </a>
           <a href="#/card">
             <Button variant="ghost">Career card</Button>
+          </a>
+          {/* Loop 8.8 (§16.3 row 15): opened from here, settings comes back here. */}
+          <a {...settingsLinkProps(HUB_ROUTE)}>
+            <Button variant="ghost">Settings</Button>
           </a>
         </Sheet>
       )}

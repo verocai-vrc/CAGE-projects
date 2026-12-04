@@ -355,8 +355,13 @@ function assertGate(ok, label, detail) {
 // renderer outright until it is launched with `--single-process --no-zygote`.
 // Empty by default, so CI and every other machine launch exactly as before and
 // the driver stays one script rather than one per environment.
+//
+// `CHROMIUM_PATH` is its twin for a host whose Playwright browser cache holds a
+// different build than this `playwright` version pins — point it at any recent
+// Chromium binary instead of downloading the pinned one. Unset by default.
 const browser = await chromium.launch({
   args: process.env.CHROMIUM_ARGS ? process.env.CHROMIUM_ARGS.split(' ') : [],
+  ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
 });
 const context = await browser.newContext({ viewport: { width: 1000, height: 900 } });
 const page = await context.newPage();
@@ -369,7 +374,12 @@ const consoleErrors = [];
  * fails the gate it is supposed to fail.
  */
 function isDriverNoise(msg) {
-  return (msg.location()?.url || '').includes('__driver-fixture');
+  const url = msg.location()?.url || '';
+  // Loop 8.8: a full Chrome binary (CHROMIUM_PATH) requests `/favicon.ico` at
+  // the ORIGIN ROOT for the fixture document's 404 page; the headless shell
+  // never does. The app's own icon is `favicon.svg` under the base path, so a
+  // root `/favicon.ico` is the fixture's request, never the game's.
+  return url.includes('__driver-fixture') || new URL(url || 'about:blank').pathname === '/favicon.ico';
 }
 page.on('console', (msg) => {
   if (msg.type() === 'error' && !isDriverNoise(msg)) consoleErrors.push(msg.text());
@@ -729,9 +739,9 @@ console.log('\n--- illegal and unknown routes resolve ---');
   // was unobservable.
   const routeCases = [
     { hash: '#/garbage', expectId: '#title-screen', why: 'an unknown route resolves to the title, not the hub it typed' },
-    // Loop 8.6 built `#/ladder`, so the tripwire moves to `#/settings` (8.8) —
-    // the last row of §16.3 with no screen behind it.
-    { hash: '#/settings', expectId: '#title-screen', why: 'a route in §16.3 but not yet built is as unknown as a typo' },
+    // Loop 8.8 built `#/settings`, the last row of §16.3; the tripwire that
+    // stood here through 8.2-8.7 becomes the row's own check.
+    { hash: '#/settings', expectId: '#settings-screen', why: '§16.3 row 15: built in Loop 8.8, and always legal' },
     { hash: '#/offers', expectId: '#offers-screen', why: '§16.3 row 9: built in Loop 8.5, and legal with a live career' },
     { hash: '#/ladder', expectId: '#ladder-screen', why: '§16.3 row 13: built in Loop 8.6, and legal with a live career' },
     { hash: '#/new', expectId: '#new-run-screen', why: '§16.3 row 2: built in Loop 8.3, and legal with a career too' },
@@ -1279,6 +1289,16 @@ console.log('\n=== LOOP 8.4 GATE — the life screen and the event deck (§16.3 
   // The choice cards, and the chips that make them honest (§16.7: "the cost is
   // always present, never hidden"). A chip is derived from the option's effects,
   // so a card without one would mean the derivation returned nothing.
+  // Loop 8.8: the deck is a fetched chunk now (§15.9's cut), so the screen can
+  // mount a beat before its event does. Wait for the event, and measure the wait
+  // — "Loading…" is a state the player can see, so how long it lasts is a fact
+  // worth reporting rather than a race worth hiding.
+  const deckWaitStart = Date.now();
+  const deckArrived = await page
+    .waitForFunction(() => !document.querySelector('#life-screen')?.textContent?.includes('Loading…'), null, { timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  assertGate(deckArrived, 'Loop 8.8: the fetched life deck arrives', `${Date.now() - deckWaitStart}ms after the screen mounted`);
   const cards = page.locator('#life-screen button').filter({ hasNotText: 'Career file' });
   const cardCount = await cards.count();
   assertGate(cardCount >= 2, 'an event offers at least two choices', cardCount + ' cards');
@@ -2347,6 +2367,9 @@ const SCREENS = [
   // camp and offers.
   { route: '/ladder', id: '#ladder-screen', label: 'ladder', needsCareer: true },
   { route: '/card', id: '#career-card-screen', label: 'career-card', needsCareer: true },
+  // Loop 8.8 (§16.3 row 15): always legal, so no `needsCareer` — it renders the
+  // wipe-save sheet either way, and the sweep audits whichever it is carrying.
+  { route: '/settings', id: '#settings-screen', label: 'settings' },
   { route: '/fight', id: '#fight-screen', label: 'fight-night', needsCareer: true, needsBout: true },
   { route: '/lab', id: '#lab-screen', label: 'lab', devOnly: true },
   { route: '/kit', id: '#kit-screen', label: 'kit', devOnly: true },
@@ -3244,6 +3267,181 @@ await rmPage.screenshot({ path: path.join(SHOT_DIR, 'gate-reduced-motion-card.pn
 
 assertGate(rmErrors.length === 0, 'reduced motion: no console errors', JSON.stringify(rmErrors));
 await rmContext.close();
+
+// --- Loop 8.8 gate: settings ------------------------------------------------
+//
+// The verify, measured in a browser:
+//   - forcing reduced motion in-app produces the same result as the OS feature
+//   - commentary off leaves a fully playable fight on the tape alone
+//   - wipe save returns to the title's no-save branch
+//   - every control is reachable and operable by keyboard
+// plus §16.3 row 15's "← wherever it was opened from", and `?` from anywhere.
+console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
+{
+  /** What "motion is reduced" looks like on fight night, as numbers a check can
+   *  compare between two pages — not a judgement about either. */
+  async function motionFingerprint(p) {
+    await p.goto(BASE_URL + '/#/hub');
+    await p.waitForSelector('#career-screen');
+    await acceptAFight(p);
+    await p.waitForTimeout(400);
+    return await p.evaluate(() => {
+      const btn = document.querySelector('#fight-screen button');
+      return {
+        dataRm: document.documentElement.hasAttribute('data-rm'),
+        walkoutNodes: document.querySelectorAll('[class*="Walkout"], [class*="walkout"]').length,
+        hudUp: document.querySelectorAll('[role="meter"]').length > 0,
+        transition: btn ? getComputedStyle(btn).transitionDuration : null,
+      };
+    });
+  }
+
+  async function pick(p, group, option) {
+    await p.click(`#settings-screen [role="group"][aria-label="${group}"] button:has-text("${option}")`);
+    const pressed = await p.getAttribute(`#settings-screen [role="group"][aria-label="${group}"] button:has-text("${option}")`, 'aria-pressed');
+    return pressed === 'true';
+  }
+
+  // (a) the OS asks for reduced motion; the setting follows the system.
+  const osCtx = await browser.newContext({ viewport: { width: 1000, height: 900 }, reducedMotion: 'reduce' });
+  const osPage = await osCtx.newPage();
+  await coldOpen(osPage);
+  await startRun(osPage, 'skip');
+  const osPrint = await motionFingerprint(osPage);
+  await osCtx.close();
+
+  // (b) the OS asks for nothing; the player forces it in #/settings, by clicking.
+  const sCtx = await browser.newContext({ viewport: { width: 1000, height: 900 }, reducedMotion: 'no-preference' });
+  const sp = await sCtx.newPage();
+  const sErrors = [];
+  sp.on('console', (m) => { if (m.type() === 'error' && !isDriverNoise(m)) sErrors.push(m.text()); });
+  sp.on('pageerror', (e) => sErrors.push('PAGEERROR: ' + String(e)));
+  await coldOpen(sp);
+  await sp.waitForSelector('#title-screen');
+
+  // Back path, opened from the TITLE: comes back to the title.
+  await sp.click('#title-screen a[href="#/settings"]');
+  await sp.waitForSelector('#settings-screen');
+  const backFromTitle = await sp.getAttribute('#settings-screen header a', 'href');
+  assertGate(backFromTitle === '#/', 'settings opened from the title goes back to the title', backFromTitle);
+  await sp.click('#settings-screen header a');
+  await sp.waitForSelector('#title-screen');
+
+  await startRun(sp, 'skip');
+  // Opened from the HUB: comes back to the hub.
+  await sp.click('#career-screen a[href="#/settings"]');
+  await sp.waitForSelector('#settings-screen');
+  const backFromHub = await sp.getAttribute('#settings-screen header a', 'href');
+  assertGate(backFromHub === '#/hub', 'settings opened from the hub goes back to the hub', backFromHub);
+
+  assertGate(await pick(sp, 'Motion', 'Reduce'), 'motion: "Reduce" is pressed after clicking it');
+  const forcedPrint = await motionFingerprint(sp);
+  assertGate(
+    JSON.stringify(forcedPrint) === JSON.stringify(osPrint),
+    'forcing reduced motion in-app == the OS media feature, on fight night',
+    `in-app ${JSON.stringify(forcedPrint)} vs OS ${JSON.stringify(osPrint)}`,
+  );
+  assertGate(osPrint.dataRm && osPrint.walkoutNodes === 0 && osPrint.hudUp, 'and both are actually reduced', JSON.stringify(osPrint));
+  await sp.click('#fight-screen button:has-text("Skip to end")');
+  await sp.click('#fight-screen button:has-text("Result")');
+  await sp.waitForSelector('#aftermath-screen');
+  await goHub(sp);
+
+  // The override survives a reload — it is the player's, not the session's.
+  await sp.reload();
+  await sp.waitForSelector('#career-screen');
+  assertGate(
+    await sp.evaluate(() => document.documentElement.hasAttribute('data-rm')),
+    'forced reduced motion survives a reload',
+  );
+
+  // Commentary off: the tape alone carries a whole fight.
+  await sp.click('#career-screen a[href="#/settings"]');
+  await sp.waitForSelector('#settings-screen');
+  await pick(sp, 'Motion', 'Follow system');
+  assertGate(await pick(sp, 'Commentary', 'Off'), 'commentary: "Off" is pressed after clicking it');
+  await sp.click('#settings-screen header a');
+  await sp.waitForSelector('#career-screen');
+  await acceptAFight(sp);
+  await skipWalkout(sp);
+  await sp.waitForTimeout(2800);
+  const noFeed = await sp.locator('#fight-screen :text-is("Commentary")').count();
+  const tapeOpen = await sp.evaluate(() => document.querySelector('#fight-screen details')?.open === true);
+  assertGate(noFeed === 0, 'commentary off: no commentary feed on fight night');
+  assertGate(tapeOpen, 'commentary off: the tape is open from the first frame');
+  const tapeLines = () => sp.evaluate(() => document.querySelector('#fight-screen details')?.innerText.split('\n').filter(Boolean).length ?? 0);
+  const before = await tapeLines();
+  // Playing is the default once the walkout is gone; press Play only if paused.
+  const toggle = sp.locator('#fight-screen button:has-text("Play")');
+  if ((await toggle.count()) > 0 && !(await toggle.first().isDisabled())) await toggle.first().click();
+  await sp.waitForTimeout(5000);
+  const after = await tapeLines();
+  assertGate(after > before, 'commentary off: the fight plays — the tape grows on its own clock', `${before} -> ${after} lines`);
+  await sp.click('#fight-screen button:has-text("Skip to end")');
+  await sp.waitForSelector('#fight-screen button:has-text("Result")');
+  await sp.click('#fight-screen button:has-text("Result")');
+  const reachedAftermath = await sp.waitForSelector('#aftermath-screen', { timeout: 10_000 }).then(() => true).catch(() => false);
+  assertGate(reachedAftermath, 'commentary off: the fight resolves to its aftermath');
+  await sp.screenshot({ path: path.join(SHOT_DIR, 'gate-88-commentary-off-aftermath.png'), fullPage: true });
+  await goHub(sp);
+
+  // `?` from anywhere — including fight night, which has no back path.
+  await sp.keyboard.press('?');
+  const keyMapOnHub = await sp.evaluate(() => document.querySelector('#key-map')?.open === true);
+  assertGate(keyMapOnHub, '`?` opens the key map on the hub');
+  await sp.screenshot({ path: path.join(SHOT_DIR, 'gate-88-key-map.png') });
+  await sp.keyboard.press('Escape');
+  assertGate(await sp.evaluate(() => document.querySelector('#key-map')?.open === false), 'Esc closes it');
+
+  // Text size: the largest setting, at the narrowest viewport, on the screens
+  // with the most text — no horizontal scroll.
+  await sp.click('#career-screen a[href="#/settings"]');
+  await sp.waitForSelector('#settings-screen');
+  await pick(sp, 'Commentary', 'On');
+  assertGate(await pick(sp, 'Text size', 'Larger'), 'text size: "Larger" is pressed after clicking it');
+  const rootPx = await sp.evaluate(() => getComputedStyle(document.documentElement).fontSize);
+  assertGate(rootPx === '20px', 'text size reaches the root (16px x 125%)', rootPx);
+  await sp.setViewportSize({ width: 360, height: 900 });
+  for (const [route, id] of [['/settings', '#settings-screen'], ['/hub', '#career-screen'], ['/offers', '#offers-screen'], ['/camp', '#camp-screen']]) {
+    await sp.goto(BASE_URL + '/#' + route);
+    await sp.waitForSelector(id);
+    await sp.waitForTimeout(200);
+    const { sw, cw } = await sp.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+    assertGate(sw <= cw + 1, `larger text @360px, no horizontal scroll: ${route}`, `${sw} vs ${cw}`);
+    if (route === '/settings' || route === '/hub') {
+      await sp.screenshot({ path: path.join(SHOT_DIR, `gate-88-larger-text${route.replace('/', '-')}-360w.png`), fullPage: true });
+    }
+  }
+  await sp.setViewportSize({ width: 1000, height: 900 });
+
+  // Keyboard alone: reach a choice, press it; reach wipe, arm it, confirm it.
+  await sp.goto(BASE_URL + '/#/settings');
+  await sp.waitForSelector('#settings-screen');
+  const reachedNormal = await tabTo(sp, (i) => i.tag === 'BUTTON' && i.text === 'Normal'); // Text size is the first group in tab order
+  assertGate(reachedNormal !== null, 'keyboard: Tab reaches a settings choice');
+  await sp.keyboard.press('Enter');
+  const normalPressed = await sp.getAttribute('#settings-screen [aria-label="Text size"] button:has-text("Normal")', 'aria-pressed');
+  assertGate(normalPressed === 'true', 'keyboard: a choice is reached by Tab and pressed by Enter');
+  assertGate((await tabTo(sp, (i) => i.text.startsWith('Wipe save'))) !== null, 'keyboard: Tab reaches wipe save');
+  await sp.keyboard.press('Enter');
+  assertGate((await tabTo(sp, (i) => i.text === 'Yes, wipe it')) !== null, 'keyboard: Tab reaches the confirmation');
+  await sp.screenshot({ path: path.join(SHOT_DIR, 'gate-88-wipe-armed.png'), fullPage: true });
+  await sp.keyboard.press('Enter');
+  await sp.waitForSelector('#title-screen');
+  await sp.waitForTimeout(800); // longer than the save debounce: nothing may write back
+  const titleText = (await sp.innerText('#title-screen')).toLowerCase();
+  const store = await sp.evaluate(() => ({ save: localStorage.getItem('cage:save'), settings: localStorage.getItem('cage:settings') }));
+  assertGate(
+    !/career in progress|unreadable|view career card/.test(titleText) && /start a new career/.test(titleText),
+    "wipe save lands on the title's NO-SAVE branch (not 'discarded')",
+  );
+  assertGate(store.save === null, 'wipe save: no save left in storage, and none written back after', String(store.save));
+  assertGate(store.settings !== null, 'wipe save: settings are kept', store.settings ?? 'null');
+  await sp.screenshot({ path: path.join(SHOT_DIR, 'gate-88-after-wipe.png'), fullPage: true });
+
+  assertGate(sErrors.length === 0, 'settings gate: no console errors', JSON.stringify(sErrors));
+  await sCtx.close();
+}
 
 console.log('\nCONSOLE ERRORS TOTAL:', JSON.stringify(consoleErrors, null, 2));
 if (consoleErrors.length > 0) process.exitCode = 1;

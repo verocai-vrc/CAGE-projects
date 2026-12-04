@@ -187,21 +187,23 @@ pre {
 /* §15.7: cut to the end state, do not slow it down. Durations collapse to ~0 rather
  * than being stretched, so every transition still *fires* (and any transitionend
  * handler still runs) but lands immediately. */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+/* Loop 8.8: keyed on `data-rm`, not on the media feature directly. ui/prefs.ts
+ * sets it from the OS feature OR the player's override in #/settings, through
+ * one function — so forcing reduced motion in-app is the same rule as the OS
+ * asking for it, not a second copy of it. */
+[data-rm] *,
+[data-rm] *::before,
+[data-rm] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
 
-  :root {
-    --dur-fast: 0.01ms;
-    --dur-base: 0.01ms;
-    --dur-slow: 0.01ms;
-  }
+[data-rm] {
+  --dur-fast: 0.01ms;
+  --dur-base: 0.01ms;
+  --dur-slow: 0.01ms;
 }
 
 /* ===== VISUALLY HIDDEN ===== */

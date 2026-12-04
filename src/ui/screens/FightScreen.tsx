@@ -56,6 +56,7 @@ import { cornerAdvice, type CornerSituation } from '../../narration/corner';
 import { extractBeats } from '../../narration/beats';
 import { narrateBeats, type FighterView } from '../../narration/select';
 import { loadNarration } from '../../content/narration';
+import { SPEED_FACTOR } from '../../state/settings';
 import type { NarrationLine } from '../../narration/types';
 import { CommentaryFeed, MS_PER_CHARACTER, type FeedLine } from '../components/CommentaryFeed';
 import styles from './FightScreen.module.css';
@@ -341,7 +342,13 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
   );
   // §16.6: the tape is off by default. It opens itself only on the degraded
   // path, where it is the only surface left describing the fight.
-  const [tapeOpen, setTapeOpen] = useState(false);
+  // Loop 8.8: commentary off is §16.6's degraded path chosen on purpose —
+  // "commentary off, tape on" — so it takes the same branch a failed fetch does
+  // rather than a third one. Read once per mount: settings are not reachable
+  // from inside a bout (fight night has no back path), so it cannot change.
+  const [commentaryOn] = useState(() => useCageStore.getState().settings.commentary);
+  const speedFactor = useCageStore((s) => SPEED_FACTOR[s.settings.speed]);
+  const [tapeOpen, setTapeOpen] = useState(!commentaryOn);
   // Read once per mount, the same call the walkout gates on. §16.6 asks for
   // whole-line reveal under reduce; the beat clock itself does not change,
   // because pacing is readability, not motion.
@@ -356,8 +363,10 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
   // — because <details> reports its own state back through onToggle — latched it
   // open once the pool arrived. It also raced beats past at the floor interval
   // for as long as the fetch took, since an unnarrated beat has no line to time.
-  const [narrationState, setNarrationState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [narrationState, setNarrationState] = useState<'loading' | 'ready' | 'failed'>(commentaryOn ? 'loading' : 'failed');
   useEffect(() => {
+    // Commentary off: never fetch the pool. The tape is already open.
+    if (!commentaryOn) return;
     let live = true;
     loadNarration().then(
       (lines) => { if (!live) return; setNarrationPool(lines); setNarrationState('ready'); },
@@ -681,7 +690,8 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
   // The interval is set by the line CURRENTLY on screen — the one the player is
   // reading — not by the one about to arrive. That is what §16.6's formula
   // measures: how long this line needs before the next may replace it.
-  const currentInterval = beatIntervalFor(feedLines[feedLines.length - 1]?.text);
+  // Loop 8.8: scaled by the player's playback speed (#/settings).
+  const currentInterval = beatIntervalFor(feedLines[feedLines.length - 1]?.text) * speedFactor;
 
   useEffect(() => {
     if (showWalkout || !playing || done || pendingCornerRound !== null || pendingMoment !== null) return;

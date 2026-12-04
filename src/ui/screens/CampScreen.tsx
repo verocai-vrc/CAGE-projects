@@ -11,7 +11,7 @@
 // `clampAllocation` stays in career/camp.ts as an engine-side guard against
 // any other caller, per DESIGN.md §15.8.
 
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { resolveCampWeek, type CampAllocation } from '../../career/camp';
 import { campFocusMultiplier, resolveLifeWeek, trainingPartnerQuality } from '../../career/life';
 import { payGymDues, resolveGym, trainingPartnerCeiling } from '../../career/gym';
@@ -25,6 +25,7 @@ import { Button } from '../components/Button';
 import { Meter } from '../components/Meter';
 import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
+import { preloadLifeDeck } from './LifeScreen';
 
 const PILLARS: BudgetPillar[] = [
   { id: 'training', label: 'Training' },
@@ -50,6 +51,14 @@ export function CampScreen() {
   const updateCareer = useCageStore((s) => s.updateCareer);
 
   const [allocation, setAllocation] = useState<Required<CampAllocation>>(EMPTY_ALLOCATION);
+
+  // Camp hands off to `#/life` on resolve, and the life deck is a fetched chunk
+  // (§15.9's cut). Start the fetch while the player is still splitting energy,
+  // so the hand-off lands on the week's event rather than on "Loading…". A
+  // failure here is LifeScreen's to report, not camp's.
+  useEffect(() => {
+    preloadLifeDeck().catch(() => {});
+  }, []);
 
   const budget = balance.weeklyEnergyBudget;
   const spent = allocation.training + allocation.weightManagement + allocation.rest + allocation.life;

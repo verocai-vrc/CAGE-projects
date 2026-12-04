@@ -1213,6 +1213,50 @@ Not a loop. A `/code-review` pass over `src/`, widened by hand into the older co
 
 **Exit artifact:** the accessibility promises are settings, not assumptions.
 
+**Before the loop: the life deck cut.** 8.7 left 0.55KB for this loop and named the cut that would pay — "if 8.8 needs more, the life deck is the answer, and a fourth amendment is not." It was taken first, as its own step, so this loop's spend would be measured against a line with room in it rather than argued against one without.
+
+| Check | Result |
+|---|---|
+| M8 JS delta | **17.49 → −16.44KB** (deck alone); **−11.37KB** at loop close, settings included |
+| Total transfer, gzip | **128.76 → 120.34KB** (deck alone); **122.03 / 150KB** at loop close |
+| CSS | unmoved by the cut; **27.94 / 28KB raw, 6.82 / 7KB gzip** at close |
+| The deck is out of first paint, structurally | `tests/daily.spec.ts` — the only importers of `content/lifeDeck` are the module itself and `LifeScreen`, by dynamic `import()` only; the barrel never re-exports it |
+| The daily starts without it | `dailyOrigin(date)` equals `buildDailySetup(date).origin` on four dates — the origin is the first draw on the date's stream |
+| Fetch wait, measured in the driver | the deck lands **24ms** after `#/life` mounts on a local server; camp starts the fetch on mount, so a real player's week resolve is the wait |
+
+**The obvious form of the cut failed, and how is the finding.** Route-splitting `#/life` hoisted a third eager chunk with its own stylesheet — **CSS gzip 6.81 → 7.16KB**, the trap §15.9 measured on `#/aftermath` and `#/chargen`, now on a third route. Deferring the *data* instead of the *screen* moves no component and therefore no CSS. **When a screen shares the kit, defer its content, not its component.** DESIGN.md §15.9 records it.
+
+**Outcome (all verify items pass, measured on a real build).**
+
+| Check | Result |
+|---|---|
+| Forcing reduced motion in-app == the OS media feature | **in the browser**: two contexts, one with the OS asking and one with the player clicking "Reduce" — fight night's fingerprint (`data-rm`, walkout nodes, HUD up at 400ms, computed transition) is identical, and "Full" beats an OS that asks. In node: the 6-row truth table, and the same comparison through the JS gate and the CSS attribute |
+| Commentary off leaves a fully playable fight on the tape alone | no feed, tape open from the first frame, the tape grows on its own clock (1 → 4 lines in 5s), the bout resolves to its aftermath |
+| Wipe save returns to the title's no-save branch | **not** the discarded branch; no save in storage, **none written back** 800ms later (the debounced save of the empty career is cancelled); settings kept |
+| Every control reachable and operable by keyboard | Tab reaches a choice, Enter presses it (`aria-pressed` flips); Tab → "Wipe save…" → Enter → Tab → "Yes, wipe it" → Enter, no mouse. `?` opens the key map from anywhere; Esc closes it |
+| Back path, "wherever it was opened from" | opened from the title → `← Title`; from the hub → `← Career file`; a cold load falls back to the career's home |
+| Text size | "Larger" puts the root at 20px; settings, hub, offers and camp have **no horizontal scroll at 360px** at that size |
+| Driver, end to end | **254 assertions, 0 failures, exit 0**, against `dist/` at the build's base path |
+| axe, serious+critical | 0 across **13** screens (settings in the sweep list) |
+| §15.9 budgets | 7/7 — see the table above |
+| Test suite | **991 green** (955 + 36) |
+
+**Five things worth naming.**
+
+1. **Reduced motion became one rule with two inputs, rather than two rules that must agree.** The CSS keyed on `@media (prefers-reduced-motion)` and the JS on `matchMedia`, separately, and neither had anywhere to put "the player said so". Adding the override as a third copy would have made "the same result as the OS" a claim to test forever. Instead `reducedMotionFor(setting, os)` is the only answer, `ui/prefs.ts` writes it to a `data-rm` attribute the CSS keys on, and `prefersReducedMotion()` (re-exported from `Walkout` so no caller churned) reads the same function. The rewrite *saved* CSS: the media wrapper it removed paid for the attribute prefix it added, and the loop closes 20 bytes up on the line it started 80 under.
+2. **Commentary off is not a new branch.** Fight night has had a "commentary off, tape on" path since 7.15, for a narration fetch that fails. Off now takes it on purpose: no fetch, the beat clock not held waiting for one, the tape open from the first frame. A third state would have been a second degraded path to keep honest.
+3. **Settings are not career state, and that decided where they live.** A `SAVE_VERSION` bump discards careers wholesale, and wipe save must not reset the text size the player needed to read the button. They have their own key, parse field by field with `.catch` so one bad value falls back alone, and write immediately rather than debounced — a preference changes a handful of times per lifetime and a reload straight after must keep it.
+4. **The type scale moved to `rem`.** Text size had nothing to act on: every `--t-*` step was `px`. In `rem` the sizes are identical at the browser default, every step follows the root, and the browser's own font-size preference now reaches the game too, which it never did.
+5. **The driver needed four fixes, and three were stale assumptions again.** The `#/settings` tripwire did its job (it failed, as written, when the route arrived). The 8.4 gate counted choice cards the instant `#/life` mounted, which assumed a synchronous deck; it now waits for the deck and **reports how long it took**, because "Loading…" is a state a player can see. And a full Chrome binary requests `/favicon.ico` at the origin root for the fixture's 404 page, which the headless shell never did — noise, now named as such. The fourth was the host: this `playwright` pins Chromium 1234 and the cache held 1243, so the driver gained `CHROMIUM_PATH` beside `CHROMIUM_ARGS`, unset by default.
+
+**Also closed here, from 8.7's hand-forward:** condition is on the hub's Standing sheet. The hub was the one screen a player checks between fights that never said how close the wear ending was.
+
+**Handed forward to Loop 8.9:**
+
+- **The daily run's card is still unasserted** (8.7's third note). Nothing changed that would break it; nothing proves it either.
+- **`retirementReason`'s fallback** (8.7's first note) is untouched and still correct.
+- **`?` during the walkout both skips it and opens the key map**, because the walkout skips on any key. Harmless, and arguably right; named so the gate's keyboard walk does not read it as a bug.
+
 ### Loop 8.9 — M8 gate
 
 **Goal: this is the M8 exit gate.**
@@ -1226,6 +1270,244 @@ Not a loop. A `/code-review` pass over `src/`, widened by hand into the older co
 - All existing tests green; determinism, purity, and the narration replay test untouched.
 
 **Exit artifact: M8 is done.** The game has a front of house, and a run has a shape from cold open to retirement.
+
+---
+
+# The revamp — M9 to M16
+
+*Reference: `docs/superpowers/specs/2026-12-04-cage-revamp-design.md` (approved 2026-12-04). Where the spec and DESIGN.md disagree, the spec wins until Loop 9.0 folds its amendments into DESIGN.md.*
+
+**Why the revamp exists.** Playtests found four problems: camp gives no real choice, fights are mostly watched, the player's fighter has no identity, and the presentation is thin. CAGE is going public, in **Brazilian Portuguese**, on phones first. The milestones run in the order the project owner set: fight night → camp → your fighter → career arc → motion and sound → portraits → launch.
+
+**How every revamp milestone runs** (spec §7):
+- It opens with a design pass, Loop N.0: numbers fixed, mockups wherever the look is decided, budgets re-set from measurement. The N.0 loop may amend that milestone's loops below.
+- It closes with a gate loop that measures every exit item.
+- Every new interaction works by touch at 360px and by keyboard, and the driver plays it both ways.
+- Every new player-facing string goes through the language layer, written in pt-BR.
+- The same seed and the same recorded inputs give the same career.
+
+M9 has a task-level plan: `docs/superpowers/plans/2026-12-04-m9-fight-night.md`. Each later milestone gets its own plan at its N.0 loop.
+
+---
+
+## Milestone M9 — Fight night (and the language layer)
+
+*Spec §6, M9. Plan: `docs/superpowers/plans/2026-12-04-m9-fight-night.md`; each loop below names its task.*
+
+**Exit artifact for the milestone:** you choose the shot and you land it. Fights pause for decisions, gestures carry them out, the opponent answers with its own plan, and fight night and the menus speak pt-BR.
+
+### Loop 9.0 — Design pass, doc alignment, new budgets *(Task 1)*
+**Goal:** the milestone starts from decisions, not guesses.
+**Build:** fight-night prompt mockups at 360px, chosen by the user; DESIGN.md pointers to the spec; M8's JS line settled; M9 ceilings (CSS 40KB raw / 10KB gzip, M9 JS delta 60KB, narration chunk 24KB gzip, total transfer 220KB gzip, raster 200KB).
+**Verify:** `npm run budget` passes with the M9 delta near 0; the mockup choice is recorded here.
+**Exit artifact:** a chosen layout and enforceable ceilings.
+
+### Loop 9.1 — Language core *(Task 2)*
+**Goal:** one way to put text on screen.
+**Build:** `t()` and `tn()` with pt-BR plural rules; number, money (`US$ 12.800`) and date formatting; `<html lang="pt-BR">`.
+**Verify:** `tests/i18n.spec.ts`.
+**Exit artifact:** `src/i18n/`.
+
+### Loop 9.2 — Fonts cover pt-BR *(Task 3)*
+**Goal:** no missing glyphs in Portuguese.
+**Build:** the subsets gain `ª` and `º`; `coverage.json` mirrors the README's ranges.
+**Verify:** every character in every pt-BR catalog and pt-BR content file is covered; fonts stay ≤ 60KB.
+**Exit artifact:** a font test that fails before a missing glyph ships.
+
+### Loop 9.3 — The raw-text rule, and front-of-house screens in pt-BR *(Task 4)*
+**Goal:** English copy can't creep back in.
+**Build:** a TypeScript-AST test that fails on raw text in JSX; title, new run, hub, settings, key map, character creation and reveal converted; the driver reads selectors from the catalog.
+**Verify:** the rule test (with only the next loop's files pending); the driver's sections for these screens.
+**Exit artifact:** half the menus in pt-BR, enforced.
+
+### Loop 9.4 — The rest of the menus, fight-night chrome, content text, share text *(Task 5)*
+**Goal:** menus and fight night contain no English.
+**Build:** the remaining screens and components converted; prose in structural content moved to `content.*` keys; the share text in pt-BR; `src/i18n/pending.json` lists the content still in English.
+**Verify:** the rule test with only `MomentBar` and `CornerChoice` pending (both retire later in M9); `tests/i18n-pending.spec.ts`; the full driver.
+**Exit artifact:** a pt-BR front end, apart from the content M10 and M11 rewrite.
+
+### Loop 9.5 — Fight tiers *(Task 6)*
+**Goal:** big fights can be bigger.
+**Build:** `FightTier` (prelim, main, title), `roundsFor`, `promptBudget`, `tierFor`; tiers on offers and scout cards; `roundsPerFight` replaced.
+**Verify:** `tests/tiers.spec.ts`; a title-tier decision is scored over five rounds; the lab's M1 gates still pass.
+**Exit artifact:** every offer knows how big it is.
+
+### Loop 9.6 — The situation and action catalogue, and game plans, as data *(Task 7)*
+**Goal:** the fight's vocabulary is data the lab can tune.
+**Build:** `actions.json` (10 situations, 25 actions) and `plans.json` (4 plans) with Zod schemas.
+**Verify:** `tests/catalog.spec.ts`.
+**Exit artifact:** the catalogue, validated on load.
+
+### Loop 9.7 — Prompts in the engine; moments retire *(Task 8)*
+**Goal:** the engine speaks in exchanges.
+**Build:** check-boundary prompts within the tier's budget, event prompts for takedowns and submissions, mandatory hurt prompts, both corners acting in every exchange, recorded inputs and a lab policy hook; moment code deleted; beats and manifest follow.
+**Verify:** `tests/prompts.spec.ts` (determinism, prefix stability, budgets, ordering); reachability in both directions.
+**Exit artifact:** a fight that has decisions in it, even when nobody makes them.
+
+### Loop 9.8 — Cuts and the corner's new inputs *(Task 9)*
+**Goal:** the cut man has a job.
+**Build:** cut levels from damage, a defence penalty, cut work between rounds that costs that break's instructions.
+**Verify:** `tests/cuts.spec.ts`.
+**Exit artifact:** a corner with a real trade.
+
+### Loop 9.9 — Lab policies, skill gates, retune *(Task 10)*
+**Goal:** stats lead and skill tilts, measured.
+**Build:** auto, perfect and worst policies; mirrored pairings; a +15 opponent boost; skill-swing and decision-swing reports.
+**Verify:** M1 gates with auto prompts; neutrality 47–53%; perfect play ≤ 75% and worst ≥ 25% between equals; perfect play ≤ 40% against +15.
+**Exit artifact:** the anti-goal "reflexes beat stats" is a failing test, not a hope.
+
+### Loop 9.10 — Gesture difficulty and scoring *(Task 11)*
+**Goal:** training is felt in your hands.
+**Build:** `qteSpec` driven by attributes and state (stamina, hurt, cut, first time); scoring for tap, swipe, hold and mash.
+**Verify:** `tests/qte.spec.ts` (boundary values, monotonicity, clamps, seeding).
+**Exit artifact:** gesture difficulty as a pure function.
+
+### Loop 9.11 — Gesture components *(Task 12)*
+**Goal:** four gestures that work by thumb and by key.
+**Build:** a pure gesture state machine and `GesturePad` in the thumb zone; handling for cancel, a hidden tab and key repeat.
+**Verify:** `tests/gestures.spec.ts`; the driver resolves each gesture by touch at 360px through `#/kit`.
+**Exit artifact:** gestures that survive a phone.
+
+### Loop 9.12 — The saved bout, version 11, and resume *(Task 13)*
+**Goal:** a reload never loses or repeats a decision.
+**Build:** `ActiveBout` with tier, plans, cut work, prompts and auto prompts; `resumeBeat`; `SAVE_VERSION` 11.
+**Verify:** `tests/resume.spec.ts`, plus updates to the bout and persistence tests.
+**Exit artifact:** resume to the prompt, not just the round.
+
+### Loop 9.13 — Plan options from the scouting report *(Task 14)*
+**Goal:** the scouting report feeds the game plan.
+**Build:** `planOptions`, which recommends your style's plan plus one plan matched to a shown tendency (which can be false at low fight IQ).
+**Verify:** `tests/plans.spec.ts`.
+**Exit artifact:** fight IQ changes which plan you're told to pick.
+
+### Loop 9.14 — Fight-night prompt flow *(Task 15)*
+**Goal:** the player is in the fight.
+**Build:** plan picker, prompt panel with gestures, corner panel (tactic, cut work, plan switch), "Automático" everywhere, "Pular para o fim"; `CornerChoice` retired.
+**Verify:** `tests/pending.spec.ts` and `tests/chips.spec.ts`; the driver plays a main event by touch and by keyboard, reloads right after a prompt, and skips with each panel open; axe; 360px.
+**Exit artifact:** fight night as the playtesters asked for it.
+
+### Loop 9.15 — Commentary in pt-BR *(Task 16)*
+**Goal:** a Brazilian broadcast, written natively.
+**Build:** a new pt-BR pool covering every beat kind (new and old), pt-BR nicknames with gender agreement, and a denylist extended for the Brazilian scene.
+**Verify:** coverage floors, reachability of every line, the content lint, font coverage, and the narration chunk ≤ 24KB gzip.
+**Exit artifact:** the commentators speak Portuguese.
+
+### Loop 9.16 — The first fight teaches itself *(Task 17)*
+**Goal:** a stranger learns the gestures by fighting.
+**Build:** a one-line tip on each gesture's first appearance, with a forgiving window; remembered per device; "Rever dicas" in Settings.
+**Verify:** settings and QTE tests; the driver shows each tip once on a fresh device.
+**Exit artifact:** onboarding inside the fight.
+
+### Loop 9.17 — Pace calibration *(Task 18)*
+**Goal:** fights don't drag.
+**Build:** driver timing per tier with a bot that answers promptly; tuning `promptsPerRound`.
+**Verify:** prelim ≤ 2:30, main ≤ 4:30, title ≤ 8:00; the lab gates still pass.
+**Exit artifact:** measured fight lengths.
+
+### Loop 9.18 — M9 gate *(Task 19)*
+**Verify (all must pass):**
+- the spec's M9 exit list, measured;
+- a real-phone playtest of a prelim and a main event (the user or a playtester);
+- a native-speaker review of the commentary and menus.
+
+**Exit artifact: M9 is done.**
+
+---
+
+## Milestone M10 — Camp
+
+*Spec §6, M10. Refined, and given its task plan, at Loop 10.0.*
+
+- **10.0 Design pass** — session-card mockups at 360px; numbers for slots, gains, short-notice pay and injury rates; budgets.
+- **10.1 Dated offers** — offers carry weeks-out (2–8); short notice (≤ 3 weeks) pays more purse and hype; a booked fight counts down; declining costs hype. *Verify:* offer and countdown tests; the driver books a dated fight.
+- **10.2 The session model** — cards, slots and effects in `career/`; targeted gains including chin (slowest) and fight IQ; diminishing returns above ~80; fractional progress so one session always counts. *Verify:* each card moves exactly what it claims; a single session is never lost to rounding.
+- **10.3 The camp screen, rebuilt** — tap cards into slots, by touch and keyboard; `BudgetSplit` retires. *Verify:* the driver plays camps both ways; axe; 360px.
+- **10.4 Opponent prep** — film study and drills build prep for the booked opponent; prep unlocks plans (M9-D) and widens windows against their tendencies; fidelity follows fight IQ. *Verify:* prep unlocks a plan; window edges show up in `qteSpec`.
+- **10.5 Playable sparring** — an optional drill of 3–5 M9 gestures scales the week's gains, with a seeded injury risk (higher at low condition); can be auto-resolved. *Verify:* the injury rate stays in band across a seeded sweep.
+- **10.6 Life and weight as cards** — the weekly life event (Loop 8.4's deck) and weight management as a card; the cut still resolves on fight week. *Verify:* the existing life and weight-cut tests, adapted.
+- **10.7 pt-BR life events** — the 60 events rewritten in a local voice; camp, life and offers text. *Verify:* `life.json` leaves `pending.json`; content lint; font coverage.
+- **10.8 The first camp teaches itself** — one-time tips.
+- **10.9 M10 gate** — the spec's M10 exit list.
+
+## Milestone M11 — Your fighter
+
+*Spec §6, M11. Refined at Loop 11.0.*
+
+- **11.0 Design pass** — mockups of the identity steps in character creation; the signature-move list; the save bump.
+- **11.1 The identity model** — name, nickname, nationality, stance, style, signature, gear and walkout on the fighter and career; schema and `SAVE_VERSION`.
+- **11.2 Name and nickname** — typed entry, or nickname suggestions in pt-BR; filtered by the likeness denylist and a basic profanity list. *Verify:* real fighters' nicknames are rejected.
+- **11.3 Nationality, stance and style pickers** — nationality is flag and commentary only.
+- **11.4 Signature moves** — a list per style; a special action in prompts; a new commentary slot that fills totally (no undefined slots).
+- **11.5 Gear and walkout** — shorts and glove colours (used by M15's portraits); an entrance style the walkout and commentary describe.
+- **11.6 Skip path and daily** — identity generated automatically; in a daily, only cosmetic edits, so stats stay identical. *Verify:* two dailies with different cosmetic choices share identical stats.
+- **11.7 pt-BR amateur moments and the reveal** — `amateur.json` leaves `pending.json`.
+- **11.8 M11 gate** — a custom fighter's name, nickname and signature appear in commentary, the ledger, the card and the share text.
+
+## Milestone M12 — Career arc I
+
+*Spec §6, M12. Refined at Loop 12.0.*
+
+- **12.0 Design pass** — fight counts for the short, standard and long lengths (about 20, 40 and 75 minutes), derived from the pace measured in M9–M11; title rules.
+- **12.1 Career length** — chosen on `#/new`; the ladder's pace scales; the daily always uses the short length.
+- **12.2 Title shots and title fights** — reaching #1 earns a shot; title tier, five rounds.
+- **12.3 Champion, defences, reigns** — defences against top contenders; reigns and defences on the card and in the share text; the belt can be lost.
+- **12.4 Rivals and rematches** — call-outs on the aftermath; rematch and trilogy offers with grudge stakes.
+- **12.5 Rematch commentary** — beat facts and lines for rematches and trilogies.
+- **12.6 Traits** — DESIGN.md §4.2: unlocked at 85 in an attribute, at most two equipped, documented engine modifiers, tied to the signature; equipped from the hub. *Verify:* the lab gates hold with traits.
+- **12.7 M12 gate** — each career length lands in its time band; a short career can reach a title.
+
+## Milestone M13 — Career arc II
+
+*Spec §6, M13. Refined at Loop 13.0 (which may split this milestone in two).*
+
+- **13.0 Design pass** — division weights (starting at 66, 70, 77 and 84 kg), prices, story chains.
+- **13.1 Divisions** — four men's divisions, each with its own seeded ladder and belt; the starting division comes from the fighter's build.
+- **13.2 Changing division** — move down for a harder cut, or up for bigger opponents; double champions are possible.
+- **13.3 Sponsors** — deals with conditions and payouts (finish bonuses, streaks, wearing their colours).
+- **13.4 Spending** — a better coach, physio, nutritionist and sparring partners, each changing outcomes measurably.
+- **13.5 Gym and team characters** — named partners and the coach, with small story chains in the life deck.
+- **13.6 pt-BR content** for all of the above.
+- **13.7 M13 gate** — lab gates in every division; every story chain reachable.
+
+## Milestone M14 — Motion and sound
+
+*Spec §6, M14. Refined at Loop 14.0.*
+
+- **14.0 Design pass** — motion spec; sound sources (synthesized in code, or licence-clean CC0 recordings, listed).
+- **14.1 Fight impacts** — shake, flashes, recoil, knockdowns.
+- **14.2 Screen transitions** — including the File↔Broadcast hand-off.
+- **14.3 Interface feedback** — cards, buttons, counters and gesture prompts.
+- **14.4 Big moments** — a new walkout, the title win, retirement.
+- **14.5 Audio engine** — Web Audio, unlocked on the first gesture; mute and volume in Settings.
+- **14.6 The sound set** — effects and crowd.
+- **14.7 M14 gate** — frame time on a throttled phone profile; reduced motion removes all decorative motion; mute persists.
+
+## Milestone M15 — Portraits
+
+*Spec §6, M15. Refined at Loop 15.0.*
+
+- **15.0 Design pass** — style mockups chosen by the user; render-cost budget for phones.
+- **15.1 The portrait model** — upper body; new parts; a face-code migration.
+- **15.2 The renderer** — built in code; the same code and state always draw the same portrait.
+- **15.3 Live damage** — swelling, cuts and blood driven by fight state each beat.
+- **15.4 Reactions** — neutral, focused, confident, hurt, gassed, dazed, knocked out, victorious.
+- **15.5 Face-off view** on fight night.
+- **15.6 Career wear** on the new model (§15.4).
+- **15.7 The portrait editor**, updated.
+- **15.8 M15 gate** — render cost within budget; every reaction and damage state reachable.
+
+## Milestone M16 — Launch
+
+*Spec §6, M16. Refined at Loop 16.0.*
+
+- **16.0 Design pass** — launch checklist.
+- **16.1 Names** — the game and promotion names chosen; trademark search (INPI plus a basic international check).
+- **16.2 pt-BR sweep** — `pending.json` empty; no English string in the build.
+- **16.3 Onboarding pass** — a stranger's first run, start to retirement.
+- **16.4 Saves migrate from here on.**
+- **16.5 Device gate** — a real mid-range Android phone and an iPhone: performance, axe, keyboard, reduced motion, 360px.
+- **16.6 Final budgets and release notes.**
+- **16.7 Launch.**
 
 ---
 

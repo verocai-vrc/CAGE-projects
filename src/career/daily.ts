@@ -31,6 +31,17 @@ export function todayDateString(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
+/**
+ * The daily's prospect alone — the first draw on the date's stream, so it is
+ * identical to `buildDailySetup(...).origin` by construction (tests/daily.spec.ts
+ * asserts it). It exists so a daily can START without the life-event deck, which
+ * is a deferred chunk (content/lifeDeck.ts) that `#/new` must not pull into
+ * first paint.
+ */
+export function dailyOrigin(dateString: string, moments: readonly AmateurMoment[]): Origin {
+  return rollRandomOrigin(moments, dailyRng(dateString));
+}
+
 export interface DailySetup {
   origin: Origin;
   eventDeckOrder: string[]; // LifeEvent ids, in draw order
@@ -46,6 +57,7 @@ export function buildDailySetup(
   eventPool: readonly LifeEvent[],
   deckSize: number = eventPool.length,
 ): DailySetup {
+  // Origin first, deck second, on ONE stream — `dailyOrigin` depends on this order.
   const rng = dailyRng(dateString);
   const origin = rollRandomOrigin(moments, rng);
 

@@ -109,6 +109,13 @@ const CASES: Case[] = [
   { what: 'card with no career -> title', career: noCareer, requested: '/card', expected: TITLE_ROUTE },
 
   // Row 16 and the component kit — hidden, typed, always legal.
+  // Row 15 — settings, "always legal" (Loop 8.8). Preferences need no career,
+  // and a bout in progress does not make them illegal — only unreachable by
+  // link, because fight night has no back path.
+  { what: 'settings, no career', career: noCareer, requested: '/settings', expected: '/settings' },
+  { what: 'settings, live career', career: active, requested: '/settings', expected: '/settings' },
+  { what: 'settings, retired', career: retired, requested: '/settings', expected: '/settings' },
+  { what: 'settings, in a bout', career: inBout, requested: '/settings', expected: '/settings' },
   { what: 'lab, no career', career: noCareer, requested: '/lab', expected: '/lab' },
   { what: 'lab, live career', career: active, requested: '/lab', expected: '/lab' },
   { what: 'kit, no career', career: noCareer, requested: '/kit', expected: '/kit' },
@@ -133,12 +140,10 @@ describe('resolveRoute — §16.3 route table', () => {
     ['/garbage', noCareer, TITLE_ROUTE],
     ['/garbage', active, TITLE_ROUTE],
     ['/garbage', retired, TITLE_ROUTE],
-    // Real §16.3 routes that do not exist yet — 8.8's. A route in the design
-    // but not in the table is as unknown as a typo, which is what stops a
-    // half-built screen from being linkable before it renders. `/life` was on
-    // this list until Loop 8.4 built it, `/offers` and `/scout/:i` until Loop
-    // 8.5, and `/ladder` until Loop 8.6; all four have real rows below now.
-    ['/settings', active, TITLE_ROUTE],
+    // §16.3 routes used to sit here until built — `/life` (8.4), `/offers` and
+    // `/scout/:i` (8.5), `/ladder` (8.6), `/settings` (8.8). All have real rows
+    // above now; the table has no unbuilt row left.
+    ['/settings/extra', active, TITLE_ROUTE],
     ['/camp/extra', active, TITLE_ROUTE],
     ['/life/extra', active, TITLE_ROUTE],
   ] as const)('unknown route %s resolves to the title, never to the hub by accident', (requested, career, expected) => {
@@ -228,6 +233,7 @@ describe('§16.3 — every screen has a way out', () => {
     { file: 'ui/screens/ChargenWrapper.tsx', why: '§16.3 rows 3–4 — ← previous moment' },
     { file: 'ui/screens/AftermathScreen.tsx', why: '§16.3 row 12 — → hub' },
     { file: 'ui/screens/CareerScreen.tsx', why: '§16.3 row 6 — ← title, and the hub branches out' },
+    { file: 'ui/screens/SettingsScreen.tsx', why: '§16.3 row 15 — ← wherever it was opened from' },
     { file: 'lab/LabScreen.tsx', why: '§16.3 row 16 — ← title' },
     { file: 'ui/screens/KitScreen.tsx', why: 'not in §16.3, but a route is a route' },
   ];

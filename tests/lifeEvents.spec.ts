@@ -17,7 +17,8 @@
 // and what is counted is what a player would have seen.
 
 import { describe, expect, it } from 'vitest';
-import { amateurMoments, lifeEvents } from '../src/content';
+import { amateurMoments } from '../src/content';
+import { lifeEvents } from '../src/content/lifeDeck';
 import { buildDailySetup } from '../src/career/daily';
 import { drawWeekEvent, consequenceChip, optionChip } from '../src/career/weekEvent';
 import { resolveLifeEventChoice } from '../src/career/events';

@@ -4,7 +4,7 @@ import { mulberry32 } from '../src/engine/rng';
 import type { Fighter } from '../src/engine/types';
 import type { LifeEvent } from '../src/state/schema';
 import { initialCareerState } from '../src/state/store';
-import { lifeEvents } from '../src/content';
+import { lifeEvents } from '../src/content/lifeDeck';
 
 function makeEvent(id: string, overrides: Partial<LifeEvent> = {}): LifeEvent {
   return {

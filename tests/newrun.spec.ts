@@ -18,7 +18,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { amateurMoments, lifeEvents } from '../src/content';
+import { amateurMoments } from '../src/content';
+import { lifeEvents } from '../src/content/lifeDeck';
 import { buildDailySetup, isDailySeed, todayDateString } from '../src/career/daily';
 import { rollRandomOrigin } from '../src/career/origin';
 import { originRng, rollCareerSeed } from '../src/career/seed';
@@ -178,6 +179,8 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
     // fourth screen to make this trip and the fourth time the tripwire below
     // did its job.
     'src/ui/screens/LadderScreen.tsx',
+    // Loop 8.8: `#/settings`, the last of §16.3's rows, off the tripwire.
+    'src/ui/screens/SettingsScreen.tsx',
     'src/ui/screens/CareerCardScreen.tsx',
     'src/ui/screens/NewRunScreen.tsx',
     'src/ui/screens/TitleScreen.tsx',
@@ -188,19 +191,10 @@ describe('§16.3 — every File screen wears the stamp, and no Broadcast screen 
     expect(read(file)).toMatch(/register="file"/);
   });
 
-  // `#/settings` is 8.8's — the last row of §16.3 with no screen behind it. It
-  // is asserted still absent, so when it arrives this fails and whoever adds it
-  // moves it into the list above rather than forgetting the stamp. `#/life`
-  // made exactly that trip in Loop 8.4, `#/offers` in 8.5, and `#/ladder` in
-  // 8.6.
-  it.each(['/settings'])('%s is not built yet, so its stamp is later work', (route) => {
-    expect(KNOWN_ROUTES).not.toContain(route);
-  });
-
   // And the other half of that hand-off, asserted rather than assumed: the
   // routes the tripwires used to guard are in the table, with screens behind
   // them.
-  it.each(['/life', '/offers', '/ladder'])('§16.3: %s is built, and stamped like every other File screen', (route) => {
+  it.each(['/life', '/offers', '/ladder', '/settings'])('§16.3: %s is built, and stamped like every other File screen', (route) => {
     expect(KNOWN_ROUTES).toContain(route);
   });
 

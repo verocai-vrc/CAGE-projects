@@ -99,14 +99,16 @@
   --sp-7: 48px;
   --sp-8: 64px;
 
-  --t-1: 12px;
-  --t-2: 14px;
-  --t-3: 16px;
-  --t-4: 21px;
-  --t-5: 27px;
-  --t-6: 35px;
-  --t-7: 46px;
-  --t-8: 60px;
+  /* Loop 8.8: rem, not px — 12/14/16/21/27/35/46/60px at the browser default,
+   * and every step follows #/settings' text size (and the browser's own). */
+  --t-1: 0.75rem;
+  --t-2: 0.875rem;
+  --t-3: 1rem;
+  --t-4: 1.3125rem;
+  --t-5: 1.6875rem;
+  --t-6: 2.1875rem;
+  --t-7: 2.875rem;
+  --t-8: 3.75rem;
 
   /* Surfaces are square because commission forms and broadcast lower-thirds both
    * are. Controls carry 2px so they read as touchable. The 2px is a decision. */

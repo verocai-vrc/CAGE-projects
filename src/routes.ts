@@ -54,6 +54,9 @@ export const SCOUT_ROUTE = '/scout';
  */
 export const LADDER_ROUTE = '/ladder';
 
+/** Loop 8.8 (§16.3 row 15): always legal — preferences need no career. */
+export const SETTINGS_ROUTE = '/settings';
+
 /** How many offers a slate holds. Duplicated from `career/offers.ts`'s
  *  `SLATE_SIZE` rather than imported, because routes.ts is deliberately free of
  *  content and career imports — it is a pure table over `CareerState` and that
@@ -65,8 +68,8 @@ const SLATE_SIZE = 6;
  * Every route the app can render today, with the predicate that makes it legal
  * and the route to fall back to when it is not.
  *
- * This is §16.3's table, minus the five screens that do not exist yet —
- * `#/settings` (8.8). They are added here as they are built, and nowhere else:
+ * This is §16.3's table, complete as of Loop 8.8. A screen added later is added
+ * here and nowhere else:
  * adding a screen to the app means adding a row to this table, which is the
  * property that stops the next dead end from being introduced by accident.
  */
@@ -213,6 +216,8 @@ const ROUTES: Record<string, RouteRule> = {
   // §16.3 row 16: hidden, typed, always legal. Same for the component kit, which
   // is not in §16.3's table because it is not a game screen — it is Loop 6.2's
   // verification surface and the driver's, and it must stay reachable.
+  [SETTINGS_ROUTE]: { legal: () => true, fallback: () => TITLE_ROUTE },
+
   '/lab': { legal: () => true, fallback: () => TITLE_ROUTE },
   '/kit': { legal: () => true, fallback: () => TITLE_ROUTE },
 };

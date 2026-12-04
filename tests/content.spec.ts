@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { AmateurContentSchema, AttributesSchema, BalanceSchema, LifeEventContentSchema } from '../src/state/schema';
 import { loadContent } from '../src/content/load';
-import { archetypes, attributeMeta, balance, amateurMoments, lifeEvents } from '../src/content';
+import { archetypes, attributeMeta, balance, amateurMoments } from '../src/content';
+import { lifeEvents } from '../src/content/lifeDeck';
 
 const validAttributes = {
   power: 50,

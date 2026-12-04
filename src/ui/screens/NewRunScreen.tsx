@@ -26,10 +26,10 @@
 // Register is File, like the title it comes from: this is still the cover of the
 // document, one page in.
 
-import { amateurMoments, lifeEvents } from '../../content';
+import { amateurMoments } from '../../content';
 import { rollRandomOrigin } from '../../career/origin';
 import { originRng, rollCareerSeed } from '../../career/seed';
-import { buildDailySetup, todayDateString } from '../../career/daily';
+import { dailyOrigin, todayDateString } from '../../career/daily';
 import { faceFromSeed, serializeFaceCode } from '../portrait/faceCode';
 import { startCareer } from '../../career/progression';
 import { useCageStore } from '../../state/store';
@@ -66,7 +66,10 @@ export function NewRunScreen() {
   // recorded on the career to say so, because the seed already says it.
   function startTodaysProspect() {
     const seed = todayDateString();
-    const { origin } = buildDailySetup(seed, amateurMoments, lifeEvents);
+    // `dailyOrigin`, not `buildDailySetup`: the origin is the first draw on the
+    // date's stream, so it needs no event deck — and the deck is a deferred chunk
+    // (content/lifeDeck.ts) this screen must not pull into first paint.
+    const origin = dailyOrigin(seed, amateurMoments);
     const face = serializeFaceCode(faceFromSeed(originRng(seed)));
     setCareer(startCareer(origin, seed, 'player-1', 'Your Fighter', { face }));
     navigate(HUB_ROUTE);

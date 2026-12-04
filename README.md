@@ -118,9 +118,9 @@ The full architecture, data model, engine spec, and milestone plan are in [`DESI
 - [x] M3 — Career shell
 - [x] M4 — Life layer + wrapper
 - [x] M5 — Daily prospect
-- [ ] M6 — Visual system *(planned, §15)*
-- [ ] M7 — Identity and voice *(planned, §16)*
-- [ ] M8 — Front of house *(planned, §16.3)*
+- [x] M6 — Visual system
+- [x] M7 — Identity and voice
+- [ ] M8 — Front of house *(8.1–8.8 done; 8.9, the exit gate, remains)*
 
 ---
 
