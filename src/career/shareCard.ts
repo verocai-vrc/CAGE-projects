@@ -6,6 +6,8 @@
 // output text: no fighter/judge ids, no seeds, no JSON.
 
 import type { FightSummary } from '../engine/types';
+import { formatMoney, t, tn } from '../i18n';
+import { archetypeName, recordText } from '../i18n/content';
 import type { CareerState } from '../state/store';
 
 const FINISH_METHODS = new Set(['KO', 'TKO', 'SUB']);
@@ -85,15 +87,20 @@ const GLYPH: Record<FightOutcomeGlyph, string> = {
 // Pure: title line, one stat line, a status line, and a Wordle-style row of
 // result glyphs — readable at a glance, distinct across different outcomes.
 export function formatShareText(card: CareerCardData, playerName: string): string {
-  const record = `${card.wins}-${card.losses}-${card.draws}${card.noContests > 0 ? ` (${card.noContests} NC)` : ''}`;
-  const ranking = card.ranking === null ? 'Unranked' : `#${card.ranking}`;
-  const status = card.retired ? 'Retired' : 'Active';
+  const record = recordText({
+    wins: card.wins,
+    losses: card.losses,
+    draws: card.draws,
+    noContests: card.noContests,
+  });
+  const ranking = card.ranking === null ? t('share.unranked') : `#${card.ranking}`;
+  const status = t(card.retired ? 'share.retired' : 'share.active');
   const glyphs = card.fightGlyphs.length > 0 ? card.fightGlyphs.map((g) => GLYPH[g]).join('') : '—';
 
   return [
-    `CAGE — ${playerName} (${card.archetype})`,
-    `${record} · ${card.finishes} finishes · Grade ${card.grade}`,
-    `${status} · ${ranking} · $${card.purse.toLocaleString('en-US')}`,
+    t('share.title', { name: playerName, archetype: archetypeName(card.archetype) }),
+    t('share.stats', { record, finishes: tn('share.finishes', card.finishes), grade: card.grade }),
+    `${status} · ${ranking} · ${formatMoney(card.purse)}`,
     glyphs,
   ].join('\n');
 }

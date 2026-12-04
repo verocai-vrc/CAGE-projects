@@ -1,0 +1,16 @@
+{
+  "camp.title": "Camp",
+  "camp.eyebrow": "Semana {week} · {name}",
+  "camp.empty": "Nenhum lutador ativo. Comece uma carreira primeiro.",
+  "camp.standing.title": "Situação",
+  "camp.standing.caption": "Semana {week}",
+  "camp.energy.title": "Energia da semana",
+  "camp.energy.caption": "{n} para dividir",
+  "camp.pillar.training": "Treino",
+  "camp.pillar.weightManagement": "Controle de peso",
+  "camp.pillar.rest": "Descanso",
+  "camp.pillar.life": "Vida",
+  "camp.resolve": "Fechar a semana",
+  "camp.split.boundary": "Divisória depois de {label}",
+  "camp.split.unspent": "Sem uso"
+}

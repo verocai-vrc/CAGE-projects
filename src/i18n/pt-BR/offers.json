@@ -1,0 +1,19 @@
+{
+  "offers.eyebrow": "Marcação de lutas",
+  "offers.title": "O card",
+  "offers.going.title": "Na entrada",
+  "offers.going.caption": "Semana {week}",
+  "offers.yourRanking": "Seu ranking",
+  "offers.none.title": "Sem propostas",
+  "offers.cap.body": "Você disputou {fights} profissionais. É o que um corpo aguenta: o matchmaker parou de ligar e não vai voltar a ligar.",
+  "offers.cap.retire": "Aposente-se, e a ficha da carreira é sua para guardar.",
+  "offers.careerCard": "Ficha da carreira",
+  "offers.injury.body": "Ninguém marca luta com uma lesão aberta: {part}. O matchmaker volta a ligar quando o médico liberar, em até {weeks}.",
+  "offers.injury.advice": "Cada semana de camp desconta uma semana da lesão, seja qual for o uso da energia. Descansar ainda devolve saúde por cima.",
+  "offers.goCamp": "Ir para o camp",
+  "offers.weeks.one": "{count} semana",
+  "offers.weeks.other": "{count} semanas",
+  "offers.scout": "Analisar",
+  "offers.accept": "Aceitar a luta",
+  "offers.footer": "{n} nomes, e a mesma semente sempre os produz. Lutar contra quem está mais acima paga mais e custa mais."
+}

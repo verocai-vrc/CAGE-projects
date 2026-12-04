@@ -14,7 +14,7 @@
 import { t } from '../../i18n';
 import { computePillars } from '../../engine';
 import type { Origin } from '../../engine/types';
-import { archetypes } from '../../content';
+import { archetypeName, weaknessText } from '../../i18n/content';
 import { attributesFromOrigin } from '../../career/origin';
 import { Portrait } from '../portrait/Portrait';
 import { StatRadar } from '../components/StatRadar';
@@ -23,10 +23,6 @@ import { Sheet } from '../components/Sheet';
 import { Stamp } from '../components/Stamp';
 import { Button } from '../components/Button';
 import styles from './RevealScreen.module.css';
-
-function humanize(id: string): string {
-  return id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-}
 
 interface RevealScreenProps {
   origin: Origin;
@@ -56,7 +52,7 @@ export function RevealScreen({ origin, face, onBeginCareer, onRedoMontage }: Rev
     t('reveal.axis.durability'),
     t('reveal.axis.mind'),
   ];
-  const archetypeLabel = archetypes.find((a) => a.id === origin.archetype)?.label ?? origin.archetype;
+  const archetypeLabel = archetypeName(origin.archetype);
 
   return (
     <Screen register="file" id="reveal-screen" eyebrow={t('reveal.eyebrow')} title={t('reveal.title')}>
@@ -77,7 +73,7 @@ export function RevealScreen({ origin, face, onBeginCareer, onRedoMontage }: Rev
 
         <p class={styles.weakness}>
           {t('reveal.weakness')}{' '}
-          <strong>{origin.weakness ? humanize(origin.weakness) : t('reveal.weakness.none')}</strong>
+          <strong>{origin.weakness ? weaknessText(origin.weakness) : t('reveal.weakness.none')}</strong>
         </p>
       </Sheet>
 

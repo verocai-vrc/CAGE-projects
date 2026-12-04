@@ -12,6 +12,7 @@
 // the career card passes none and shows the lot.
 
 import { t, type MessageKey } from '../../i18n';
+import { methodName } from '../../i18n/content';
 import { Portrait } from '../portrait/Portrait';
 import type { LedgerEntry } from '../../career/ledger';
 import styles from './Ledger.module.css';
@@ -56,7 +57,7 @@ export function Ledger({ entries, limit }: LedgerProps) {
               <span class={styles.nickname}>“{summary.opponentNickname}”</span>
             )}
             <span class={styles.method}>
-              {summary.method} · {t('app.ledger.round', { n: summary.endRound })}
+              {methodName(summary.method)} · {t('app.ledger.round', { n: summary.endRound })}
             </span>
           </span>
           {summary.headline && <span class={styles.headline}>{summary.headline}</span>}

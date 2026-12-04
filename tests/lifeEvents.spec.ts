@@ -20,6 +20,7 @@ import { describe, expect, it } from 'vitest';
 import { amateurMoments } from '../src/content';
 import { lifeEvents } from '../src/content/lifeDeck';
 import { buildDailySetup } from '../src/career/daily';
+import { t } from '../src/i18n';
 import { drawWeekEvent, consequenceChip, optionChip } from '../src/career/weekEvent';
 import { resolveLifeEventChoice } from '../src/career/events';
 import { rollRandomOrigin } from '../src/career/origin';
@@ -173,12 +174,12 @@ describe('§8.3 — choices move the bars they claim to', () => {
       for (const option of event.options) {
         const chip = optionChip(option);
         const e = option.effects;
-        expect(chip.includes('Training partners')).toBe(Boolean(e.lifeBars?.trainingPartners));
-        expect(chip.includes('Personal life')).toBe(Boolean(e.lifeBars?.partner));
-        expect(chip.includes('Sponsors')).toBe(Boolean(e.lifeBars?.sponsors));
-        expect(chip.includes('Hype')).toBe(Boolean(e.hype));
-        expect(chip.includes('Health')).toBe(Boolean(e.health));
-        expect(chip.includes('Purse')).toBe(Boolean(e.purse));
+        expect(chip.includes(t('life.bar.trainingPartners'))).toBe(Boolean(e.lifeBars?.trainingPartners));
+        expect(chip.includes(t('life.bar.partner'))).toBe(Boolean(e.lifeBars?.partner));
+        expect(chip.includes(t('life.bar.sponsors'))).toBe(Boolean(e.lifeBars?.sponsors));
+        expect(chip.includes(t('life.bar.hype'))).toBe(Boolean(e.hype));
+        expect(chip.includes(t('life.bar.health'))).toBe(Boolean(e.health));
+        expect(chip.includes(t('life.bar.purse'))).toBe(Boolean(e.purse));
       }
     }
   });
@@ -192,17 +193,17 @@ describe('§8.3 — choices move the bars they claim to', () => {
   });
 
   it('an option that changes nothing says so rather than rendering a blank chip', () => {
-    expect(consequenceChip({})).toBe('No change');
+    expect(consequenceChip({})).toBe(t('life.noChange'));
   });
 
   it('a negative uses a real minus sign, not a hyphen', () => {
-    expect(consequenceChip({ hype: -5 })).toBe('Hype −5');
-    expect(consequenceChip({ hype: 5 })).toBe('Hype +5');
+    expect(consequenceChip({ hype: -5 })).toBe(`${t('life.bar.hype')} −5`);
+    expect(consequenceChip({ hype: 5 })).toBe(`${t('life.bar.hype')} +5`);
   });
 
   it('money reads as money, not as a bar', () => {
-    expect(consequenceChip({ purse: 1200 })).toBe('Purse +$1,200');
-    expect(consequenceChip({ purse: -800 })).toBe('Purse −$800');
+    expect(consequenceChip({ purse: 1200 })).toBe('Bolsa +US$ 1.200');
+    expect(consequenceChip({ purse: -800 })).toBe('Bolsa −US$ 800');
   });
 });
 

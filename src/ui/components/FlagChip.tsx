@@ -10,6 +10,7 @@
 // added to the name pools before its flag is drawn, resolve to the neutral field
 // rather than a broken glyph.
 
+import { nationalityName } from '../../i18n/content';
 import { flagSymbolId } from '../sprite/flags';
 import styles from './FlagChip.module.css';
 
@@ -25,10 +26,10 @@ export function FlagChip({ nationality, showLabel }: FlagChipProps) {
 
   return (
     <span class={styles.root}>
-      <svg class={styles.chip} viewBox="0 0 24 18" role="img" aria-label={nationality}>
+      <svg class={styles.chip} viewBox="0 0 24 18" role="img" aria-label={nationalityName(nationality)}>
         <use href={`#${symbol}`} />
       </svg>
-      {showLabel && <span class={styles.label}>{nationality}</span>}
+      {showLabel && <span class={styles.label}>{nationalityName(nationality)}</span>}
     </span>
   );
 }

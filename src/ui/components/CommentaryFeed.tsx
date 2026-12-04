@@ -21,6 +21,7 @@
 // whole.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { t } from '../../i18n';
 import type { Voice } from '../../narration/types';
 import styles from './CommentaryFeed.module.css';
 
@@ -91,7 +92,7 @@ export function CommentaryFeed({ lines, reduceMotion }: CommentaryFeedProps) {
   }
 
   return (
-    <div class={styles.root} role="log" aria-live="polite" aria-label="Commentary">
+    <div class={styles.root} role="log" aria-live="polite" aria-label={t('fight.commentary')}>
       {window.map((line, row) => {
         const isCurrent = row === WINDOW - 1;
         const text = !line

@@ -27,6 +27,7 @@
 // same way, which is what lets the daily challenge produce the same card for
 // everyone who plays it out.
 
+import { t, tn } from '../i18n';
 import type { CareerState } from '../state/store';
 
 /**
@@ -85,7 +86,7 @@ export function retirementReason(
  * reads as the short career it was.
  */
 export function retirementBeat(reason: RetirementReason, fights: number): string {
-  return reason === 'wear'
-    ? `The medicals came back the way the room already knew they would, ${fights} fights in. Nobody renews a licence out of sentiment.`
-    : `${fights} fights, and the licence runs out with the last of them. Nobody in this business gets an extra one on request.`;
+  return t(reason === 'wear' ? 'card.retirement.wear' : 'card.retirement.fights', {
+    fights: tn('common.fights', fights),
+  });
 }

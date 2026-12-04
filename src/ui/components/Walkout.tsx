@@ -19,6 +19,7 @@
 // codebase's first JS-side prefers-reduced-motion check.
 
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { t } from '../../i18n';
 import { FighterIdentity } from './FighterIdentity';
 import { ScenePlate } from './ScenePlate';
 import { TaleOfTheTape } from './TaleOfTheTape';
@@ -135,7 +136,7 @@ export function Walkout({ fighterA, fighterB, pillarsA, pillarsB, onDone }: Walk
         </div>
       </div>
 
-      <div class={styles.vsGlyph}>VS</div>
+      <div class={styles.vsGlyph}>{t('fight.vs')}</div>
 
       <div class={styles.tape}>
         <TaleOfTheTape fighterA={fighterA} fighterB={fighterB} pillarsA={pillarsA} pillarsB={pillarsB} animated />

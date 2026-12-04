@@ -10,6 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { mulberry32 } from '../src/engine/rng';
+import { descriptorLabel } from '../src/i18n/content';
 import { computePillars } from '../src/engine';
 import type { Attributes, Fighter } from '../src/engine/types';
 import {
@@ -89,7 +90,7 @@ describe('the descriptor table is §16.5 exactly', () => {
     // an adjective is what makes a scout card decorative.
     for (const descriptor of DESCRIPTORS) {
       expect(typeof descriptor.test, `'${descriptor.id}' has no predicate`).toBe('function');
-      expect(descriptor.label.length).toBeGreaterThan(0);
+      expect(descriptorLabel(descriptor.id).length).toBeGreaterThan(0);
     }
   });
 
@@ -119,7 +120,7 @@ describe('the descriptor table is §16.5 exactly', () => {
     const source = readFileSync('src/career/identity.ts', 'utf8');
     for (const descriptor of DESCRIPTORS) {
       for (const word of cut) {
-        expect(descriptor.label.toLowerCase()).not.toContain(word);
+        expect(descriptorLabel(descriptor.id).toLowerCase()).not.toContain(word);
       }
     }
     // And the ids too, so a label rename cannot smuggle one back in.
@@ -220,12 +221,14 @@ describe('fightIQ decides how many tendencies, and how honest (§6.6)', () => {
   });
 
   it('never marks a false tendency in the rendered fields', () => {
-    // The only signal a card could render is `label`. It must be identical in
-    // form whether the tendency is true or false.
+    // The only text a card renders for a tendency comes from its id, through
+    // the catalog. Nothing else on the object may be a string, so nothing can
+    // differ between a true tendency and a false one.
     for (let seed = 0; seed < 40; seed++) {
       for (const tendency of tendenciesFor(richOpponent, 30, mulberry32(seed))) {
         const descriptor = DESCRIPTORS.find((d) => d.id === tendency.id)!;
-        expect(tendency.label).toBe(descriptor.label);
+        expect(descriptorLabel(tendency.id)).toBe(descriptorLabel(descriptor.id));
+        expect(Object.keys(tendency).sort()).toEqual(['id', 'true']);
       }
     }
   });

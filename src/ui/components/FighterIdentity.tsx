@@ -9,8 +9,8 @@
 // ladder-scaled for generated opponents, so both sides render through the same
 // path and the component takes no record prop at all.
 
-import type { Fighter, FightRecord } from '../../engine/types';
-import { archetypes } from '../../content';
+import type { Fighter } from '../../engine/types';
+import { archetypeName, recordText } from '../../i18n/content';
 import { FlagChip } from './FlagChip';
 import { Portrait } from '../portrait/Portrait';
 import styles from './FighterIdentity.module.css';
@@ -30,15 +30,7 @@ interface FighterIdentityProps {
   compact?: boolean;
 }
 
-function formatRecord(record: FightRecord): string {
-  const base = `${record.wins}-${record.losses}-${record.draws}`;
-  return record.noContests > 0 ? `${base} (${record.noContests} NC)` : base;
-}
-
 export function FighterIdentity({ fighter, corner, compact }: FighterIdentityProps) {
-  const archetypeLabel =
-    archetypes.find((a) => a.id === fighter.archetype)?.label ?? fighter.archetype;
-
   const classes = [
     styles.root,
     compact ? styles.compact : '',
@@ -63,8 +55,8 @@ export function FighterIdentity({ fighter, corner, compact }: FighterIdentityPro
             instead of leaving a gap where a handle would be. */}
         {fighter.nickname !== null && <div class={styles.nickname}>“{fighter.nickname}”</div>}
         <div class={styles.meta}>
-          <span class={styles.record}>{formatRecord(fighter.record)}</span>
-          <span class={styles.archetype}>{archetypeLabel}</span>
+          <span class={styles.record}>{recordText(fighter.record)}</span>
+          <span class={styles.archetype}>{archetypeName(fighter.archetype)}</span>
         </div>
       </div>
     </div>

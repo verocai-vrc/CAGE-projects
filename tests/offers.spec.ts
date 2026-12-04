@@ -236,8 +236,8 @@ describe('scouting fidelity reaches the card — §16.5, §6.6', () => {
   it('re-reading the same card gives the same read', () => {
     const offer = slate('ABC23456789', 0)[2];
     const streamFor = () => careerRng('ABC23456789:scout', 'opponent', opponentStreamIndex(0, 2));
-    const first = tendenciesFor(offer.opponent, 30, streamFor()).map((t) => t.label);
-    const again = tendenciesFor(offer.opponent, 30, streamFor()).map((t) => t.label);
+    const first = tendenciesFor(offer.opponent, 30, streamFor()).map((t) => t.id);
+    const again = tendenciesFor(offer.opponent, 30, streamFor()).map((t) => t.id);
     expect(first).toEqual(again);
   });
 

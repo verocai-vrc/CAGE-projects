@@ -4,6 +4,8 @@
 // discipline — the HUD never shows a round the play-by-play hasn't reached
 // yet), plus a running total column per judge.
 
+import { t } from '../../i18n';
+import { judgeName } from '../../i18n/content';
 import { Plate } from './Plate';
 import type { Scorecard as ScorecardData } from '../../engine/types';
 import type { Judge } from '../../engine/judging';
@@ -21,13 +23,13 @@ export function Scorecard({ scorecards, judges, roundsScored, fighterAName, figh
   if (roundsScored === 0) return null;
 
   return (
-    <Plate eyebrow="Scorecards">
+    <Plate eyebrow={t('fight.scorecards')}>
       <table class={styles.table}>
         <thead>
           <tr>
-            <th class={styles.judgeCol}>Judge</th>
+            <th class={styles.judgeCol}>{t('fight.judge')}</th>
             {Array.from({ length: roundsScored }, (_, i) => (
-              <th key={i}>R{i + 1}</th>
+              <th key={i}>{t('app.ledger.round', { n: i + 1 })}</th>
             ))}
             <th class={styles.headA}>{fighterAName}</th>
             <th class={styles.headB}>{fighterBName}</th>
@@ -40,7 +42,7 @@ export function Scorecard({ scorecards, judges, roundsScored, fighterAName, figh
             const total = scored.reduce((acc, r) => ({ a: acc.a + r.a, b: acc.b + r.b }), { a: 0, b: 0 });
             return (
               <tr key={sc.judgeId} class={styles.total}>
-                <td class={styles.judgeCol}>{judge?.name ?? sc.judgeId}</td>
+                <td class={styles.judgeCol}>{judge ? judgeName(judge.id) : sc.judgeId}</td>
                 {scored.map((r, i) => (
                   <td key={i}>
                     {r.a}-{r.b}

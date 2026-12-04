@@ -44,6 +44,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { balance } from '../../content';
 import { acceptGymMove } from '../../career/gym';
 import { retirementBeat, retirementReason } from '../../career/retirement';
+import { t, formatMoney, formatNumber, type MessageKey } from '../../i18n';
+import { bodyPartName, methodName } from '../../i18n/content';
 import { useCageStore } from '../../state/store';
 import { HUB_ROUTE, LADDER_ROUTE } from '../../routes';
 import { Button } from '../components/Button';
@@ -55,17 +57,17 @@ import { Sheet } from '../components/Sheet';
 import { Stamp } from '../components/Stamp';
 import { prefersReducedMotion } from '../components/Walkout';
 
-const OUTCOME_LABEL: Record<'win' | 'loss' | 'draw', string> = {
-  win: 'Win',
-  loss: 'Loss',
-  draw: 'Draw',
+const OUTCOME_LABEL: Record<'win' | 'loss' | 'draw', MessageKey> = {
+  win: 'aftermath.outcome.win',
+  loss: 'aftermath.outcome.loss',
+  draw: 'aftermath.outcome.draw',
 };
 
 /** How long the screen stays in the Broadcast register before filing itself.
  *  Short enough to read as a hand-off rather than a pause. */
 const HANDBACK_MS = 600;
 
-const money = (value: number) => `$${Math.round(value).toLocaleString('en-US')}`;
+const money = (value: number) => formatMoney(Math.round(value));
 
 /**
  * The ranking row, as a player reads it — 1 is the top, so "up" is a smaller
@@ -78,11 +80,11 @@ const money = (value: number) => `$${Math.round(value).toLocaleString('en-US')}`
  * ladder and this row printed it without blinking.
  */
 function rankingLine(before: number | null, after: number | null): string {
-  if (before === null && after === null) return 'Unranked';
-  if (before === null) return `Entered the rankings at #${after}`;
-  if (after === null) return `#${before} → out of the rankings`;
-  if (after === before) return `#${after}, unchanged`;
-  return `#${before} → #${after}`;
+  if (before === null && after === null) return t('aftermath.ranking.unranked');
+  if (before === null) return t('aftermath.ranking.entered', { after: formatNumber(after as number) });
+  if (after === null) return t('aftermath.ranking.out', { before: formatNumber(before) });
+  if (after === before) return t('aftermath.ranking.same', { after: formatNumber(after) });
+  return t('aftermath.ranking.moved', { before: formatNumber(before), after: formatNumber(after) });
 }
 
 export function AftermathScreen() {
@@ -110,10 +112,10 @@ export function AftermathScreen() {
   // what a direct render shows, not a navigation.
   if (!report) {
     return (
-      <Screen register="file" id="aftermath-screen" title="Aftermath">
+      <Screen register="file" id="aftermath-screen" title={t('aftermath.title')}>
         <Sheet>
-          <p>No recent fight to report.</p>
-          <a href={`#${HUB_ROUTE}`}><Button variant="primary">Back to the career file</Button></a>
+          <p>{t('aftermath.empty')}</p>
+          <a href={`#${HUB_ROUTE}`}><Button variant="primary">{t('common.backToFile')}</Button></a>
         </Sheet>
       </Screen>
     );
@@ -178,29 +180,37 @@ export function AftermathScreen() {
     <Screen
       register={filed ? 'file' : 'broadcast'}
       id="aftermath-screen"
-      eyebrow="Bout report"
-      title={OUTCOME_LABEL[report.outcome]}
+      eyebrow={t('aftermath.eyebrow')}
+      title={t(OUTCOME_LABEL[report.outcome])}
       plate="medical"
     >
-      <Sheet title="Result">
-        <FormRow label="Opponent" value={opponent} prose />
-        <FormRow label="Method" value={`${report.method}, round ${report.endRound}`} prose />
+      <Sheet title={t('aftermath.result.title')}>
+        <FormRow label={t('aftermath.opponent')} value={opponent} prose />
+        <FormRow
+          label={t('aftermath.method')}
+          value={t('aftermath.methodValue', { method: methodName(report.method), n: report.endRound })}
+          prose
+        />
         {/* §15.7: "numbers count up on aftermath". The purse counts from zero
             because it is an amount earned rather than a value that moved; hype
             and the bank count from where they were, because those are moves. */}
-        <FormRow label="Purse" value={<CountUp from={0} to={report.purseEarned} format={money} />} />
+        <FormRow label={t('hub.purse')} value={<CountUp from={0} to={report.purseEarned} format={money} />} />
         <FormRow
-          label="Hype"
-          value={<CountUp from={report.hypeBefore} to={report.hypeAfter} format={String} />}
+          label={t('hub.hype')}
+          value={<CountUp from={report.hypeBefore} to={report.hypeAfter} format={formatNumber} />}
         />
-        <FormRow label="Ranking" value={rankingLine(report.rankingBefore, report.rankingAfter)} prose />
+        <FormRow label={t('hub.ranking')} value={rankingLine(report.rankingBefore, report.rankingAfter)} prose />
         <FormRow
-          label="Injuries"
+          label={t('aftermath.injuries')}
           prose
           value={
             report.injuries.length === 0
-              ? 'None'
-              : report.injuries.map((injury) => `${injury.bodyPart} (${injury.severity})`).join(', ')
+              ? t('common.none')
+              : report.injuries
+                  .map((injury) =>
+                    t('aftermath.injury', { part: bodyPartName(injury.bodyPart), severity: injury.severity }),
+                  )
+                  .join(', ')
           }
         />
         {/* Loop 8.7 (§8.3): what the night took out of the fighter, counting
@@ -209,15 +219,15 @@ export function AftermathScreen() {
             rather than from zero for the same reason hype does: this is a move,
             not an amount earned. */}
         <FormRow
-          label="Condition"
-          value={<CountUp from={report.healthBefore} to={report.healthAfter} format={String} />}
+          label={t('hub.condition')}
+          value={<CountUp from={report.healthBefore} to={report.healthAfter} format={formatNumber} />}
         />
       </Sheet>
 
       {/* §16.3 row 12's "the ledger entry" — the row that was just filed, in the
           same component the hub and the career card render it in, from the same
           `LedgerEntry` the store holds. One fight, so no `limit` is needed. */}
-      <Sheet variant="carbon" title="Filed">
+      <Sheet variant="carbon" title={t('aftermath.filed.title')}>
         <Ledger entries={[report.ledgerEntry]} />
       </Sheet>
 
@@ -225,23 +235,20 @@ export function AftermathScreen() {
           moment in a career it fits: just paid, no camp under way. `gymMoveOffer`
           has existed since Loop 7.9 and nothing had ever called it. */}
       {offer && !retired && !gymTaken && (
-        <Sheet title="Somebody called">
-          <p>
-            {offer.gym.name} want you in the room. {offer.coach.name} would work your
-            corner.
-          </p>
-          <FormRow label="Reputation" value={String(offer.gym.reputation)} />
-          <FormRow label="Weekly dues" value={money(offer.gym.dues)} />
-          <FormRow label="Sign-on fee" value={money(offer.cost)} />
-          <FormRow label="In the bank" value={money(career.purse)} />
+        <Sheet title={t('aftermath.gym.title')}>
+          <p>{t('aftermath.gym.pitch', { gym: offer.gym.name, coach: offer.coach.name })}</p>
+          <FormRow label={t('aftermath.gym.reputation')} value={formatNumber(offer.gym.reputation)} />
+          <FormRow label={t('aftermath.gym.dues')} value={money(offer.gym.dues)} />
+          <FormRow label={t('aftermath.gym.fee')} value={money(offer.cost)} />
+          <FormRow label={t('aftermath.gym.bank')} value={money(career.purse)} />
           {gymRefusal && <p>{gymRefusal}</p>}
-          <Button variant="primary" onClick={takeGymOffer}>Take the move</Button>
+          <Button variant="primary" onClick={takeGymOffer}>{t('aftermath.gym.take')}</Button>
         </Sheet>
       )}
 
       {gymTaken && (
-        <Sheet title="Somebody called">
-          <p>You train at {offer?.gym.name} now. New room, new corner, nobody knows you.</p>
+        <Sheet title={t('aftermath.gym.title')}>
+          <p>{t('aftermath.gym.taken', { gym: offer?.gym.name ?? '' })}</p>
         </Sheet>
       )}
 
@@ -257,26 +264,26 @@ export function AftermathScreen() {
           Before this, a career ended on one hard-coded sentence that was true of
           every career and an account of none of them. */}
       {retired && retirement && (
-        <Sheet title="Career">
-          <Stamp>Retired</Stamp>
+        <Sheet title={t('aftermath.career.title')}>
+          <Stamp>{t('aftermath.retired')}</Stamp>
           <p id="retirement-beat">{retirementBeat(retirement, fightsOnRecord)}</p>
-          <a href="#/card"><Button variant="primary">View the career card</Button></a>{' '}
+          <a href="#/card"><Button variant="primary">{t('aftermath.viewCard')}</Button></a>{' '}
           {/* Row 12's "-> hub" holds for a retired career too. The card is the
               primary because it is what the run was for, but a finished career
               still has a file, a ladder position and a ledger on the hub, and
               leaving the card as the only exit made the end of a run narrower
               than the game behind it. */}
-          <a href={`#${HUB_ROUTE}`}><Button variant="ghost">Back to the career file</Button></a>
+          <a href={`#${HUB_ROUTE}`}><Button variant="ghost">{t('common.backToFile')}</Button></a>
         </Sheet>
       )}
 
       {!retired && (
         <div style={{ display: 'flex', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
-          <a href={`#${HUB_ROUTE}`}><Button variant="primary">Back to the career file</Button></a>
+          <a href={`#${HUB_ROUTE}`}><Button variant="primary">{t('common.backToFile')}</Button></a>
           {/* The ranking moved on this screen; the ladder is where that move has
               a scale. Named here rather than only on the hub because this is the
               moment the player cares where they stand. */}
-          <a href={`#${LADDER_ROUTE}`}><Button variant="ghost">The ladder</Button></a>
+          <a href={`#${LADDER_ROUTE}`}><Button variant="ghost">{t('ladder.title')}</Button></a>
         </div>
       )}
     </Screen>

@@ -13,6 +13,7 @@
 // and the career come in as arguments, nothing reads a clock, and the draw for
 // week N is a function of `(seed, N)` rather than of the weeks before it.
 
+import { formatMoney, formatNumber, t, type MessageKey } from '../i18n';
 import type { LifeEvent, LifeEventEffects, LifeEventOption } from '../state/schema';
 import type { CareerState } from '../state/store';
 import { drawLifeEvent } from './events';
@@ -86,27 +87,27 @@ export function drawWeekEvent(
  * said "partner" while the bar said "Personal life" would be honest and still
  * unreadable.
  */
-const CHANNEL_LABELS: Record<string, string> = {
-  trainingPartners: 'Training partners',
-  partner: 'Personal life',
-  sponsors: 'Sponsors',
-  hype: 'Hype',
-  health: 'Health',
+const CHANNEL_LABELS: Record<string, MessageKey> = {
+  trainingPartners: 'life.bar.trainingPartners',
+  partner: 'life.bar.partner',
+  sponsors: 'life.bar.sponsors',
+  hype: 'life.bar.hype',
+  health: 'life.bar.health',
 };
 
-/** One effect channel, as it reads on a chip: "Sponsors +8". */
+/** One effect channel, as it reads on a chip: "Patrocínios +8". */
 function chipTerm(label: string, delta: number): string {
-  return `${label} ${delta > 0 ? '+' : '\u2212'}${Math.abs(delta)}`;
+  return `${label} ${delta > 0 ? '+' : '\u2212'}${formatNumber(Math.abs(delta))}`;
 }
 
 /**
  * Money is the one channel that is not a 0..100 bar, so it is not written like
- * one: a purse effect is currency, and `$1,200` reads as money where `+1200`
+ * one: a purse effect is currency, and `US$ 1.200` reads as money where `+1200`
  * reads as a bar that has gone off the end of its scale.
  */
 function moneyTerm(delta: number): string {
-  const amount = `$${Math.abs(delta).toLocaleString('en-US')}`;
-  return delta > 0 ? `Purse +${amount}` : `Purse \u2212${amount}`;
+  const amount = formatMoney(Math.abs(delta));
+  return `${t('life.bar.purse')} ${delta > 0 ? '+' : '\u2212'}${amount}`;
 }
 
 /**
@@ -117,20 +118,21 @@ function moneyTerm(delta: number): string {
  * terms in the same place on the card, or the player has to re-read the chip
  * every time instead of scanning it.
  *
- * An option with no effects at all returns "No change" rather than an empty
+ * An option with no effects at all returns "Sem mudança" rather than an empty
  * chip. §16.7's rule is that the cost is "always present, never hidden", and an
  * empty chip reads as a missing chip — as if the game declined to say.
  */
 export function consequenceChip(effects: LifeEventEffects): string {
   const terms: string[] = [];
   const bars = effects.lifeBars;
-  if (bars?.trainingPartners) terms.push(chipTerm(CHANNEL_LABELS.trainingPartners, bars.trainingPartners));
-  if (bars?.partner) terms.push(chipTerm(CHANNEL_LABELS.partner, bars.partner));
-  if (bars?.sponsors) terms.push(chipTerm(CHANNEL_LABELS.sponsors, bars.sponsors));
-  if (effects.hype) terms.push(chipTerm(CHANNEL_LABELS.hype, effects.hype));
-  if (effects.health) terms.push(chipTerm(CHANNEL_LABELS.health, effects.health));
+  const label = (channel: string) => t(CHANNEL_LABELS[channel]);
+  if (bars?.trainingPartners) terms.push(chipTerm(label('trainingPartners'), bars.trainingPartners));
+  if (bars?.partner) terms.push(chipTerm(label('partner'), bars.partner));
+  if (bars?.sponsors) terms.push(chipTerm(label('sponsors'), bars.sponsors));
+  if (effects.hype) terms.push(chipTerm(label('hype'), effects.hype));
+  if (effects.health) terms.push(chipTerm(label('health'), effects.health));
   if (effects.purse) terms.push(moneyTerm(effects.purse));
-  return terms.length > 0 ? terms.join(' \u00b7 ') : 'No change';
+  return terms.length > 0 ? terms.join(' \u00b7 ') : t('life.noChange');
 }
 
 /** The chip for one option — the form the screen actually calls. */

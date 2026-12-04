@@ -144,8 +144,8 @@ describe('formatShareText', () => {
     const titleText = formatShareText(titleRun, 'Your Fighter');
     const lossText = formatShareText(earlyLoss, 'Your Fighter');
     expect(titleText).not.toBe(lossText);
-    expect(titleText).toContain('Grade S');
-    expect(lossText).toContain('Grade F');
+    expect(titleText).toContain('Nota S');
+    expect(lossText).toContain('Nota F');
   });
 
   it('never leaks fighter ids, opponent ids, or seeds into the text', () => {
@@ -201,7 +201,7 @@ describe('formatShareText', () => {
     expect(lines.every((line) => line.trim().length > 0)).toBe(true);
     // The numbers on it are the numbers on the card, not a second computation.
     expect(text).toContain('9-3-1');
-    expect(text).toContain(`Grade ${card.grade}`);
+    expect(text).toContain(`Nota ${card.grade}`);
     expect(text).toContain('#2');
   });
 

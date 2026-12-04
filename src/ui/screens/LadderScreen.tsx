@@ -30,6 +30,7 @@
 
 import { rungsFor, winsToTitle, LADDER_DEPTH } from '../../career/ladder';
 import { balance } from '../../content';
+import { t, tn, formatNumber } from '../../i18n';
 import { useCageStore } from '../../state/store';
 import { HUB_ROUTE } from '../../routes';
 import { Button } from '../components/Button';
@@ -39,7 +40,7 @@ import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
 import { Stamp } from '../components/Stamp';
 
-const LADDER_BACK = { href: HUB_ROUTE, label: 'Career file' };
+const ladderBack = () => ({ href: HUB_ROUTE, label: t('app.back.career') });
 
 export function LadderScreen() {
   const career = useCageStore((s) => s.career);
@@ -49,16 +50,16 @@ export function LadderScreen() {
   if (!career.player) return null;
 
   const rungs = rungsFor(career);
-  const wins = winsToTitle(career.ranking);
+  const wins = winsToTitle(career.ranking) ?? 0;
 
   return (
     <Screen
       register="file"
       id="ladder-screen"
-      eyebrow="Division"
-      title="The ladder"
+      eyebrow={t('ladder.eyebrow')}
+      title={t('ladder.title')}
       plate="home"
-      back={LADDER_BACK}
+      back={ladderBack()}
     >
       {career.ranking === null ? (
         // §16.3 row 13's empty state. "What ranks you" is one sentence and one
@@ -74,43 +75,45 @@ export function LadderScreen() {
         // A finished career gets the truth instead: the ladder is a record of
         // a division they are no longer in, and the card is what their run
         // amounts to.
-        <Sheet title={career.retired ? 'You never made the ladder' : 'You are not ranked yet'}>
+        <Sheet title={career.retired ? t('ladder.never.title') : t('ladder.unranked.title')}>
           {career.retired ? (
             <p>
-              The division carries {LADDER_DEPTH} ranked fighters and you were never one
-              of them. One win at the right moment would have put you in at
-              #{balance.unrankedEntryRanking} — it did not come, and the run is over.
+              {t('ladder.never.body', {
+                depth: LADDER_DEPTH,
+                rank: balance.unrankedEntryRanking,
+              })}
             </p>
           ) : (
             <p>
-              The division carries {LADDER_DEPTH} ranked fighters and you are not one of
-              them. One win over anybody puts you in at #{balance.unrankedEntryRanking},
-              the bottom rung; from there it is {balance.rankingMoveOnWin} places a win to
-              the belt.
+              {t('ladder.unranked.body', {
+                depth: LADDER_DEPTH,
+                rank: balance.unrankedEntryRanking,
+                moves: balance.rankingMoveOnWin,
+              })}
             </p>
           )}
           <a href={career.retired ? '#/card' : '#/offers'}>
             <Button variant="primary">
-              {career.retired ? 'Career card' : 'See the slate'}
+              {career.retired ? t('ladder.card') : t('ladder.seeSlate')}
             </Button>
           </a>
         </Sheet>
       ) : (
-        <Sheet title={career.retired ? 'Where you finished' : 'Where you stand'}>
-          <FormRow label="Your ranking" value={`#${career.ranking}`} />
+        <Sheet title={career.retired ? t('ladder.finished.title') : t('ladder.standing.title')}>
+          <FormRow label={t('offers.yourRanking')} value={`#${formatNumber(career.ranking)}`} />
           {/* "Wins to the title" is a forecast, and a finished career has no
               future to forecast. Same class of mistake as the empty state
               above: a screen that does not know the run ended. */}
           {career.retired ? (
             <FormRow
-              label="Finished"
+              label={t('ladder.finished')}
               prose
-              value={wins === 0 ? 'As champion.' : `${wins} wins short of the belt.`}
+              value={wins === 0 ? t('ladder.champion.finished') : tn('ladder.short', wins)}
             />
           ) : (
             <FormRow
-              label="Wins to the title"
-              value={wins === 0 ? 'You hold it' : String(wins)}
+              label={t('ladder.winsToTitle')}
+              value={wins === 0 ? t('ladder.youHoldIt') : formatNumber(wins)}
             />
           )}
         </Sheet>
@@ -131,8 +134,8 @@ export function LadderScreen() {
       {rungs.map(({ ranking, fighter, isPlayer }) => (
         <Sheet key={ranking} variant={isPlayer ? 'carbon' : 'white'}>
           <FormRow
-            label={ranking === 1 ? 'Champion' : `#${ranking}`}
-            value={isPlayer ? <Stamp tone="blue">You</Stamp> : ''}
+            label={ranking === 1 ? t('ladder.champion') : `#${formatNumber(ranking)}`}
+            value={isPlayer ? <Stamp tone="blue">{t('ladder.you')}</Stamp> : ''}
           />
           <FighterIdentity fighter={fighter} compact />
         </Sheet>

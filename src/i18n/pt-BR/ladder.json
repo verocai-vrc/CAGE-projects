@@ -1,0 +1,20 @@
+{
+  "ladder.eyebrow": "Divisão",
+  "ladder.title": "O ranking",
+  "ladder.never.title": "Você nunca entrou no ranking",
+  "ladder.never.body": "A divisão tem {depth} lutadores ranqueados e você nunca foi um deles. Uma vitória na hora certa o colocaria em #{rank}: ela não veio, e a carreira acabou.",
+  "ladder.unranked.title": "Você ainda não está no ranking",
+  "ladder.unranked.body": "A divisão tem {depth} lutadores ranqueados e você não é um deles. Uma vitória sobre qualquer um o coloca em #{rank}, o último degrau; dali são {moves} posições por vitória até o cinturão.",
+  "ladder.card": "Ficha da carreira",
+  "ladder.seeSlate": "Ver o card",
+  "ladder.finished.title": "Onde você terminou",
+  "ladder.standing.title": "Onde você está",
+  "ladder.finished": "Fim",
+  "ladder.champion.finished": "Como campeão.",
+  "ladder.short.one": "A {count} vitória do cinturão.",
+  "ladder.short.other": "A {count} vitórias do cinturão.",
+  "ladder.winsToTitle": "Vitórias até o título",
+  "ladder.youHoldIt": "Você é o campeão",
+  "ladder.champion": "Campeão",
+  "ladder.you": "Você"
+}

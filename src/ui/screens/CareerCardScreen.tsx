@@ -12,6 +12,8 @@ import { useState } from 'preact/hooks';
 import { balance } from '../../content';
 import { computeCareerCardData, formatShareText } from '../../career/shareCard';
 import { retirementBeat, retirementReason } from '../../career/retirement';
+import { t, tn, formatMoney, formatNumber } from '../../i18n';
+import { archetypeName, rankingText, recordText } from '../../i18n/content';
 import { useCageStore } from '../../state/store';
 import { faceWear, type WearLayers } from '../portrait/wear';
 import { Portrait } from '../portrait/Portrait';
@@ -35,7 +37,7 @@ import styles from './CareerCardScreen.module.css';
 // the forward path rather than the back one because it is where a run ENDS —
 // the card is the last thing a career produces, and the title is where the next
 // one starts.
-const CARD_BACK = { href: HUB_ROUTE, label: 'Career file' };
+const cardBack = () => ({ href: HUB_ROUTE, label: t('app.back.career') });
 
 /**
  * Loop 8.7: what the career left on the face, in words.
@@ -54,15 +56,15 @@ const CARD_BACK = { href: HUB_ROUTE, label: 'Career file' };
  */
 function formatList(items: string[]): string {
   if (items.length < 2) return items.join('');
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  return t('card.list.and', { head: items.slice(0, -1).join(', '), last: items[items.length - 1] });
 }
 
 function wearNotes(wear: WearLayers): string[] {
   const notes: string[] = [];
-  if (wear.cauliflowerEar > 0) notes.push(wear.cauliflowerEar > 1 ? 'both ears gone' : 'an ear starting to go');
-  if (wear.browScarring > 0) notes.push(wear.browScarring > 2 ? 'scar tissue over both eyes' : 'a brow that has been opened');
-  if (wear.noseBreak) notes.push('a nose that sits off centre');
-  if (wear.weathering > 1) notes.push('the years in the face');
+  if (wear.cauliflowerEar > 0) notes.push(t(wear.cauliflowerEar > 1 ? 'card.wear.bothEars' : 'card.wear.oneEar'));
+  if (wear.browScarring > 0) notes.push(t(wear.browScarring > 2 ? 'card.wear.browBoth' : 'card.wear.browOne'));
+  if (wear.noseBreak) notes.push(t('card.wear.nose'));
+  if (wear.weathering > 1) notes.push(t('card.wear.years'));
   return notes;
 }
 
@@ -73,9 +75,9 @@ export function CareerCardScreen() {
   const card = computeCareerCardData(career);
   if (!card || !career.player) {
     return (
-      <Screen register="file" id="career-card-screen" title="Career card" back={CARD_BACK}>
+      <Screen register="file" id="career-card-screen" title={t('card.title')} back={cardBack()}>
         <Sheet>
-          <p>No career on record — start one first.</p>
+          <p>{t('card.empty')}</p>
         </Sheet>
       </Screen>
     );
@@ -107,32 +109,32 @@ export function CareerCardScreen() {
     <Screen
       register="file"
       id="career-card-screen"
-      eyebrow="Career card"
+      eyebrow={t('card.title')}
       title={player.name}
       plate="home"
-      back={CARD_BACK}
+      back={cardBack()}
     >
-      <Sheet title={player.name} caption={card.archetype}>
+      <Sheet title={player.name} caption={archetypeName(card.archetype)}>
         <div class={styles.faces}>
           <div class={styles.face}>
             <Portrait face={player.face} stance={player.stance} size="7rem" />
-            <span class={styles.faceLabel}>Debut</span>
+            <span class={styles.faceLabel}>{t('card.debut')}</span>
           </div>
           <div class={styles.face}>
             <Portrait face={player.face} stance={player.stance} wear={wear} size="7rem" />
-            <span class={styles.faceLabel}>{card.retired ? 'Retirement' : 'Current'}</span>
+            <span class={styles.faceLabel}>{card.retired ? t('card.retirement') : t('card.current')}</span>
           </div>
         </div>
 
         {/* One `FaceCode`, two renders — see `wearNotes`. Same man, and the
             sentence says what the difference cost him. */}
         {notes.length > 0 && (
-          <p class={styles.status}>Same face, {formatList(notes)}.</p>
+          <p class={styles.status}>{t('card.sameFace', { list: formatList(notes) })}</p>
         )}
 
         <p class={styles.status}>
           <Stamp tone={card.retired ? 'mark' : 'blue'} flat>
-            {card.retired ? 'Retired' : 'Active'}
+            {card.retired ? t('card.status.retired') : t('card.status.active')}
           </Stamp>
         </p>
 
@@ -144,20 +146,31 @@ export function CareerCardScreen() {
         {retirement && <p id="retirement-beat">{retirementBeat(retirement, totalFights)}</p>}
 
         <FormRow
-          label="Record"
-          value={`${card.wins}-${card.losses}-${card.draws}${card.noContests > 0 ? ` (${card.noContests} NC)` : ''}`}
+          label={t('card.record')}
+          value={recordText({
+            wins: card.wins,
+            losses: card.losses,
+            draws: card.draws,
+            noContests: card.noContests,
+          })}
         />
-        <FormRow label="Finishes" value={`${card.finishes} (${Math.round(card.finishRate * 100)}%)`} />
-        <FormRow label="Final ranking" value={card.ranking === null ? 'Unranked' : `#${card.ranking}`} />
-        <FormRow label="Career purse" value={`$${card.purse.toLocaleString('en-US')}`} />
-        <FormRow label="Grade" value={card.grade} />
+        <FormRow
+          label={t('card.finishes')}
+          value={t('card.finishesValue', {
+            n: formatNumber(card.finishes),
+            pct: formatNumber(Math.round(card.finishRate * 100)),
+          })}
+        />
+        <FormRow label={t('card.finalRanking')} value={rankingText(card.ranking)} />
+        <FormRow label={t('card.purse')} value={formatMoney(card.purse)} />
+        <FormRow label={t('card.grade')} value={card.grade} />
       </Sheet>
 
       {/* §8.5, finally: "three highlight fight-moments" and "the rival you never
           beat". Both derived from the ledger — nothing extra is persisted to
           produce either. */}
       {highlights.length > 0 && (
-        <Sheet title="Three you remember">
+        <Sheet title={t('card.remember.title')}>
           {highlights.map((summary, i) => (
             <p key={i}>{summary.headline}</p>
           ))}
@@ -165,26 +178,30 @@ export function CareerCardScreen() {
       )}
 
       {rival && (
-        <Sheet title="The one that got away">
+        <Sheet title={t('card.rival.title')}>
           <p>
             {rival.nickname ? `${rival.name} “${rival.nickname}”` : rival.name} —{' '}
-            {rival.wins}-{rival.losses}-{rival.draws} in{' '}
-            {rival.meetings} {rival.meetings === 1 ? 'meeting' : 'meetings'}.
+            {tn('hub.meetings', rival.meetings, {
+              wins: rival.wins,
+              losses: rival.losses,
+              draws: rival.draws,
+            })}
+            .
           </p>
           {rival.headline && <p>{rival.headline}</p>}
         </Sheet>
       )}
 
       {ledger.length > 0 && (
-        <Sheet title="The record" variant="carbon">
+        <Sheet title={t('card.log.title')} variant="carbon">
           <Ledger entries={ledger} />
         </Sheet>
       )}
 
-      <Sheet title="Shareable result" variant="carbon">
+      <Sheet title={t('card.share.title')} variant="carbon">
         <pre class={styles.shareText}>{formatShareText(card, player.name)}</pre>
         <Button variant="primary" block onClick={copyShareText}>
-          {copied ? 'Copied!' : 'Copy shareable result'}
+          {copied ? t('card.share.copied') : t('card.share.copy')}
         </Button>
       </Sheet>
 
@@ -195,7 +212,7 @@ export function CareerCardScreen() {
           anchor is not worth 40 bytes of the remaining 350. */}
       <a href={`#${TITLE_ROUTE}`} style={{ display: 'block', marginTop: 'var(--sp-4)' }}>
         <Button variant="ghost" block>
-          Quit to title
+          {t('card.quit')}
         </Button>
       </a>
     </Screen>

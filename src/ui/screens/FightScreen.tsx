@@ -30,6 +30,8 @@ import type {
   WeightClass,
 } from '../../engine/types';
 import { balance, judges } from '../../content';
+import { t } from '../../i18n';
+import { methodName } from '../../i18n/content';
 import { offerQuality } from '../../career/matchmaking';
 import { opponentAt, slateRankings } from '../../career/offers';
 import { sponsorPurseMultiplier } from '../../career/life';
@@ -61,7 +63,12 @@ import type { NarrationLine } from '../../narration/types';
 import { CommentaryFeed, MS_PER_CHARACTER, type FeedLine } from '../components/CommentaryFeed';
 import styles from './FightScreen.module.css';
 
-const PILLAR_AXES = ['Striking', 'Grappling', 'Durability', 'Mind'] as const;
+const pillarAxes = () => [
+  t('reveal.axis.striking'),
+  t('reveal.axis.grappling'),
+  t('reveal.axis.durability'),
+  t('reveal.axis.mind'),
+];
 
 /**
  * §16.6's beat clock: `beatInterval = min(2600ms, 700ms + 26ms x line.length)`.
@@ -134,9 +141,11 @@ function opponentFor(
 // is constant, so an override changes the outcome without moving any later
 // moment to a different exchange.
 
-function winnerName(result: FightResult, a: Fighter, b: Fighter): string {
-  if (!result.winnerId) return 'No one';
-  return result.winnerId === a.id ? a.name : b.name;
+/** The headline of the result plate: who won and how, or that nobody did. */
+function resultTitle(result: FightResult, a: Fighter, b: Fighter): string {
+  if (!result.winnerId) return t('fight.draw');
+  const name = result.winnerId === a.id ? a.name : b.name;
+  return t('fight.wins', { name, method: methodName(result.method) });
 }
 
 interface HudState {
@@ -279,10 +288,10 @@ export function FightScreen() {
   // "no back path by design" is about a bout in progress, and there is no bout.
   if (!player || !activeBout) {
     return (
-      <Screen register="broadcast" id="fight-screen" title="Fight night">
-        <Plate eyebrow="No bout" title="Nothing scheduled">
-          <p>There is no fight to watch. Accept an offer from the career file first.</p>
-          <a href={`#${HUB_ROUTE}`}><Button variant="primary">Back to the career file</Button></a>
+      <Screen register="broadcast" id="fight-screen" title={t('fight.title')}>
+        <Plate eyebrow={t('fight.empty.eyebrow')} title={t('fight.empty.title')}>
+          <p>{t('fight.empty.body')}</p>
+          <a href={`#${HUB_ROUTE}`}><Button variant="primary">{t('common.backToFile')}</Button></a>
         </Plate>
       </Screen>
     );
@@ -747,7 +756,7 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
   };
 
   return (
-    <Screen register="broadcast" id="fight-screen" eyebrow={`${fighterA.name} vs ${fighterB.name}`} title="Fight night" plate="cage">
+    <Screen register="broadcast" id="fight-screen" eyebrow={t('fight.eyebrow', { a: fighterA.name, b: fighterB.name })} title={t('fight.title')} plate="cage">
 
       {showWalkout && (
         <Walkout
@@ -761,9 +770,9 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
 
       <TaleOfTheTape fighterA={fighterA} fighterB={fighterB} pillarsA={pillarsA} pillarsB={pillarsB} />
 
-      <Plate eyebrow="Attribute spread">
+      <Plate eyebrow={t('fight.spread')}>
         <StatRadar
-          axes={[...PILLAR_AXES]}
+          axes={pillarAxes()}
           series={[
             { name: fighterA.name, corner: 'red', values: [pillarsA.striking, pillarsA.grappling, pillarsA.durability, pillarsA.mind] },
             { name: fighterB.name, corner: 'blue', values: [pillarsB.striking, pillarsB.grappling, pillarsB.durability, pillarsB.mind] },
@@ -779,7 +788,7 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
           on" (§16.6). The tape is then opened by default, since it becomes the
           only surface telling the player what happened. */}
       {narration ? (
-        <Plate eyebrow="Commentary" corner={false}>
+        <Plate eyebrow={t('fight.commentary')} corner={false}>
           <CommentaryFeed lines={feedLines} reduceMotion={reduceMotion} />
         </Plate>
       ) : null}
@@ -789,17 +798,17 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
           fill — no component below takes a colour. */}
       <div class={styles.corners}>
         <div class="corner-red">
-          <Plate eyebrow={hud.rockedA ? 'Hurt' : 'Red corner'} corner>
+          <Plate eyebrow={hud.rockedA ? t('fight.hurt') : t('fight.corner.red')} corner>
             <FighterIdentity fighter={fighterA} />
-            <Meter label="Health" value={hud.healthA} tone={healthTone(hud.healthA)} />
-            <Meter label="Stamina" value={hud.staminaA} />
+            <Meter label={t('fight.health')} value={hud.healthA} tone={healthTone(hud.healthA)} />
+            <Meter label={t('fight.stamina')} value={hud.staminaA} />
           </Plate>
         </div>
         <div class="corner-blue">
-          <Plate eyebrow={hud.rockedB ? 'Hurt' : 'Blue corner'} corner>
+          <Plate eyebrow={hud.rockedB ? t('fight.hurt') : t('fight.corner.blue')} corner>
             <FighterIdentity fighter={fighterB} />
-            <Meter label="Health" value={hud.healthB} tone={healthTone(hud.healthB)} />
-            <Meter label="Stamina" value={hud.staminaB} />
+            <Meter label={t('fight.health')} value={hud.healthB} tone={healthTone(hud.healthB)} />
+            <Meter label={t('fight.stamina')} value={hud.staminaB} />
           </Plate>
         </div>
       </div>
@@ -810,13 +819,13 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
           onClick={() => setPlaying((p) => !p)}
           disabled={done || pendingCornerRound !== null || pendingMoment !== null}
         >
-          {done ? 'Finished' : playing ? 'Pause' : 'Play'}
+          {done ? t('fight.finished') : playing ? t('fight.pause') : t('fight.play')}
         </Button>
         {/* Skipping to the end auto-resolves every remaining moment: the
             result already holds the engine's own outcomes for any moment
             without an override, so this is the §7 skip path applied wholesale. */}
         <Button variant="ghost" onClick={skipToEnd} disabled={done}>
-          Skip to end
+          {t('fight.skip')}
         </Button>
       </div>
 
@@ -851,7 +860,7 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
         open={tapeOpen}
         onToggle={(event) => setTapeOpen((event.currentTarget as HTMLDetailsElement).open)}
       >
-        <summary class={styles.tapeSummary}>Tape</summary>
+        <summary class={styles.tapeSummary}>{t('fight.tape')}</summary>
         <PlayByPlay
           events={result.events}
           revealCount={revealCount}
@@ -870,13 +879,13 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
 
       {done && (
         <Plate
-          title={`${winnerName(result, fighterA, fighterB)} wins by ${result.method}`}
-          eyebrow={`Round ${result.endRound}`}
+          title={resultTitle(result, fighterA, fighterB)}
+          eyebrow={t('fight.round', { n: result.endRound })}
         >
           {/* Fight night has no back path by design (§16.3) — the only way out
               of a bout is through its result, which is what makes the aftermath
               unskippable rather than merely available. */}
-          <Button variant="primary" onClick={finishBout}>Result</Button>
+          <Button variant="primary" onClick={finishBout}>{t('fight.result')}</Button>
         </Plate>
       )}
     </Screen>

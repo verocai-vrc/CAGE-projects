@@ -17,7 +17,9 @@
 // derived on every render and stored nowhere. Only the accepted slot persists.
 
 import { balance } from '../../content';
-import { classifyCut } from '../../career/weightcut';
+import { t, tn, formatMoney, formatNumber } from '../../i18n';
+import { bodyPartName, rankingText } from '../../i18n/content';
+import { classifyCut, cutLabel } from '../../career/weightcut';
 import { sponsorPurseMultiplier } from '../../career/life';
 import { bookingBlock, slateFor, SLATE_SIZE, type Offer } from '../../career/offers';
 import { newActiveBout } from '../../career/bout';
@@ -30,7 +32,7 @@ import { FormRow } from '../components/FormRow';
 import { Screen } from '../components/Screen';
 import { Sheet } from '../components/Sheet';
 
-const OFFERS_BACK = { href: HUB_ROUTE, label: 'Career file' };
+const offersBack = () => ({ href: HUB_ROUTE, label: t('app.back.career') });
 
 /**
  * §16.3 row 9's "no offers (retired/injured) -> why, and what fixes it".
@@ -86,43 +88,38 @@ export function OffersScreen() {
     <Screen
       register="file"
       id="offers-screen"
-      eyebrow="Matchmaking"
-      title="The slate"
+      eyebrow={t('offers.eyebrow')}
+      title={t('offers.title')}
       plate="home"
-      back={OFFERS_BACK}
+      back={offersBack()}
     >
-      <Sheet title="Going in" caption={`Week ${career.week}`}>
-        <FormRow label="Your ranking" value={career.ranking === null ? 'Unranked' : `#${career.ranking}`} />
-        <FormRow label="Hype" value={Math.round(career.hype)} />
-        <FormRow label="Would go in" value={classifyCut(career.weightCutProgress, balance)} prose />
+      <Sheet title={t('offers.going.title')} caption={t('offers.going.caption', { week: career.week })}>
+        <FormRow label={t('offers.yourRanking')} value={rankingText(career.ranking)} />
+        <FormRow label={t('hub.hype')} value={formatNumber(Math.round(career.hype))} />
+        <FormRow label={t('hub.wouldGoIn')} value={cutLabel(classifyCut(career.weightCutProgress, balance))} prose />
       </Sheet>
 
       {block?.reason === 'fight-cap' && (
-        <Sheet title="No offers">
-          <p>
-            You have had {block.fights} professional fights. That is as many as a body takes;
-            the matchmaker has stopped calling and will not start again.
-          </p>
-          <p>Retire, and the card is yours to keep.</p>
+        <Sheet title={t('offers.none.title')}>
+          <p>{t('offers.cap.body', { fights: tn('common.fights', block.fights) })}</p>
+          <p>{t('offers.cap.retire')}</p>
           <a href="#/card">
-            <Button variant="primary">Career card</Button>
+            <Button variant="primary">{t('offers.careerCard')}</Button>
           </a>
         </Sheet>
       )}
 
       {block?.reason === 'injury' && (
-        <Sheet title="No offers">
+        <Sheet title={t('offers.none.title')}>
           <p>
-            Nobody books a fighter with a {block.injury.bodyPart} that has not healed. The
-            matchmaker will call again when the medical clears — {block.injury.weeksRemaining}{' '}
-            {block.injury.weeksRemaining === 1 ? 'week' : 'weeks'} on the worst of it.
+            {t('offers.injury.body', {
+              part: bodyPartName(block.injury.bodyPart),
+              weeks: tn('offers.weeks', block.injury.weeksRemaining),
+            })}
           </p>
-          <p>
-            A week in camp is a week off it, whatever you spend the energy on. Rest buys
-            the health back on top.
-          </p>
+          <p>{t('offers.injury.advice')}</p>
           <a href="#/camp">
-            <Button variant="primary">Go to camp</Button>
+            <Button variant="primary">{t('offers.goCamp')}</Button>
           </a>
         </Sheet>
       )}
@@ -130,18 +127,18 @@ export function OffersScreen() {
       {slate.map((offer) => (
         <Sheet key={offer.slot} variant={offer.slot % 2 === 1 ? 'carbon' : 'white'}>
           <FighterIdentity fighter={offer.opponent} />
-          <FormRow label="Ranked" value={offer.ranking === null ? 'Unranked' : `#${offer.ranking}`} />
-          <FormRow label="Purse" value={`$${offer.purse.toLocaleString('en-US')}`} />
-          <FormRow label="Hype on a win" value={`+${offer.hypeReward}`} />
+          <FormRow label={t('hub.ranking')} value={rankingText(offer.ranking)} />
+          <FormRow label={t('hub.purse')} value={formatMoney(offer.purse)} />
+          <FormRow label={t('hub.hypeOnWin')} value={`+${formatNumber(offer.hypeReward)}`} />
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)' }}>
             {/* Scouting is the deliberate step, so it is the link and the fight
                 is the commitment behind it. §16.5's fidelity only pays off if
                 the player is shown a reason to look before they choose. */}
             <a href={`#${SCOUT_ROUTE}/${offer.slot}`}>
-              <Button variant="primary">Scout</Button>
+              <Button variant="primary">{t('offers.scout')}</Button>
             </a>
             <Button variant="ghost" onClick={() => accept(offer.slot)}>
-              Take the fight
+              {t('offers.accept')}
             </Button>
           </div>
         </Sheet>
@@ -149,10 +146,7 @@ export function OffersScreen() {
 
       {slate.length > 0 && (
         <Sheet variant="carbon">
-          <p>
-            {SLATE_SIZE} names, and the same seed always produces them. Fighting up the
-            ladder pays more and costs more.
-          </p>
+          <p>{t('offers.footer', { n: SLATE_SIZE })}</p>
         </Sheet>
       )}
     </Screen>

@@ -26,6 +26,8 @@
 
 import type { Fighter } from '../../engine/types';
 import type { Tendency } from '../../career/identity';
+import { t } from '../../i18n';
+import { descriptorLabel, rankingText } from '../../i18n/content';
 import { FighterIdentity } from './FighterIdentity';
 import { FormRow } from './FormRow';
 
@@ -44,22 +46,19 @@ export function ScoutCard({ opponent, gymName, tendencies, ranking, children }: 
   return (
     <div>
       <FighterIdentity fighter={opponent} />
-      {gymName && <FormRow label="Gym" value={gymName} />}
-      <FormRow
-        label="Ranked"
-        value={ranking === null || ranking === undefined ? 'Unranked' : `#${ranking}`}
-      />
+      {gymName && <FormRow label={t('scout.gym')} value={gymName} />}
+      <FormRow label={t('hub.ranking')} value={rankingText(ranking ?? null)} />
       {/* §16.5's empty state, and it belongs here rather than in identity.ts:
           a fighter who satisfies no predicate yields no tendencies, because
           inventing one is what §16.5's rule 1 forbids. "Nothing stands out" is
           the honest reading of a fighter with no exploitable shape — it is not
           a failure to scout, and it must not read as one. */}
       <FormRow
-        label="Reads as"
+        label={t('scout.readsAs')}
         value={
           tendencies.length === 0
-            ? 'Nothing stands out'
-            : tendencies.map((t) => t.label).join(' · ')
+            ? t('scout.nothing')
+            : tendencies.map((tendency) => descriptorLabel(tendency.id)).join(' · ')
         }
         prose
       />

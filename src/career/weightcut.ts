@@ -7,6 +7,7 @@
 // bookkeeping that decides which CutQuality to hand it.
 
 import type { CutQuality } from '../engine/types';
+import { t } from '../i18n';
 
 export const initialCutProgress = 0;
 
@@ -31,4 +32,9 @@ export function resolveWeightCutWeek(
 // clean; anything short of that is rushed on fight week and comes in botched.
 export function classifyCut(progress: number, balance: WeightCutBalance): CutQuality {
   return progress >= balance.cutQualityThreshold ? 'clean' : 'botched';
+}
+
+/** How a cut quality reads to the player. The id itself stays structural. */
+export function cutLabel(quality: CutQuality): string {
+  return t(quality === 'clean' ? 'content.cut.clean' : 'content.cut.botched');
 }

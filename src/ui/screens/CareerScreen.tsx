@@ -20,7 +20,7 @@
 import { formatMoney, t, tn } from '../../i18n';
 import { balance } from '../../content';
 import { offerQuality } from '../../career/matchmaking';
-import { classifyCut } from '../../career/weightcut';
+import { classifyCut, cutLabel } from '../../career/weightcut';
 import { sponsorPurseMultiplier } from '../../career/life';
 import { deriveRival, ledgerOf } from '../../career/ledger';
 import { useCageStore } from '../../state/store';
@@ -127,7 +127,7 @@ export function CareerScreen() {
           label={t('hub.cutDiscipline')}
           value={`${Math.round(career.weightCutProgress)}/100`}
         />
-        <FormRow label={t('hub.wouldGoIn')} value={classifyCut(career.weightCutProgress, balance)} prose />
+        <FormRow label={t('hub.wouldGoIn')} value={cutLabel(classifyCut(career.weightCutProgress, balance))} prose />
       </Sheet>
 
       {career.retired ? (

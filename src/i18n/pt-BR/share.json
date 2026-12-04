@@ -1,0 +1,10 @@
+{
+  "share.title": "CAGE — {name} ({archetype})",
+  "share.stats": "{record} · {finishes} · Nota {grade}",
+  "share.finishes.zero": "nenhuma finalização",
+  "share.finishes.one": "{count} finalização",
+  "share.finishes.other": "{count} finalizações",
+  "share.retired": "Aposentado",
+  "share.active": "Ativo",
+  "share.unranked": "Sem ranking"
+}

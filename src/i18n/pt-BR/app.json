@@ -2,7 +2,7 @@
   "app.error.title": "Essa tela não carregou",
   "app.loading.title": "Carregando",
   "app.loading.line": "Carregando…",
-  "app.error.body": "Esta parte do jogo é buscada na primeira vez que você a abre, e a requisição falhou. Sua carreira está segura: ela fica salva neste aparelho, não nesse arquivo.",
+  "app.error.body": "Esta parte do jogo é buscada na primeira vez que você a abre, e a requisição falhou. Sua carreira está segura: ela fica salva neste aparelho, não neste arquivo.",
   "app.error.retry": "Tentar de novo",
   "app.back.career": "Arquivo da carreira",
   "app.daily": "DIÁRIO · {date}",

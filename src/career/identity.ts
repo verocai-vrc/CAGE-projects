@@ -9,7 +9,7 @@
 //    they are not in `Origin`, and inventing them makes the scout card
 //    decorative, "which is the exact failure this section exists to prevent."
 //    So DESCRIPTORS below is the whole vocabulary, every entry carries its own
-//    `test`, and adding a label without a predicate is not possible here.
+//    `test`, and the words the scout card prints live in content.descriptor.<id>.
 //
 // 2. `fightIQ` is fidelity, not a bonus (§6.6): "Implement IQ as the fidelity of
 //    information surfaced to the player, not as a hidden +X on rolls." A
@@ -45,8 +45,6 @@ export type DescriptorId =
 
 export interface Descriptor {
   id: DescriptorId;
-  /** What the scout card prints. */
-  label: string;
   /** The predicate. Every descriptor has one — see rule 1 above. */
   test: (attributes: Attributes) => boolean;
 }
@@ -60,25 +58,22 @@ export interface Descriptor {
 export const DESCRIPTORS: readonly Descriptor[] = Object.freeze([
   {
     id: 'pressure-striker',
-    label: 'Pressure striker',
     test: (a) => computePillars(a).striking >= 60 && a.power >= a.technique,
   },
   {
     id: 'technician',
-    label: 'Technician',
     test: (a) => a.technique >= 70 && a.technique - a.power >= 15,
   },
-  { id: 'chain-wrestler', label: 'Chain wrestler', test: (a) => a.wrestling >= 70 },
+  { id: 'chain-wrestler', test: (a) => a.wrestling >= 70 },
   {
     id: 'top-control-grinder',
-    label: 'Top-control grinder',
     test: (a) => a.groundControl >= 70 && a.groundControl > a.wrestling,
   },
-  { id: 'front-runner', label: 'Front-runner', test: (a) => a.cardio <= 50 && a.speed >= 60 },
-  { id: 'late-rounds-grinder', label: 'Late-rounds grinder', test: (a) => a.cardio >= 70 },
-  { id: 'granite', label: 'Granite', test: (a) => a.chin >= 75 },
-  { id: 'suspect-chin', label: 'Suspect chin', test: (a) => a.chin <= 45 },
-  { id: 'reads-the-fight', label: 'Reads the fight', test: (a) => a.fightIQ >= 70 },
+  { id: 'front-runner', test: (a) => a.cardio <= 50 && a.speed >= 60 },
+  { id: 'late-rounds-grinder', test: (a) => a.cardio >= 70 },
+  { id: 'granite', test: (a) => a.chin >= 75 },
+  { id: 'suspect-chin', test: (a) => a.chin <= 45 },
+  { id: 'reads-the-fight', test: (a) => a.fightIQ >= 70 },
 ]);
 
 /** Every descriptor this attribute set actually satisfies. The truth, before
@@ -119,7 +114,6 @@ function shuffled<T>(items: readonly T[], rng: RNG): T[] {
 
 export interface Tendency {
   id: DescriptorId;
-  label: string;
   /**
    * Whether the opponent actually satisfies this predicate.
    *
@@ -150,10 +144,10 @@ export function tendenciesFor(opponent: Fighter, playerFightIQ: number, rng: RNG
   const trueCount = Math.min(tier.count - tier.falseTendencies, satisfied.length);
   const picked: Tendency[] = satisfied
     .slice(0, trueCount)
-    .map((d) => ({ id: d.id, label: d.label, true: true }));
+    .map((d) => ({ id: d.id, true: true }));
 
   for (let i = 0; i < tier.falseTendencies && i < failed.length; i++) {
-    picked.push({ id: failed[i].id, label: failed[i].label, true: false });
+    picked.push({ id: failed[i].id, true: false });
   }
 
   // The false one must not be predictable by position — a player who learned

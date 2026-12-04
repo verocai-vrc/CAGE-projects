@@ -22,6 +22,7 @@ import { opponentStreamIndex, slateFor } from '../../career/offers';
 import { sponsorPurseMultiplier } from '../../career/life';
 import { newActiveBout } from '../../career/bout';
 import { careerRng } from '../../career/seed';
+import { t, formatMoney, formatNumber } from '../../i18n';
 import { useCageStore } from '../../state/store';
 import { OFFERS_ROUTE, parseScoutSlot } from '../../routes';
 import { navigate, useHashRoute } from '../../router';
@@ -31,7 +32,7 @@ import { Screen } from '../components/Screen';
 import { ScoutCard } from '../components/ScoutCard';
 import { Sheet } from '../components/Sheet';
 
-const SCOUT_BACK = { href: OFFERS_ROUTE, label: 'The slate' };
+const scoutBack = () => ({ href: OFFERS_ROUTE, label: t('offers.title') });
 
 export function ScoutScreen() {
   const route = useHashRoute();
@@ -84,10 +85,10 @@ export function ScoutScreen() {
     <Screen
       register="file"
       id="scout-screen"
-      eyebrow="Scouting report"
+      eyebrow={t('scout.eyebrow')}
       title={offer.opponent.name}
       plate="home"
-      back={SCOUT_BACK}
+      back={scoutBack()}
     >
       <Sheet>
         <ScoutCard
@@ -98,14 +99,14 @@ export function ScoutScreen() {
         />
       </Sheet>
 
-      <Sheet title="The offer">
-        <FormRow label="Purse" value={`$${offer.purse.toLocaleString('en-US')}`} />
-        <FormRow label="Hype on a win" value={`+${offer.hypeReward}`} />
-        <FormRow label="Bout" value={`#${boutIndex + 1} of your career`} />
+      <Sheet title={t('scout.offer.title')}>
+        <FormRow label={t('hub.purse')} value={formatMoney(offer.purse)} />
+        <FormRow label={t('hub.hypeOnWin')} value={`+${formatNumber(offer.hypeReward)}`} />
+        <FormRow label={t('hub.bout')} value={t('hub.boutNumber', { n: boutIndex + 1 })} />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)' }}>
-          <Button variant="primary" onClick={accept}>Take this fight</Button>
+          <Button variant="primary" onClick={accept}>{t('scout.accept')}</Button>
           <a href={`#${OFFERS_ROUTE}`}>
-            <Button variant="ghost">Back to the slate</Button>
+            <Button variant="ghost">{t('scout.backToSlate')}</Button>
           </a>
         </div>
       </Sheet>
@@ -114,15 +115,15 @@ export function ScoutScreen() {
           wrong — that would be the information their fightIQ did not buy — but
           they are entitled to know that fidelity is a thing their attributes
           decide, or the mechanic is invisible rather than subtle. */}
-      <Sheet variant="carbon" title="How good is this read?">
-        <FormRow label="Your fight IQ" value={Math.round(career.player.attributes.fightIQ)} />
+      <Sheet variant="carbon" title={t('scout.read.title')}>
+        <FormRow label={t('scout.fightIQ')} value={formatNumber(Math.round(career.player.attributes.fightIQ))} />
         <p>
           {/* The tier boundary comes from identity.ts's FIDELITY_TIERS, which is
               §16.5's table as data — restating 70 here would be a second copy of
               a threshold that already exists. */}
           {fidelityFor(career.player.attributes.fightIQ).falseTendencies === 0
-            ? 'You see the fight clearly. What is written here is what is there.'
-            : 'A sharper fighter would read more in them than you can, and be surer of it.'}
+            ? t('scout.clear')
+            : t('scout.unsure')}
         </p>
       </Sheet>
     </Screen>

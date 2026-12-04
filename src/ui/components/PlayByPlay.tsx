@@ -11,13 +11,22 @@
 // string so the actor's name can carry its own span.
 
 import { useEffect, useRef } from 'preact/hooks';
-import type { FightEvent, MomentKind } from '../../engine/types';
+import type { FightEvent, MomentKind, PositionState } from '../../engine/types';
+import { formatDecimal, t, tOr, type MessageKey } from '../../i18n';
+import { methodName } from '../../i18n/content';
 import styles from './PlayByPlay.module.css';
 
-const MOMENT_LABEL: Record<MomentKind, string> = {
-  scramble: 'scramble',
-  submissionEscape: 'submission escape',
-  finishingSequence: 'finishing sequence',
+const MOMENT_LABEL: Record<MomentKind, MessageKey> = {
+  scramble: 'fight.moment.scramble',
+  submissionEscape: 'fight.moment.submissionEscape',
+  finishingSequence: 'fight.moment.finishingSequence',
+};
+
+const POSITION_LABEL: Record<PositionState, MessageKey> = {
+  standing: 'fight.position.standing',
+  clinch: 'fight.position.clinch',
+  topControl: 'fight.position.topControl',
+  bottomControl: 'fight.position.bottomControl',
 };
 
 // A line is plain text with at most one actor substring called out for
@@ -29,41 +38,66 @@ interface EventLine {
   after: string;
 }
 
-function line(before: string, actor: { id: string; name: string } | undefined, after: string): EventLine {
-  return { before, actor, after };
+// The catalog line decides where the actor's name sits in the sentence, so the
+// word order is the translator's: the line is filled with a marker and split on
+// it, and what comes before and after the marker becomes `before` and `after`.
+const ACTOR_MARK = '\u0001';
+
+function say(key: MessageKey, vars: Record<string, string | number>, actor?: { id: string; name: string }): EventLine {
+  const text = t(key, actor ? { ...vars, actor: ACTOR_MARK } : vars);
+  if (!actor) return { before: text, after: '' };
+  const [before, after] = text.split(ACTOR_MARK);
+  return { before, actor, after: after ?? '' };
 }
 
 function describeEvent(event: FightEvent, name: (id: string) => string): EventLine {
+  const who = (id: string) => ({ id, name: name(id) });
   switch (event.t) {
     case 'strike':
-      return line(`R${event.round} — `, { id: event.by, name: name(event.by) }, ` lands a ${event.kind} (${event.damage.toFixed(1)} dmg)`);
+      return say(
+        event.kind === 'groundStrike' ? 'fight.log.groundStrike' : 'fight.log.strike',
+        { round: event.round, damage: formatDecimal(event.damage) },
+        who(event.by),
+      );
     case 'takedown':
-      return line(`R${event.round} — `, { id: event.by, name: name(event.by) }, ` ${event.success ? 'lands' : 'fails'} a takedown`);
+      return say(
+        event.success ? 'fight.log.takedown.success' : 'fight.log.takedown.fail',
+        { round: event.round },
+        who(event.by),
+      );
     case 'position':
-      return line(`R${event.round} — position: ${event.state}`, undefined, '');
+      return say('fight.log.position', { round: event.round, state: tOr(POSITION_LABEL[event.state], event.state) });
     case 'knockdown':
-      return line(`R${event.round} — `, { id: event.who, name: name(event.who) }, ' is hurt!');
+      return say('fight.log.knockdown', { round: event.round }, who(event.who));
     case 'submissionAttempt':
-      return line(
-        `R${event.round} — `,
-        { id: event.by, name: name(event.by) },
-        ` hunts a submission — ${event.escaped ? 'defended' : 'locked in'}`,
+      return say(
+        event.escaped ? 'fight.log.submission.escaped' : 'fight.log.submission.locked',
+        { round: event.round },
+        who(event.by),
       );
     case 'cornerCall':
-      return line(`R${event.round} — corner calls for ${event.tacticId}`, undefined, '');
+      return say('fight.log.cornerCall', {
+        round: event.round,
+        tactic: tOr(`fight.tactic.${event.tacticId}`, event.tacticId),
+      });
     case 'checkEnd':
-      return line(`R${event.round} check ${event.check} — `, undefined, `${event.winner === 'even' ? 'even exchange' : `${event.winner} takes the minute`}`);
-    case 'playerMoment': {
-      const label = MOMENT_LABEL[event.kind];
-      const verdict = event.outcome === 'success' ? 'won' : 'lost';
+      return say(
+        event.winner === 'even' ? 'fight.log.check.even' : event.winner === 'a' ? 'fight.log.check.a' : 'fight.log.check.b',
+        { round: event.round, check: event.check },
+      );
+    case 'playerMoment':
       // 'auto' marks a moment the engine resolved (skipped or auto-resolved);
       // 'played' marks one the player took by hand.
-      return line(`R${event.round} — ${label} ${verdict} (${event.played ? 'played' : 'auto'})`, undefined, '');
-    }
+      return say('fight.log.moment', {
+        round: event.round,
+        label: t(MOMENT_LABEL[event.kind]),
+        verdict: t(event.outcome === 'success' ? 'fight.log.won' : 'fight.log.lost'),
+        how: t(event.played ? 'fight.log.played' : 'fight.log.auto'),
+      });
     case 'roundEnd':
-      return line(`— End of round ${event.round} (${event.scoreA}-${event.scoreB} strikes) —`, undefined, '');
+      return say('fight.log.roundEnd', { round: event.round, a: event.scoreA, b: event.scoreB });
     case 'finish':
-      return line('', { id: event.who, name: name(event.who) }, ` wins by ${event.method}! (R${event.round})`);
+      return say('fight.log.finish', { round: event.round, method: methodName(event.method) }, who(event.who));
   }
 }
 

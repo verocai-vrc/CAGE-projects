@@ -13,6 +13,7 @@
 // there is no invalid position for a divider to reach.
 
 import { useRef, useState } from 'preact/hooks';
+import { t } from '../../i18n';
 import styles from './BudgetSplit.module.css';
 
 export interface BudgetPillar {
@@ -142,7 +143,7 @@ export function BudgetSplit({ budget, pillars, value, onChange }: BudgetSplitPro
               style={`--divider-pos:${leftPct}%`}
               role="slider"
               tabIndex={0}
-              aria-label={`Boundary after ${p.label}`}
+              aria-label={t('camp.split.boundary', { label: p.label })}
               aria-valuemin={lowerBound}
               aria-valuemax={budget}
               aria-valuenow={boundaries[i]}
@@ -182,7 +183,7 @@ export function BudgetSplit({ budget, pillars, value, onChange }: BudgetSplitPro
         ))}
         <div class={styles.legendItem}>
           <span class={`${styles.legendSwatch} ${styles.tailSwatch}`} />
-          <span class={styles.legendLabel}>Unspent</span>
+          <span class={styles.legendLabel}>{t('camp.split.unspent')}</span>
           <span class={styles.legendValue}>{Math.round(unspent)}</span>
         </div>
       </div>

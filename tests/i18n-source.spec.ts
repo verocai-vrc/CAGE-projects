@@ -11,25 +11,10 @@ import { describe, expect, it } from 'vitest';
 
 const SRC = join(__dirname, '..', 'src');
 
-/** Paths under src/ still carrying raw text; Task 5 empties this list. */
+/** Paths under src/ still carrying raw text; CornerChoice (Task 15) and MomentBar (Task 8) retire later. */
 export const PENDING_FILES: string[] = [
-  'ui/components/BudgetSplit.tsx',
-  'ui/components/ChoiceCard.tsx',
   'ui/components/CornerChoice.tsx',
-  'ui/components/CommentaryFeed.tsx',
   'ui/components/MomentBar.tsx',
-  'ui/components/Scorecard.tsx',
-  'ui/components/ScoutCard.tsx',
-  'ui/components/TaleOfTheTape.tsx',
-  'ui/components/Walkout.tsx',
-  'ui/screens/AftermathScreen.tsx',
-  'ui/screens/CampScreen.tsx',
-  'ui/screens/CareerCardScreen.tsx',
-  'ui/screens/FightScreen.tsx',
-  'ui/screens/LadderScreen.tsx',
-  'ui/screens/LifeScreen.tsx',
-  'ui/screens/OffersScreen.tsx',
-  'ui/screens/ScoutScreen.tsx',
 ];
 
 const TEXT_ATTRIBUTES = new Set([

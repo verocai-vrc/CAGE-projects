@@ -2,5 +2,8 @@
   "common.week": "Semana {n}",
   "common.fights.zero": "nenhuma luta",
   "common.fights.one": "{count} luta",
-  "common.fights.other": "{count} lutas"
+  "common.fights.other": "{count} lutas",
+  "common.backToFile": "Voltar ao arquivo da carreira",
+  "common.none": "Nenhuma",
+  "common.unranked": "Sem ranking"
 }

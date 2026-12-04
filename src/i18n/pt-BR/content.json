@@ -1,0 +1,73 @@
+{
+  "content.archetype.striker.name": "Trocador",
+  "content.archetype.wrestler.name": "Wrestler",
+  "content.archetype.allrounder.name": "Completo",
+
+  "content.attribute.power.label": "Potência",
+  "content.attribute.technique.label": "Técnica",
+  "content.attribute.speed.label": "Velocidade",
+  "content.attribute.wrestling.label": "Wrestling",
+  "content.attribute.groundControl.label": "Controle no chão",
+  "content.attribute.chin.label": "Queixo",
+  "content.attribute.cardio.label": "Cardio",
+  "content.attribute.fightIQ.label": "QI de luta",
+
+  "content.weakness.striking-defense.text": "Defesa na trocação",
+  "content.weakness.submission-defense.text": "Defesa de finalização",
+  "content.weakness.takedown-defense.text": "Defesa de queda",
+
+  "content.judge.mcgrath.name": "Dana McGrath",
+  "content.judge.mcgrath.tendency": "Premia nocautes e controle.",
+  "content.judge.oyelaran.name": "Femi Oyelaran",
+  "content.judge.oyelaran.tendency": "Premia golpes limpos e dá pouco valor ao controle.",
+  "content.judge.park.name": "Grace Park",
+  "content.judge.park.tendency": "Premia controle, finalizações e nocautes.",
+
+  "content.descriptor.pressure-striker": "Trocador de pressão",
+  "content.descriptor.technician": "Técnico",
+  "content.descriptor.chain-wrestler": "Encadeia quedas",
+  "content.descriptor.top-control-grinder": "Esmaga por cima",
+  "content.descriptor.front-runner": "Começa forte",
+  "content.descriptor.late-rounds-grinder": "Cresce nos rounds finais",
+  "content.descriptor.granite": "Queixo de granito",
+  "content.descriptor.suspect-chin": "Queixo duvidoso",
+  "content.descriptor.reads-the-fight": "Lê a luta",
+
+  "content.stance.orthodox": "Ortodoxo",
+  "content.stance.southpaw": "Canhoto",
+
+  "content.weightClass.featherweight": "Peso-pena",
+  "content.weightClass.lightweight": "Peso-leve",
+  "content.weightClass.heavyweight": "Peso-pesado",
+
+  "content.nationality.USA": "Estados Unidos",
+  "content.nationality.Brazil": "Brasil",
+  "content.nationality.Japan": "Japão",
+  "content.nationality.Ireland": "Irlanda",
+  "content.nationality.Poland": "Polônia",
+
+  "content.cut.clean": "Corte limpo",
+  "content.cut.botched": "Corte malfeito",
+
+  "content.bodyPart.hand": "mão",
+  "content.bodyPart.foot": "pé",
+  "content.bodyPart.knee": "joelho",
+  "content.bodyPart.shoulder": "ombro",
+  "content.bodyPart.ribs": "costelas",
+  "content.bodyPart.eye": "olho",
+  "content.bodyPart.nose": "nariz",
+
+  "content.method.KO": "Nocaute",
+  "content.method.TKO": "Nocaute técnico",
+  "content.method.SUB": "Finalização",
+  "content.method.UD": "Decisão unânime",
+  "content.method.SD": "Decisão dividida",
+  "content.method.MD": "Decisão majoritária",
+  "content.method.DRAW": "Empate",
+
+  "content.record.noContests": "{base} ({n} SR)",
+
+  "tier.prelim": "Card preliminar",
+  "tier.main": "Card principal",
+  "tier.title": "Luta pelo cinturão"
+}

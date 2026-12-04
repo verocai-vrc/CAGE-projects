@@ -19,6 +19,7 @@
 
 import type { Attributes, RNG } from '../engine';
 import { gymContent } from '../content';
+import { t, type MessageKey } from '../i18n';
 import { generateCoach, type Coach } from './coach';
 import type { CareerState } from '../state/store';
 
@@ -233,13 +234,13 @@ export type GymMoveResult =
   | { ok: true; career: CareerState }
   | { ok: false; reason: GymMoveRefusal; message: string };
 
-const REFUSAL_MESSAGES: Record<GymMoveRefusal, string> = {
-  'insufficient-funds': "You can't cover the sign-on fee.",
-  'already-there': "You already train there.",
+const REFUSAL_KEYS: Record<GymMoveRefusal, MessageKey> = {
+  'insufficient-funds': 'aftermath.gym.refusal.funds',
+  'already-there': 'aftermath.gym.refusal.there',
 };
 
 function refuse(reason: GymMoveRefusal): GymMoveResult {
-  return { ok: false, reason, message: REFUSAL_MESSAGES[reason] };
+  return { ok: false, reason, message: t(REFUSAL_KEYS[reason]) };
 }
 
 /**

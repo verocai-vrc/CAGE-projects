@@ -12,7 +12,7 @@ import type { ComponentChildren } from 'preact';
 import { ScenePlate } from './ScenePlate';
 import { Stamp } from './Stamp';
 import type { ScenePlateName } from '../sprite/scenePlates';
-import { t } from '../../i18n';
+import { formatDate, t } from '../../i18n';
 import { isDailySeed } from '../../career/daily';
 import { useCageStore } from '../../state/store';
 import styles from './Screen.module.css';
@@ -129,7 +129,7 @@ export function Screen({ register, id, eyebrow, title, wide, plate, back, noStam
                 unrotated and in the mono voice, so the mark costs no new CSS. */}
             {dailyDate && (
               <span class={styles.stamp}>
-                <Stamp flat>{t('app.daily', { date: dailyDate })}</Stamp>
+                <Stamp flat>{t('app.daily', { date: formatDate(dailyDate) })}</Stamp>
               </span>
             )}
             {/* Above the eyebrow, in the mono administrative voice: on a filed

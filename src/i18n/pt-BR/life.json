@@ -1,0 +1,17 @@
+{
+  "life.title": "Vida",
+  "life.empty": "Nenhuma carreira ativa. Comece uma primeiro.",
+  "life.eyebrow": "Semana {week} · {name}",
+  "life.standing.title": "Situação",
+  "life.week.title": "Esta semana",
+  "life.failed": "As notícias desta semana não carregaram. Sua carreira está segura: ela fica salva neste aparelho.",
+  "life.outcome.title": "Como foi",
+  "life.quiet": "Nada nesta semana. Uma semana tranquila: sem ligações, sem favores a pedir.",
+  "life.noChange": "Sem mudança",
+  "life.bar.trainingPartners": "Parceiros de treino",
+  "life.bar.partner": "Vida pessoal",
+  "life.bar.sponsors": "Patrocínios",
+  "life.bar.hype": "Hype",
+  "life.bar.health": "Saúde",
+  "life.bar.purse": "Bolsa"
+}
