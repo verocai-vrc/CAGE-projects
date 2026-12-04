@@ -18,6 +18,7 @@
 //     features.ts FEATURE_LABELS for why they are not named in words.
 
 import { useState } from 'preact/hooks';
+import { t, type MessageKey } from '../../i18n';
 import type { RNG } from '../../engine';
 import { faceFromSeed, serializeFaceCode, SLOT_COUNTS, SLOT_ORDER, type FaceCode } from './faceCode';
 import { FEATURE_LABELS, HAIR_COLORS, SKIN_TONES } from './features';
@@ -26,19 +27,19 @@ import { Button } from '../components/Button';
 import { Sheet } from '../components/Sheet';
 import styles from './PortraitEditor.module.css';
 
-const SLOT_LABELS: Record<keyof FaceCode, string> = {
-  skin: 'Skin tone',
-  build: 'Build',
-  head: 'Face shape',
-  hair: 'Hair',
-  hairColor: 'Hair colour',
-  brow: 'Brow',
-  eyes: 'Eyes',
-  nose: 'Nose',
-  mouth: 'Mouth',
-  facialHair: 'Facial hair',
-  marks: 'Marks',
-  gear: 'Corner gear',
+const SLOT_LABELS: Record<keyof FaceCode, MessageKey> = {
+  skin: 'chargen.slot.skin',
+  build: 'chargen.slot.build',
+  head: 'chargen.slot.head',
+  hair: 'chargen.slot.hair',
+  hairColor: 'chargen.slot.hairColor',
+  brow: 'chargen.slot.brow',
+  eyes: 'chargen.slot.eyes',
+  nose: 'chargen.slot.nose',
+  mouth: 'chargen.slot.mouth',
+  facialHair: 'chargen.slot.facialHair',
+  marks: 'chargen.slot.marks',
+  gear: 'chargen.slot.gear',
 };
 
 /** The two slots that select a colour rather than a shape, and the ramp each one
@@ -77,28 +78,25 @@ export function PortraitEditor({ rng, onConfirm }: PortraitEditorProps) {
   }
 
   return (
-    <Sheet title="Licence photograph">
-      <p class={styles.hint}>
-        Cycle each field, or take the whole face at random. This is who shows up on your licence —
-        you can't change it once you're signed.
-      </p>
+    <Sheet title={t('chargen.editor.title')}>
+      <p class={styles.hint}>{t('chargen.editor.hint')}</p>
 
       <div class={styles.layout}>
         <div class={styles.photo}>
           {/* No `size` prop: .photo sets --portrait-size to a clamp so the
               photograph scales with the viewport and stays square. */}
           <Portrait face={code} />
-          <span class={styles.photoCaption}>Commission photograph</span>
+          <span class={styles.photoCaption}>{t('chargen.editor.caption')}</span>
           <Button type="button" block onClick={randomize}>
-            Randomize
+            {t('chargen.editor.randomize')}
           </Button>
         </div>
 
         <div class={styles.fields}>
           {SLOT_ORDER.map((slot) => {
-            const label = SLOT_LABELS[slot];
+            const label = t(SLOT_LABELS[slot]);
             const swatches = SWATCHES[slot];
-            const name = FEATURE_LABELS[slot][code[slot]];
+            const name = t(FEATURE_LABELS[slot][code[slot]] as MessageKey);
 
             return (
               <div key={slot} class={styles.field}>
@@ -106,8 +104,8 @@ export function PortraitEditor({ rng, onConfirm }: PortraitEditorProps) {
                   {label}
                 </span>
                 <div class={styles.cycler} role="group" aria-labelledby={`face-${slot}`}>
-                  <Button type="button" aria-label={`Previous ${label.toLowerCase()}`} onClick={() => setSlot(slot, -1)}>
-                    &larr;
+                  <Button type="button" aria-label={t('chargen.editor.prev', { label })} onClick={() => setSlot(slot, -1)}>
+                    {'←'}
                   </Button>
                   {/* Polite rather than assertive: cycling a slot is a small, expected
                       change, and nine fields firing assertive updates would talk over
@@ -122,8 +120,8 @@ export function PortraitEditor({ rng, onConfirm }: PortraitEditorProps) {
                       name
                     )}
                   </span>
-                  <Button type="button" aria-label={`Next ${label.toLowerCase()}`} onClick={() => setSlot(slot, 1)}>
-                    &rarr;
+                  <Button type="button" aria-label={t('chargen.editor.next', { label })} onClick={() => setSlot(slot, 1)}>
+                    {'→'}
                   </Button>
                 </div>
               </div>
@@ -134,7 +132,7 @@ export function PortraitEditor({ rng, onConfirm }: PortraitEditorProps) {
 
       <div class={styles.actions}>
         <Button type="button" variant="primary" block onClick={confirm}>
-          Confirm face
+          {t('chargen.editor.confirm')}
         </Button>
       </div>
     </Sheet>

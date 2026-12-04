@@ -33,6 +33,7 @@
 // behind all five without a per-head variant of its own.
 // ---------------------------------------------------------------------------
 
+import type { MessageKey } from '../../i18n';
 import { SLOT_COUNTS, SLOT_ORDER, type FaceCode } from './faceCode';
 
 export interface FeatureSymbol {
@@ -326,7 +327,7 @@ export const FEATURE_LAYERS: Record<keyof FaceCode, FeatureSymbol[]> = {
 export const HAIR_COLORS = ['#2B1B12', '#4A2E1D', '#8A5A2B', '#C9A24A', '#1A1A1A', '#9A9A96'] as const;
 
 /**
- * What each variant is called, for the portrait editor's field values (§15.4's
+ * What each variant is called, as catalog keys, for the portrait editor's field values (§15.4's
  * "who's in the mirror"). Indexed 1:1 with the dictionaries above, and asserted
  * against SLOT_COUNTS alongside them — a reordered or added variant with a stale
  * name is a lie the player reads directly, so the two cannot be allowed to drift.
@@ -347,22 +348,19 @@ export const HAIR_COLORS = ['#2B1B12', '#4A2E1D', '#8A5A2B', '#C9A24A', '#1A1A1A
  * for a metaphor.
  */
 export const FEATURE_LABELS = {
-  skin: ['Deepest', 'Deeper', 'Deep', 'Medium', 'Light', 'Lightest'],
-  hairColor: ['Black brown', 'Dark brown', 'Brown', 'Blond', 'Black', 'Grey'],
-  build: ['Rangy', 'Lean', 'Even', 'Thick set', 'Heavy'],
-  marks: [
-    'Bare', 'Cheek scar', 'Cheekbone cut', 'Brow slit', 'Throat ink', 'Temple arc',
-    'Cheek dots', 'Jaw chevron', 'Jawline band', 'Forehead bar', 'Temple bars', 'Cheek hook',
-  ],
-  head: ['Oval', 'Square', 'Long', 'Round', 'Tapered'],
-  hair: ['Shaved', 'Buzz', 'Crop', 'Flat top', 'Swept back', 'Afro', 'Long', 'Topknot', 'Mohawk', 'Receding'],
-  brow: ['Level', 'Angled', 'Arched', 'Heavy', 'Raised'],
-  eyes: ['Even', 'Narrow', 'Wide', 'Hooded', 'Closed', 'Deep set'],
-  nose: ['Straight', 'Wide', 'Hooked', 'Short', 'Broad'],
-  mouth: ['Level', 'Set', 'Grim', 'Full', 'Thin'],
-  facialHair: ['Clean', 'Goatee', 'Full beard', 'Moustache', 'Boxed beard', 'Full set', 'Soul patch', 'Stubble'],
-  gear: ['None', 'Mouthguard', 'Ear tape', 'Corner towel', 'Neck chain', 'Headband', 'Nose plug', 'Hood strings'],
-} as const satisfies Record<keyof FaceCode, readonly string[]>;
+  skin: ['chargen.feature.skin.0', 'chargen.feature.skin.1', 'chargen.feature.skin.2', 'chargen.feature.skin.3', 'chargen.feature.skin.4', 'chargen.feature.skin.5'],
+  hairColor: ['chargen.feature.hairColor.0', 'chargen.feature.hairColor.1', 'chargen.feature.hairColor.2', 'chargen.feature.hairColor.3', 'chargen.feature.hairColor.4', 'chargen.feature.hairColor.5'],
+  build: ['chargen.feature.build.0', 'chargen.feature.build.1', 'chargen.feature.build.2', 'chargen.feature.build.3', 'chargen.feature.build.4'],
+  marks: ['chargen.feature.marks.0', 'chargen.feature.marks.1', 'chargen.feature.marks.2', 'chargen.feature.marks.3', 'chargen.feature.marks.4', 'chargen.feature.marks.5', 'chargen.feature.marks.6', 'chargen.feature.marks.7', 'chargen.feature.marks.8', 'chargen.feature.marks.9', 'chargen.feature.marks.10', 'chargen.feature.marks.11'],
+  head: ['chargen.feature.head.0', 'chargen.feature.head.1', 'chargen.feature.head.2', 'chargen.feature.head.3', 'chargen.feature.head.4'],
+  hair: ['chargen.feature.hair.0', 'chargen.feature.hair.1', 'chargen.feature.hair.2', 'chargen.feature.hair.3', 'chargen.feature.hair.4', 'chargen.feature.hair.5', 'chargen.feature.hair.6', 'chargen.feature.hair.7', 'chargen.feature.hair.8', 'chargen.feature.hair.9'],
+  brow: ['chargen.feature.brow.0', 'chargen.feature.brow.1', 'chargen.feature.brow.2', 'chargen.feature.brow.3', 'chargen.feature.brow.4'],
+  eyes: ['chargen.feature.eyes.0', 'chargen.feature.eyes.1', 'chargen.feature.eyes.2', 'chargen.feature.eyes.3', 'chargen.feature.eyes.4', 'chargen.feature.eyes.5'],
+  nose: ['chargen.feature.nose.0', 'chargen.feature.nose.1', 'chargen.feature.nose.2', 'chargen.feature.nose.3', 'chargen.feature.nose.4'],
+  mouth: ['chargen.feature.mouth.0', 'chargen.feature.mouth.1', 'chargen.feature.mouth.2', 'chargen.feature.mouth.3', 'chargen.feature.mouth.4'],
+  facialHair: ['chargen.feature.facialHair.0', 'chargen.feature.facialHair.1', 'chargen.feature.facialHair.2', 'chargen.feature.facialHair.3', 'chargen.feature.facialHair.4', 'chargen.feature.facialHair.5', 'chargen.feature.facialHair.6', 'chargen.feature.facialHair.7'],
+  gear: ['chargen.feature.gear.0', 'chargen.feature.gear.1', 'chargen.feature.gear.2', 'chargen.feature.gear.3', 'chargen.feature.gear.4', 'chargen.feature.gear.5', 'chargen.feature.gear.6', 'chargen.feature.gear.7'],
+} as const satisfies Record<keyof FaceCode, readonly MessageKey[]>;
 
 // Every slot in the dictionary must supply exactly the count faceCode.ts expects,
 // checked here so the two files cannot silently drift apart. `skin` and `hairColor`

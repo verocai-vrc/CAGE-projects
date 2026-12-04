@@ -1,0 +1,22 @@
+{
+  "title.name": "CAGE",
+  "title.eyebrow": "Registro da comissão",
+  "title.discarded.title": "Ficha anterior ilegível",
+  "title.discarded.body": "Foi encontrada uma carreira salva, mas ela não pôde ser lida: foi gravada por uma versão anterior do jogo ou está danificada. O arquivo foi separado e uma nova carreira começa do zero.",
+  "title.progress.title": "Carreira em andamento",
+  "title.fighter": "Lutador",
+  "title.record": "Cartel",
+  "title.standing": "Ranking",
+  "title.unranked": "Sem ranking",
+  "title.backToBout": "Voltar à luta",
+  "title.continue": "Continuar carreira",
+  "title.card": "Ficha",
+  "title.closed.title": "Carreira encerrada",
+  "title.closed.stamp": "Fim de carreira",
+  "title.closed.viewCard": "Ver ficha",
+  "title.another": "Outra carreira",
+  "title.new": "Nova carreira",
+  "title.again": "Recomeçar",
+  "title.start": "Iniciar nova carreira",
+  "title.settings": "Configurações"
+}

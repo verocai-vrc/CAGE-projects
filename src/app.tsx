@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComponentType } from 'preact';
+import { t } from './i18n';
 import { currentRoute, navigate, useHashRoute } from './router';
 import { HUB_ROUTE, LIFE_ROUTE, NEW_RUN_ROUTE, SETTINGS_ROUTE, OFFERS_ROUTE, resolveRoute, SCOUT_ROUTE, TITLE_ROUTE } from './routes';
 import { useCageStore } from './state/store';
@@ -121,15 +122,12 @@ function DeferredScreen({ route }: { route: string }) {
       <Screens
         register="file"
         id={failed ? 'deferred-error' : 'deferred-loading'}
-        title={failed ? "That screen didn't load" : 'Loading'}
-        back={{ href: HUB_ROUTE, label: 'Career file' }}
+        title={failed ? t('app.error.title') : t('app.loading.title')}
+        back={{ href: HUB_ROUTE, label: t('app.back.career') }}
       >
         {failed ? (
           <Sheet>
-            <p>
-              This part of the game is fetched when you first open it, and the request
-              failed. Your career is safe — it is saved on this device, not in that file.
-            </p>
+            <p>{t('app.error.body')}</p>
             {/* A RELOAD, not a re-import, and the difference is measurable.
                 The first version bumped a counter in the effect's deps to call
                 `import()` again — and the browser never re-requested the file:
@@ -139,10 +137,10 @@ function DeferredScreen({ route }: { route: string }) {
                 found in "rest in camp" and 8.6 found in the ladder's empty
                 state. Reloading clears the module map, and the route rides in
                 the hash, so the player lands back where they were. */}
-            <Button variant="primary" onClick={() => window.location.reload()}>Try again</Button>
+            <Button variant="primary" onClick={() => window.location.reload()}>{t('app.error.retry')}</Button>
           </Sheet>
         ) : (
-          <p aria-live="polite">Loading…</p>
+          <p aria-live="polite">{t('app.loading.line')}</p>
         )}
       </Screens>
     );

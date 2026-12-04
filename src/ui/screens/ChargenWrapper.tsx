@@ -15,6 +15,7 @@
 // portrait step on the same grounds).
 
 import { useMemo, useState } from 'preact/hooks';
+import { t } from '../../i18n';
 import type { MomentOption } from '../../state/schema';
 import { amateurMoments } from '../../content';
 import { buildOriginFromChoices } from '../../career/origin';
@@ -51,7 +52,7 @@ export function ChargenWrapper() {
 
   function beginProCareer() {
     if (!origin || !face) return;
-    setCareer(startCareer(origin, seed, 'player-1', 'Your Fighter', { face }));
+    setCareer(startCareer(origin, seed, 'player-1', t('newrun.defaultName'), { face }));
     navigate(HUB_ROUTE);
   }
 
@@ -89,7 +90,11 @@ export function ChargenWrapper() {
   // route with several steps, so the affordance is a control over local state
   // rather than a link — but it reads and behaves like every other back path.
   const backLabel =
-    chosen.length > 0 ? 'Previous moment' : face !== null ? 'The mirror' : 'New run';
+    chosen.length > 0
+      ? t('chargen.back.previous')
+      : face !== null
+        ? t('chargen.back.mirror')
+        : t('chargen.back.new');
 
   if (done && origin && face) {
     return (
@@ -107,7 +112,7 @@ export function ChargenWrapper() {
       <Screen
         register="file"
         id="chargen-wrapper"
-        title="Who's in the mirror"
+        title={t('chargen.mirror.title')}
         back={{ label: backLabel, onClick: stepBack }}
       >
         <PortraitEditor rng={faceRng} onConfirm={setFace} />
@@ -119,11 +124,11 @@ export function ChargenWrapper() {
     <Screen
       register="file"
       id="chargen-wrapper"
-      title="Where it all started"
+      title={t('chargen.origin.title')}
       back={{ label: backLabel, onClick: stepBack }}
     >
       {moment && (
-        <Sheet caption={`Moment ${momentIndex + 1} of ${amateurMoments.length}`}>
+        <Sheet caption={t('chargen.moment', { n: momentIndex + 1, total: amateurMoments.length })}>
           <p style={{ marginBottom: 'var(--sp-4)' }}>{moment.prompt}</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--sp-3)' }}>
             {moment.options.map((option) => (

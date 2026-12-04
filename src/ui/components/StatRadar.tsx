@@ -7,6 +7,7 @@
 // Kept series-generic enough for the amateur wrapper's reveal screen
 // (DESIGN.md §9.2) to reuse for a single fighter's attribute spread.
 
+import { t } from '../../i18n';
 import styles from './StatRadar.module.css';
 
 export interface RadarSeries {
@@ -49,7 +50,7 @@ export function StatRadar({ axes, series, max = 100, size = 240 }: StatRadarProp
   }
 
   return (
-    <svg width={size} height={size} style={{ overflow: 'visible' }} role="img" aria-label="attribute radar chart">
+    <svg width={size} height={size} style={{ overflow: 'visible' }} role="img" aria-label={t('reveal.radar')}>
       {rings.map((scale) => (
         <polygon key={scale} points={ringPoints(scale)} class={styles.ring} />
       ))}

@@ -11,6 +11,7 @@
 // with nothing added, and announced as a toggle by a screen reader.
 
 import { useState } from 'preact/hooks';
+import { t, type MessageKey } from '../../i18n';
 import { useCageStore } from '../../state/store';
 import { wipeSave } from '../../state/session';
 import {
@@ -42,17 +43,17 @@ export function settingsLinkProps(from: string) {
   return { href: `#${SETTINGS_ROUTE}`, onClick: () => openSettingsFrom(from) };
 }
 
-const LABELS: Record<string, string> = {
-  system: 'Follow system',
-  reduce: 'Reduce',
-  full: 'Full',
-  slow: 'Slow',
-  normal: 'Normal',
-  fast: 'Fast',
-  large: 'Large',
-  larger: 'Larger',
-  on: 'On',
-  off: 'Off',
+const LABELS: Record<string, MessageKey> = {
+  system: 'settings.opt.system',
+  reduce: 'settings.opt.reduce',
+  full: 'settings.opt.full',
+  slow: 'settings.opt.slow',
+  normal: 'settings.opt.normal',
+  fast: 'settings.opt.fast',
+  large: 'settings.opt.large',
+  larger: 'settings.opt.larger',
+  on: 'settings.opt.on',
+  off: 'settings.opt.off',
 };
 
 function Choice<T extends string>({
@@ -76,7 +77,7 @@ function Choice<T extends string>({
             aria-pressed={option === value}
             onClick={() => onPick(option)}
           >
-            {LABELS[option]}
+            {t(LABELS[option] as MessageKey)}
           </Button>
         ))}
       </div>
@@ -105,47 +106,51 @@ export function SettingsScreen() {
     <Screen
       register="file"
       id="settings-screen"
-      eyebrow="Preferences"
-      title="Settings"
-      back={{ href: back, label: back === TITLE_ROUTE ? 'Title' : 'Career file' }}
+      eyebrow={t('settings.eyebrow')}
+      title={t('settings.title')}
+      back={{ href: back, label: back === TITLE_ROUTE ? t('settings.back.title') : t('settings.back.career') }}
     >
-      <Sheet title="Display">
-        <Choice label="Motion" options={MOTION_OPTIONS} value={settings.motion} onPick={set('motion')} />
-        <Choice label="Text size" options={TEXT_SIZE_OPTIONS} value={settings.textSize} onPick={set('textSize')} />
+      <Sheet title={t('settings.display.title')}>
+        <Choice label={t('settings.motion')} options={MOTION_OPTIONS} value={settings.motion} onPick={set('motion')} />
+        <Choice label={t('settings.textSize')} options={TEXT_SIZE_OPTIONS} value={settings.textSize} onPick={set('textSize')} />
       </Sheet>
 
-      <Sheet title="Fight night">
-        <Choice label="Playback speed" options={SPEED_OPTIONS} value={settings.speed} onPick={set('speed')} />
+      <Sheet title={t('settings.fight.title')}>
+        <Choice label={t('settings.speed')} options={SPEED_OPTIONS} value={settings.speed} onPick={set('speed')} />
         <Choice
-          label="Commentary"
+          label={t('settings.commentary')}
           options={['on', 'off'] as const}
           value={settings.commentary ? 'on' : 'off'}
           onPick={(v) => update({ commentary: v === 'on' })}
         />
         {!settings.commentary && (
-          <FormRow prose label="Off" value="Fights play on the tape alone — every event, no commentators." />
+          <FormRow
+            prose
+            label={t('settings.commentary.offLabel')}
+            value={t('settings.commentary.offNote')}
+          />
         )}
       </Sheet>
 
-      <Sheet title="Keyboard" caption="? anywhere">
+      <Sheet title={t('settings.keyboard.title')} caption={t('settings.keyboard.caption')}>
         <KeyMapRows />
       </Sheet>
 
-      <Sheet title="Save">
+      <Sheet title={t('settings.save.title')}>
         {!hasCareer ? (
-          <p>No saved career on this device.</p>
+          <p>{t('settings.save.none')}</p>
         ) : confirming ? (
           <>
             <p style={{ marginBottom: 'var(--sp-4)' }}>
-              This deletes your career from this device. It cannot be undone. Your settings are kept.
+              {t('settings.save.warning')}
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-2)' }}>
-              <Button variant="primary" onClick={wipe}>Yes, wipe it</Button>
-              <Button variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
+              <Button variant="primary" onClick={wipe}>{t('settings.save.confirm')}</Button>
+              <Button variant="ghost" onClick={() => setConfirming(false)}>{t('settings.save.cancel')}</Button>
             </div>
           </>
         ) : (
-          <Button variant="ghost" onClick={() => setConfirming(true)}>Wipe save…</Button>
+          <Button variant="ghost" onClick={() => setConfirming(true)}>{t('settings.save.wipe')}</Button>
         )}
       </Sheet>
     </Screen>

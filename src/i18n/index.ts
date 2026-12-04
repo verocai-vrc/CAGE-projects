@@ -2,15 +2,32 @@
 // reached through `t` / `tn`. Catalogs are imported statically so `MessageKey`
 // is a literal union and an unknown key fails to compile.
 
+import app from './pt-BR/app.json';
+import chargen from './pt-BR/chargen.json';
 import common from './pt-BR/common.json';
+import hub from './pt-BR/hub.json';
+import keys from './pt-BR/keys.json';
+import newrun from './pt-BR/newrun.json';
+import reveal from './pt-BR/reveal.json';
+import settings from './pt-BR/settings.json';
+import title from './pt-BR/title.json';
 
 // Add each new catalog file to this list; nothing else needs to change.
-const CATALOGS = [common];
+const CATALOGS = [common, title, newrun, hub, settings, keys, chargen, reveal, app];
 
 type Catalog = Record<string, string>;
 type Vars = Record<string, string | number>;
 
-export type MessageKey = keyof typeof common;
+export type MessageKey =
+  | keyof typeof common
+  | keyof typeof title
+  | keyof typeof newrun
+  | keyof typeof hub
+  | keyof typeof settings
+  | keyof typeof keys
+  | keyof typeof chargen
+  | keyof typeof reveal
+  | keyof typeof app;
 
 export function mergeCatalogs(parts: Catalog[]): Catalog {
   const merged: Catalog = {};

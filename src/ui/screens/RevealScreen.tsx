@@ -11,6 +11,7 @@
 // license rather than plain paragraphs, matching the paperwork register
 // (§15.1) the rest of The File is built on.
 
+import { t } from '../../i18n';
 import { computePillars } from '../../engine';
 import type { Origin } from '../../engine/types';
 import { archetypes } from '../../content';
@@ -22,8 +23,6 @@ import { Sheet } from '../components/Sheet';
 import { Stamp } from '../components/Stamp';
 import { Button } from '../components/Button';
 import styles from './RevealScreen.module.css';
-
-const PILLAR_AXES = ['Striking', 'Grappling', 'Durability', 'Mind'] as const;
 
 function humanize(id: string): string {
   return id.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
@@ -51,36 +50,42 @@ export function RevealScreen({ origin, face, onBeginCareer, onRedoMontage }: Rev
   const pillars = computePillars(attributes);
   const values = [pillars.striking, pillars.grappling, pillars.durability, pillars.mind];
   const overall = Math.round(values.reduce((sum, v) => sum + v, 0) / values.length);
+  const pillarAxes = [
+    t('reveal.axis.striking'),
+    t('reveal.axis.grappling'),
+    t('reveal.axis.durability'),
+    t('reveal.axis.mind'),
+  ];
   const archetypeLabel = archetypes.find((a) => a.id === origin.archetype)?.label ?? origin.archetype;
 
   return (
-    <Screen register="file" id="reveal-screen" eyebrow="Licence issued" title={'Here’s who you are'}>
-      <Sheet title="Amateur record" caption={`${origin.amateurRecord.wins}-${origin.amateurRecord.losses}`}>
+    <Screen register="file" id="reveal-screen" eyebrow={t('reveal.eyebrow')} title={t('reveal.title')}>
+      <Sheet title={t('reveal.record')} caption={`${origin.amateurRecord.wins}-${origin.amateurRecord.losses}`}>
         <div class={styles.body}>
           <div class={styles.portraitCol}>
             <Portrait face={face} size="8rem" />
           </div>
           <div class={styles.radarCol}>
-            <StatRadar axes={[...PILLAR_AXES]} series={[{ name: 'You', corner: 'red', values }]} />
+            <StatRadar axes={pillarAxes} series={[{ name: t('reveal.you'), corner: 'red', values }]} />
           </div>
         </div>
 
         <div class={styles.license}>
           <Stamp>{archetypeLabel}</Stamp>
-          <span class={styles.overall}>Overall rating {overall}</span>
+          <span class={styles.overall}>{t('reveal.overall', { n: overall })}</span>
         </div>
 
         <p class={styles.weakness}>
-          Exploitable weakness:{' '}
-          <strong>{origin.weakness ? humanize(origin.weakness) : 'None obvious yet'}</strong>
+          {t('reveal.weakness')}{' '}
+          <strong>{origin.weakness ? humanize(origin.weakness) : t('reveal.weakness.none')}</strong>
         </p>
       </Sheet>
 
       <Button variant="primary" block onClick={onBeginCareer}>
-        Begin pro career
+        {t('reveal.begin')}
       </Button>
       <Button variant="ghost" block onClick={onRedoMontage}>
-        Run the montage again
+        {t('reveal.redo')}
       </Button>
     </Screen>
   );

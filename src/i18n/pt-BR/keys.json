@@ -1,0 +1,16 @@
+{
+  "keys.title": "Teclas",
+  "keys.aria": "Mapa de teclas",
+  "keys.close": "Fechar",
+  "keys.key.press": "Enter · Espaço",
+  "keys.key.space": "Espaço",
+  "keys.key.any": "Qualquer tecla",
+  "keys.action.move": "Passar de um controle a outro",
+  "keys.action.press": "Acionar o controle em foco",
+  "keys.action.play": "Noite de luta: tocar ou pausar",
+  "keys.action.step": "Noite de luta: um lance adiante",
+  "keys.action.skip": "Pular a entrada",
+  "keys.action.camp": "Camp: mover energia entre os pilares",
+  "keys.action.open": "Abrir este mapa de teclas",
+  "keys.action.close": "Fechá-lo"
+}

@@ -39,6 +39,7 @@
 
 import type { JSX } from 'preact';
 
+import { t } from '../../i18n';
 import type { LoadStatus } from '../../state/persist';
 import { sessionLoadStatus } from '../../state/session';
 import { useCageStore } from '../../state/store';
@@ -110,33 +111,29 @@ export function TitleScreen() {
   const record = career.player?.record;
 
   return (
-    <Screen register="file" id="title-screen" eyebrow="Commission record" title="CAGE" plate="home">
+    <Screen register="file" id="title-screen" eyebrow={t('title.eyebrow')} title={t('title.name')} plate="home">
       {branch === 'discarded' && (
         // Not a stack trace, and not an apology either — the register is
         // paperwork, so a lost save reads as a file that could not be produced.
         // `medical` is the sheet §15.2 reserves for bad news.
-        <Sheet variant="medical" title="Previous file unreadable">
-          <p>
-            A saved career was found, but it could not be read — it was written by an
-            older version of the game, or it was damaged. It has been set aside, and a
-            new career will start clean.
-          </p>
+        <Sheet variant="medical" title={t('title.discarded.title')}>
+          <p>{t('title.discarded.body')}</p>
         </Sheet>
       )}
 
       {branch === 'in-progress' && (
-        <Sheet title="Career in progress" caption={`Week ${career.week}`}>
-          <FormRow label="Fighter" value={career.player!.name} />
+        <Sheet title={t('title.progress.title')} caption={t('common.week', { n: career.week })}>
+          <FormRow label={t('title.fighter')} value={career.player!.name} />
           {record && (
-            <FormRow label="Record" value={`${record.wins}-${record.losses}-${record.draws}`} />
+            <FormRow label={t('title.record')} value={`${record.wins}-${record.losses}-${record.draws}`} />
           )}
           <FormRow
-            label="Standing"
-            value={career.ranking === null ? 'Unranked' : `#${career.ranking}`}
+            label={t('title.standing')}
+            value={career.ranking === null ? t('title.unranked') : `#${career.ranking}`}
           />
           <div style={ROW}>
             <Button variant="primary" onClick={resume}>
-              {career.activeBout ? 'Back to the bout' : 'Continue career'}
+              {career.activeBout ? t('title.backToBout') : t('title.continue')}
             </Button>
             {/* §16.3 row 14: the card is legal with any career, not only a
                 finished one — mid-career it is the progress report. Offering it
@@ -144,16 +141,16 @@ export function TitleScreen() {
                 player who opened the game to look something up rather than
                 to play. */}
             <a href="#/card">
-              <Button variant="ghost">Career card</Button>
+              <Button variant="ghost">{t('title.card')}</Button>
             </a>
           </div>
         </Sheet>
       )}
 
       {branch === 'finished' && (
-        <Sheet title="Career closed">
+        <Sheet title={t('title.closed.title')}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-4)', flexWrap: 'wrap' }}>
-            <Stamp>Career over</Stamp>
+            <Stamp>{t('title.closed.stamp')}</Stamp>
             {record && (
               <span>
                 {career.player!.name} — {record.wins}-{record.losses}-{record.draws}
@@ -162,7 +159,7 @@ export function TitleScreen() {
           </div>
           <div style={ROW}>
             <a href="#/card">
-              <Button variant="primary">View career card</Button>
+              <Button variant="primary">{t('title.closed.viewCard')}</Button>
             </a>
           </div>
         </Sheet>
@@ -184,16 +181,22 @@ export function TitleScreen() {
           The label is the only thing that still branches, because "new career"
           and "start again" are different sentences to a player holding a live
           run and one holding a card. */}
-      <Sheet title={branch === 'in-progress' ? 'Another run' : branch === 'no-save' ? 'New career' : 'Start again'}>
+      <Sheet title={
+          branch === 'in-progress'
+            ? t('title.another')
+            : branch === 'no-save'
+              ? t('title.new')
+              : t('title.again')
+        }>
         <div style={ROW}>
           <a href={`#${NEW_RUN_ROUTE}`}>
             <Button variant={branch === 'in-progress' ? 'ghost' : 'primary'}>
-              Start a new career
+              {t('title.start')}
             </Button>
           </a>
           {/* Loop 8.8 (§16.3 row 1): "→ … settings". */}
           <a {...settingsLinkProps(TITLE_ROUTE)}>
-            <Button variant="ghost">Settings</Button>
+            <Button variant="ghost">{t('title.settings')}</Button>
           </a>
         </div>
       </Sheet>

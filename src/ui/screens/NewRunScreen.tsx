@@ -26,6 +26,7 @@
 // Register is File, like the title it comes from: this is still the cover of the
 // document, one page in.
 
+import { t } from '../../i18n';
 import { amateurMoments } from '../../content';
 import { rollRandomOrigin } from '../../career/origin';
 import { originRng, rollCareerSeed } from '../../career/seed';
@@ -42,7 +43,7 @@ import { Sheet } from '../components/Sheet';
 
 // §16.3 row 2: "← title". The only exit, and the only one it needs — every path
 // out of this screen that is not "back" starts a career.
-const NEW_BACK = { href: TITLE_ROUTE, label: 'Title' };
+const NEW_BACK = { href: TITLE_ROUTE, label: t('newrun.back') };
 
 export function NewRunScreen() {
   const setCareer = useCageStore((s) => s.setCareer);
@@ -56,7 +57,7 @@ export function NewRunScreen() {
     const rng = originRng(seed);
     const origin = rollRandomOrigin(amateurMoments, rng);
     const face = serializeFaceCode(faceFromSeed(rng));
-    setCareer(startCareer(origin, seed, 'player-1', 'Your Fighter', { face }));
+    setCareer(startCareer(origin, seed, 'player-1', t('newrun.defaultName'), { face }));
     navigate(HUB_ROUTE);
   }
 
@@ -71,48 +72,39 @@ export function NewRunScreen() {
     // (content/lifeDeck.ts) this screen must not pull into first paint.
     const origin = dailyOrigin(seed, amateurMoments);
     const face = serializeFaceCode(faceFromSeed(originRng(seed)));
-    setCareer(startCareer(origin, seed, 'player-1', 'Your Fighter', { face }));
+    setCareer(startCareer(origin, seed, 'player-1', t('newrun.defaultName'), { face }));
     navigate(HUB_ROUTE);
   }
 
   const today = todayDateString();
 
   return (
-    <Screen register="file" id="new-run-screen" eyebrow="New file" title="Start a career" back={NEW_BACK}>
+    <Screen register="file" id="new-run-screen" eyebrow={t('newrun.eyebrow')} title={t('newrun.title')} back={NEW_BACK}>
       {/* The full wrapper first, and marked `primary`, because §9.3 makes the
           skip path "a second-playthrough option" — the montage is the intended
           first run, and the ordering says so without a paragraph explaining it. */}
-      <Sheet title="The full wrapper">
-        <p>
-          The mirror, then six moments from the amateur years. They decide what kind of
-          fighter walks into the pro debut — and they are the only place you choose.
-        </p>
+      <Sheet title={t('newrun.full.title')}>
+        <p>{t('newrun.full.body')}</p>
         <a href="#/chargen">
-          <Button variant="primary">Create your fighter</Button>
+          <Button variant="primary">{t('newrun.full.cta')}</Button>
         </a>
       </Sheet>
 
-      <Sheet title="Skip the wrapper">
-        <p>
-          A prospect rolled from a fresh seed and dropped straight into a pro debut.
-          Faster, and harder — you take whoever the roll hands you.
-        </p>
+      <Sheet title={t('newrun.skip.title')}>
+        <p>{t('newrun.skip.body')}</p>
         <Button variant="ghost" onClick={skipToRandomProspect}>
-          Skip: random prospect
+          {t('newrun.skip.cta')}
         </Button>
       </Sheet>
 
       {/* §16.3's daily treatment starts here: the date is shown before the run
           begins, in the mono voice, so the stamp the player then sees on every
           File screen is a mark they recognise rather than one that appeared. */}
-      <Sheet variant="carbon" title="Today's prospect">
-        <p>
-          The same prospect, the same event deck, and the same opponents for everyone
-          who plays today. The date is the seed, so a result is comparable.
-        </p>
-        <FormRow label="Seed" value={today} />
+      <Sheet variant="carbon" title={t('newrun.daily.title')}>
+        <p>{t('newrun.daily.body')}</p>
+        <FormRow label={t('newrun.daily.seed')} value={today} />
         <Button variant="ghost" onClick={startTodaysProspect}>
-          Today's prospect
+          {t('newrun.daily.cta')}
         </Button>
       </Sheet>
     </Screen>

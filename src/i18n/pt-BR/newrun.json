@@ -1,0 +1,16 @@
+{
+  "newrun.back": "Título",
+  "newrun.eyebrow": "Novo arquivo",
+  "newrun.title": "Iniciar carreira",
+  "newrun.defaultName": "Seu Lutador",
+  "newrun.full.title": "Com a montagem",
+  "newrun.full.body": "O espelho e depois seis momentos dos anos de amador. Eles decidem que tipo de lutador entra na estreia profissional, e é o único ponto em que você escolhe.",
+  "newrun.full.cta": "Criar seu lutador",
+  "newrun.skip.title": "Sem a montagem",
+  "newrun.skip.body": "Um prospecto sorteado de uma semente nova, direto para a estreia profissional. Mais rápido e mais difícil: você fica com quem o sorteio entregar.",
+  "newrun.skip.cta": "Pular: prospecto aleatório",
+  "newrun.daily.title": "Prospecto de hoje",
+  "newrun.daily.body": "O mesmo prospecto, o mesmo baralho de eventos e os mesmos adversários para todos que jogam hoje. A data é a semente, então o resultado é comparável.",
+  "newrun.daily.seed": "Semente",
+  "newrun.daily.cta": "Prospecto de hoje"
+}

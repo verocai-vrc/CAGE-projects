@@ -31,6 +31,7 @@ import { originRng } from '../src/career/seed';
 import { amateurMoments } from '../src/content';
 import { applyDocumentSettings, prefersReducedMotion } from '../src/ui/prefs';
 import { titleBranch } from '../src/ui/screens/TitleScreen';
+import { t } from '../src/i18n';
 import { KEY_MAP } from '../src/ui/components/KeyMap';
 
 const SAVE_KEY = 'cage:save';
@@ -188,7 +189,9 @@ describe('settings persist under their own key', () => {
 
   it('every option has a label on the screen', () => {
     const screen = read('src/ui/screens/SettingsScreen.tsx');
-    for (const option of MOTION_OPTIONS) expect(screen).toContain(`${option}:`);
+    for (const option of MOTION_OPTIONS) {
+      expect(screen).toContain(`${option}: 'settings.opt.${option}'`);
+    }
   });
 });
 
@@ -226,7 +229,8 @@ describe('wipe save returns to the title’s no-save branch', () => {
     const screen = read('src/ui/screens/SettingsScreen.tsx');
     expect(screen).toMatch(/onClick=\{\(\) => setConfirming\(true\)\}/);
     expect(screen).toMatch(/onClick=\{wipe\}/);
-    expect(screen).toMatch(/cannot be undone/);
+    expect(screen).toContain("t('settings.save.warning')");
+    expect(t('settings.save.warning')).toMatch(/Não pode ser desfeito/);
   });
 });
 
@@ -236,7 +240,7 @@ describe('the key map lists every key the game binds', () => {
   const listed = KEY_MAP.map(([keys]) => keys).join(' ');
 
   it.each([
-    ['src/ui/screens/FightScreen.tsx', "' '", 'Space'],
+    ['src/ui/screens/FightScreen.tsx', "' '", 'Espaço'],
     ['src/ui/screens/FightScreen.tsx', "'ArrowRight'", '→'],
     ['src/ui/components/BudgetSplit.tsx', "'ArrowLeft'", '←'],
     ['src/ui/components/BudgetSplit.tsx', "'Home'", 'Home'],

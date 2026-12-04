@@ -1,0 +1,14 @@
+{
+  "app.error.title": "Essa tela não carregou",
+  "app.loading.title": "Carregando",
+  "app.loading.line": "Carregando…",
+  "app.error.body": "Esta parte do jogo é buscada na primeira vez que você a abre, e a requisição falhou. Sua carreira está segura: ela fica salva neste aparelho, não nesse arquivo.",
+  "app.error.retry": "Tentar de novo",
+  "app.back.career": "Arquivo da carreira",
+  "app.daily": "DIÁRIO · {date}",
+  "app.ledger.empty": "Nenhuma luta no registro ainda.",
+  "app.ledger.win": "V",
+  "app.ledger.loss": "D",
+  "app.ledger.draw": "E",
+  "app.ledger.round": "R{n}"
+}

@@ -17,6 +17,7 @@
 // it gains is the exit 8.1 could not give it: a back path to the title, which
 // was pointless while the title and the hub were the same screen.
 
+import { formatMoney, t, tn } from '../../i18n';
 import { balance } from '../../content';
 import { offerQuality } from '../../career/matchmaking';
 import { classifyCut } from '../../career/weightcut';
@@ -42,7 +43,7 @@ import { Ledger } from '../components/Ledger';
 // It is a link and not a "delete save" button: the save is untouched, and the
 // title's `in-progress` branch is waiting on the other side with the record and
 // the week on it. Quitting to the title is putting the file down, not shredding it.
-const HUB_BACK = { href: TITLE_ROUTE, label: 'Title' };
+const HUB_BACK = { href: TITLE_ROUTE, label: t('hub.back') };
 
 export function CareerScreen() {
   const career = useCageStore((s) => s.career);
@@ -101,7 +102,7 @@ export function CareerScreen() {
     <Screen
       register="file"
       id="career-screen"
-      eyebrow="Career file"
+      eyebrow={t('hub.eyebrow')}
       title={career.player.name}
       plate="home"
       back={HUB_BACK}
@@ -111,27 +112,30 @@ export function CareerScreen() {
           render through the identical path. */}
       <FighterIdentity fighter={career.player} corner="red" />
 
-      <Sheet title="Standing" caption={`Week ${career.week}`}>
-        <FormRow label="Ranking" value={career.ranking === null ? 'Unranked' : `#${career.ranking}`} />
-        <FormRow label="Purse" value={`$${career.purse.toLocaleString('en-US')}`} />
-        <FormRow label="Hype" value={Math.round(career.hype)} />
+      <Sheet title={t('hub.standing.title')} caption={t('common.week', { n: career.week })}>
+        <FormRow
+          label={t('hub.ranking')}
+          value={career.ranking === null ? t('hub.unranked') : `#${career.ranking}`}
+        />
+        <FormRow label={t('hub.purse')} value={formatMoney(career.purse)} />
+        <FormRow label={t('hub.hype')} value={Math.round(career.hype)} />
         {/* Loop 8.7 handed this forward: condition was readable in camp and on the
             aftermath only, so the screen a player checks between fights never
             said how close the wear ending was. */}
-        <FormRow label="Condition" value={`${Math.round(career.player.condition.health)}/100`} />
+        <FormRow label={t('hub.condition')} value={`${Math.round(career.player.condition.health)}/100`} />
         <FormRow
-          label="Cut discipline"
+          label={t('hub.cutDiscipline')}
           value={`${Math.round(career.weightCutProgress)}/100`}
         />
-        <FormRow label="Would go in" value={classifyCut(career.weightCutProgress, balance)} prose />
+        <FormRow label={t('hub.wouldGoIn')} value={classifyCut(career.weightCutProgress, balance)} prose />
       </Sheet>
 
       {career.retired ? (
         <Sheet>
           <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--sp-4)', flexWrap: 'wrap' }}>
-            <Stamp>Career over</Stamp>
+            <Stamp>{t('hub.over')}</Stamp>
             <a href="#/card">
-              <Button variant="primary">View career card</Button>
+              <Button variant="primary">{t('hub.viewCard')}</Button>
             </a>
             {/* Loop 8.6: the ladder is legal for a finished career and named
                 here, because a retired fighter's last position is part of what
@@ -139,11 +143,11 @@ export function CareerScreen() {
                 active career, so without this the one screen a retired player
                 could reach would be the card. */}
             <a href="#/ladder">
-              <Button variant="ghost">Ladder</Button>
+              <Button variant="ghost">{t('hub.ladder')}</Button>
             </a>
             {/* Loop 8.8 (§16.3 rows 6 and 15). */}
             <a {...settingsLinkProps(HUB_ROUTE)}>
-              <Button variant="ghost">Settings</Button>
+              <Button variant="ghost">{t('hub.settings')}</Button>
             </a>
           </div>
         </Sheet>
@@ -151,14 +155,16 @@ export function CareerScreen() {
         <Sheet>
           <div style={{ display: 'flex', gap: 'var(--sp-3)', flexWrap: 'wrap' }}>
             <a href="#/camp">
-              <Button variant="primary">Camp</Button>
+              <Button variant="primary">{t('hub.camp')}</Button>
             </a>
             {career.activeBout ? (
-              <Button variant="ghost" onClick={resumeBout}>Back to the bout</Button>
+              <Button variant="ghost" onClick={resumeBout}>
+                {t('hub.backToBout')}
+              </Button>
             ) : (
               <a href="#/offers">
                 <Button variant="ghost" disabled={totalFights >= balance.maxCareerFights}>
-                  See the slate
+                  {t('hub.slate')}
                 </Button>
               </a>
             )}
@@ -167,9 +173,12 @@ export function CareerScreen() {
               than one offer, because which opponent — and so which purse — is
               the player's decision from here on. `offerQuality` at the player's
               own ranking is the floor of the slate: fighting up pays more. */}
-          <FormRow label="Purse from" value={`$${offer.purse.toLocaleString('en-US')}`} />
-          <FormRow label="Hype on a win" value={`+${offer.hypeReward}`} />
-          <FormRow label="Bout" value={`#${career.fightHistory.length + 1} of your career`} />
+          <FormRow label={t('hub.purseFrom')} value={formatMoney(offer.purse)} />
+          <FormRow label={t('hub.hypeOnWin')} value={`+${offer.hypeReward}`} />
+          <FormRow
+            label={t('hub.bout')}
+            value={t('hub.boutNumber', { n: career.fightHistory.length + 1 })}
+          />
         </Sheet>
       )}
 
@@ -184,26 +193,26 @@ export function CareerScreen() {
           until Loop 8.2 builds `TitleScreen`, so the control would be a link
           back to where the player already is. */}
       {!career.retired && (
-        <Sheet title="Elsewhere">
+        <Sheet title={t('hub.elsewhere')}>
           {/* §16.3 row 8 gives life two entries — "hub; auto after each camp
               week". Camp navigates here on resolve; this is the other half, so
               a player can look in on the week without spending one first. */}
           <a href="#/life">
-            <Button variant="ghost">Life</Button>
+            <Button variant="ghost">{t('hub.life')}</Button>
           </a>
           <a href="#/offers">
-            <Button variant="ghost">Offers</Button>
+            <Button variant="ghost">{t('hub.offers')}</Button>
           </a>
           {/* Loop 8.6 (§16.3 rows 6 and 13). */}
           <a href="#/ladder">
-            <Button variant="ghost">Ladder</Button>
+            <Button variant="ghost">{t('hub.ladder')}</Button>
           </a>
           <a href="#/card">
-            <Button variant="ghost">Career card</Button>
+            <Button variant="ghost">{t('hub.card')}</Button>
           </a>
           {/* Loop 8.8 (§16.3 row 15): opened from here, settings comes back here. */}
           <a {...settingsLinkProps(HUB_ROUTE)}>
-            <Button variant="ghost">Settings</Button>
+            <Button variant="ghost">{t('hub.settings')}</Button>
           </a>
         </Sheet>
       )}
@@ -212,7 +221,7 @@ export function CareerScreen() {
           turning the career file into a scrolling feed; the career card shows
           the whole thing. */}
       {ledger.length > 0 && (
-        <Sheet variant="carbon" title="Recent fights">
+        <Sheet variant="carbon" title={t('hub.recent')}>
           <Ledger entries={ledger} limit={5} />
         </Sheet>
       )}
@@ -220,16 +229,20 @@ export function CareerScreen() {
       {/* §8.5's "rival you never beat", promised since M3 and derived here from
           the ledger rather than tracked. */}
       {rival && (
-        <Sheet title="Unfinished business">
+        <Sheet title={t('hub.unfinished')}>
           <FormRow
-            label="Rival"
+            label={t('hub.rival')}
             value={rival.nickname ? `${rival.name} “${rival.nickname}”` : rival.name}
           />
           {/* Loop 8.7: W-L-D, because `meetings - losses` counted a draw as a
               win — the same arithmetic `deriveRival` was excluding rivals on. */}
           <FormRow
-            label="Record against"
-            value={`${rival.wins}-${rival.losses}-${rival.draws} in ${rival.meetings} ${rival.meetings === 1 ? 'meeting' : 'meetings'}`}
+            label={t('hub.against')}
+            value={tn('hub.meetings', rival.meetings, {
+              wins: rival.wins,
+              losses: rival.losses,
+              draws: rival.draws,
+            })}
           />
           {rival.headline && <p>{rival.headline}</p>}
         </Sheet>

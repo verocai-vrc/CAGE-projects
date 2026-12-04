@@ -8,6 +8,7 @@
 // are the whole look, so it reads as a filed form on either register.
 
 import { useEffect, useRef } from 'preact/hooks';
+import { t } from '../../i18n';
 import { Button } from './Button';
 import { FormRow } from './FormRow';
 import { Sheet } from './Sheet';
@@ -16,14 +17,14 @@ import { Sheet } from './Sheet';
  *  listener that adds to it; tests/settings.spec.ts checks each handler's key
  *  appears here. */
 export const KEY_MAP: readonly (readonly [keys: string, action: string])[] = [
-  ['Tab · Shift+Tab', 'Move between controls'],
-  ['Enter · Space', 'Press the focused control'],
-  ['Space', 'Fight night: play or pause'],
-  ['→', 'Fight night: one beat forward'],
-  ['Any key', 'Skip the walkout'],
-  ['← → ↑ ↓ · Home · End', 'Camp: move energy between pillars'],
-  ['?', 'Open this key map'],
-  ['Esc', 'Close it'],
+  ['Tab · Shift+Tab', t('keys.action.move')],
+  [t('keys.key.press'), t('keys.action.press')],
+  [t('keys.key.space'), t('keys.action.play')],
+  ['→', t('keys.action.step')],
+  [t('keys.key.any'), t('keys.action.skip')],
+  ['← → ↑ ↓ · Home · End', t('keys.action.camp')],
+  ['?', t('keys.action.open')],
+  ['Esc', t('keys.action.close')],
 ];
 
 export function KeyMapRows() {
@@ -58,14 +59,14 @@ export function KeyMapDialog() {
     <dialog
       ref={ref}
       id="key-map"
-      aria-label="Key map"
+      aria-label={t('keys.aria')}
       class="reg-file"
       style={{ padding: 0, border: 0, background: 'transparent', color: 'var(--text)', width: 'min(92vw, 520px)' }}
     >
-      <Sheet title="Keys">
+      <Sheet title={t('keys.title')}>
         <KeyMapRows />
         <form method="dialog" style={{ marginTop: 'var(--sp-4)' }}>
-          <Button type="submit" variant="primary" block>Close</Button>
+          <Button type="submit" variant="primary" block>{t('keys.close')}</Button>
         </form>
       </Sheet>
     </dialog>

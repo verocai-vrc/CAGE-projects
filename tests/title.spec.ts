@@ -21,6 +21,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { titleBranch, type TitleBranch } from '../src/ui/screens/TitleScreen';
+import { t } from '../src/i18n';
 import { HUB_ROUTE, resolveRoute, TITLE_ROUTE } from '../src/routes';
 import { loadCareer, type LoadStatus } from '../src/state/persist';
 import { initialCareerState, type CareerState } from '../src/state/store';
@@ -267,7 +268,8 @@ describe('§16.3 row 1 — every branch offers a way forward', () => {
   // trace"). A screen that caught the error and said nothing would pass every
   // other test in this file.
   it('explains a discarded save in prose, with no error object in sight', () => {
-    expect(source).toMatch(/could not be read/);
+    expect(source).toContain("t('title.discarded.body')");
+    expect(t('title.discarded.body')).toMatch(/não pôde ser lida/);
     expect(source).not.toMatch(/\.stack\b|console\.error/);
   });
 

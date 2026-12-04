@@ -11,14 +11,15 @@
 // game that grows with play, so `limit` exists to keep the hub's copy short —
 // the career card passes none and shows the lot.
 
+import { t, type MessageKey } from '../../i18n';
 import { Portrait } from '../portrait/Portrait';
 import type { LedgerEntry } from '../../career/ledger';
 import styles from './Ledger.module.css';
 
-const OUTCOME_LABEL: Record<LedgerEntry['outcome'], string> = {
-  win: 'W',
-  loss: 'L',
-  draw: 'D',
+const OUTCOME_LABEL: Record<LedgerEntry['outcome'], MessageKey> = {
+  win: 'app.ledger.win',
+  loss: 'app.ledger.loss',
+  draw: 'app.ledger.draw',
 };
 
 interface LedgerProps {
@@ -29,7 +30,7 @@ interface LedgerProps {
 
 export function Ledger({ entries, limit }: LedgerProps) {
   if (entries.length === 0) {
-    return <p class={styles.empty}>No fights on the record yet.</p>;
+    return <p class={styles.empty}>{t('app.ledger.empty')}</p>;
   }
 
   // Newest first — a player reading their own file starts at the last thing
@@ -41,7 +42,7 @@ export function Ledger({ entries, limit }: LedgerProps) {
       {shown.map(({ summary, index, outcome }) => (
         <li key={index} class={styles.row}>
           <span class={[styles.result, styles[outcome]].filter(Boolean).join(' ')}>
-            {OUTCOME_LABEL[outcome]}
+            {t(OUTCOME_LABEL[outcome])}
           </span>
           <span class={styles.face}>
             {/* The opponent's face as it was, from the stored FaceCode. No wear
@@ -55,7 +56,7 @@ export function Ledger({ entries, limit }: LedgerProps) {
               <span class={styles.nickname}>“{summary.opponentNickname}”</span>
             )}
             <span class={styles.method}>
-              {summary.method} · R{summary.endRound}
+              {summary.method} · {t('app.ledger.round', { n: summary.endRound })}
             </span>
           </span>
           {summary.headline && <span class={styles.headline}>{summary.headline}</span>}

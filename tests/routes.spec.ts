@@ -410,7 +410,7 @@ describe('a screen that fails to load is still a screen', () => {
     expect(component).toContain('register="file"');
     // The back path, and the retry that makes a transient failure recoverable.
     expect(component).toContain('HUB_ROUTE');
-    expect(component).toContain('Try again');
+    expect(component).toContain("t('app.error.retry')");
   });
 
   it('retries by RELOADING, because a failed import is cached', () => {

@@ -14,6 +14,7 @@ import { startCareer } from '../src/career/progression';
 import { loadCareer, saveCareerImmediate } from '../src/state/persist';
 import { amateurMoments } from '../src/content';
 import { faceFromSeed, parseFaceCode, serializeFaceCode, SLOT_COUNTS, SLOT_ORDER } from '../src/ui/portrait/faceCode';
+import { t } from '../src/i18n';
 import { FEATURE_LABELS } from '../src/ui/portrait/features';
 import { mulberry32 } from '../src/engine/rng';
 
@@ -89,7 +90,7 @@ describe('the editor names every variant, and names none of them with a digit', 
     // The tone slots matter most here: they render as a colour swatch, so their
     // name reaches the DOM only as screen-reader text.
     const offenders = SLOT_ORDER.flatMap((slot) =>
-      FEATURE_LABELS[slot].filter((name) => /\d/.test(name)).map((name) => `${slot}: ${name}`),
+      FEATURE_LABELS[slot].map((key) => t(key)).filter((name) => /\d/.test(name)).map((name) => `${slot}: ${name}`),
     );
     expect(offenders).toEqual([]);
   });
