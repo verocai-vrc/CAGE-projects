@@ -34,6 +34,7 @@ import { t } from '../../i18n';
 import { methodName } from '../../i18n/content';
 import { offerQuality } from '../../career/matchmaking';
 import { opponentAt, slateRankings } from '../../career/offers';
+import { roundsFor, tierFor } from '../../engine';
 import { sponsorPurseMultiplier } from '../../career/life';
 import { classifyCut, initialCutProgress } from '../../career/weightcut';
 import { buildAftermath, runBout, type ActiveBout } from '../../career/bout';
@@ -403,6 +404,13 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
     [career.ranking, career.hype, career.lifeBars],
   );
 
+  // Loop 9.12 (ActiveBout v11) will carry the tier on the bout itself. Until
+  // then it is the accepted offer's tier, re-derived the way the slate did.
+  const boutRounds = useMemo(
+    () => roundsFor(tierFor(slateRankings(career.ranking)[bout.slot] ?? null, career.hype)),
+    [career.ranking, career.hype, bout.slot],
+  );
+
   // Player input, held here AND written back to the save (§16.2). Local state is
   // what the screen reads; the store copy is what a reload resumes from.
   const [tactics, setTactics] = useState<Record<number, TacticId>>(() => ({ ...bout.tactics }));
@@ -578,11 +586,11 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
     if (revealCount === 0 || revealCount > result.events.length) return null;
     const lastRevealed = result.events[revealCount - 1];
     if (lastRevealed?.t !== 'roundEnd') return null;
-    if (lastRevealed.round >= balance.roundsPerFight) return null;
+    if (lastRevealed.round >= boutRounds) return null;
     const nextRound = lastRevealed.round + 1;
     if (tactics[nextRound] !== undefined) return null;
     return nextRound;
-  }, [result, revealCount, tactics]);
+  }, [result, revealCount, tactics, boutRounds]);
 
   const hud = useMemo(
     () => deriveHudState(result.events, revealCount, fighterA.id, fighterB.id),

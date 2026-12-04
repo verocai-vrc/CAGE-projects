@@ -40,7 +40,7 @@
 // rather than overlooked: slot 0 of bout N is index `6N`, where the old code
 // used `N`. See `state/schema.ts` for why this does not cost anyone a career.
 
-import type { Fighter, Injury, WeightClass } from '../engine';
+import { tierFor, type Fighter, type FightTier, type Injury, type WeightClass } from '../engine';
 import { archetypes, namePools, balance } from '../content';
 import { faceFromSeed, serializeFaceCode } from '../ui/portrait/faceCode';
 import { generateOpponent, offerQuality } from './matchmaking';
@@ -122,6 +122,8 @@ export interface Offer {
   hypeReward: number;
   /** The opponent's ladder position — 1 is the champion, null is unranked. */
   ranking: number | null;
+  /** Rounds and in-fight prompts for this bout (Loop 9.5). */
+  tier: FightTier;
 }
 
 /**
@@ -190,6 +192,7 @@ export function slateFor(input: SlateInput): Offer[] {
       purse,
       hypeReward,
       ranking,
+      tier: tierFor(ranking, input.hype),
     };
   });
 }

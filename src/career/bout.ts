@@ -134,7 +134,7 @@ export function runBout(input: RunBoutInput): BoutRun {
   const tactics: Tactics = {
     [input.player.id]: { cutQuality: input.cutQuality, rounds: { ...input.tactics } },
   };
-  const result = simulateFight(input.player, input.opponent, tactics, rng, input.momentOverrides);
+  const result = simulateFight(input.player, input.opponent, tactics, rng, { momentOverrides: input.momentOverrides });
 
   // Stamped rather than mutated in the engine: §2 keeps the summary the only
   // thing persisted, and a summary whose seed is '' cannot re-simulate the bout

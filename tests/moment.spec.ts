@@ -45,7 +45,7 @@ function momentsOf(events: FightEvent[]): MomentEvent[] {
 // Finds a seed whose fight contains at least `n` moments.
 function seedWithMoments(n: number, overrides: MomentOverrides = {}): number {
   for (let seed = 0; seed < 500; seed++) {
-    const result = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), overrides);
+    const result = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { momentOverrides: overrides });
     if (momentsOf(result.events).length >= n) return seed;
   }
   throw new Error(`no seed under 500 produced ${n} moment(s)`);
@@ -112,7 +112,7 @@ describe('player moments (Loop 2.4)', () => {
     const auto = momentsOf(simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed)).events);
 
     const played = momentsOf(
-      simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { 0: 1 }).events,
+      simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { momentOverrides: { 0: 1 } }).events,
     );
 
     expect(played[0].played).toBe(true);
@@ -125,7 +125,7 @@ describe('player moments (Loop 2.4)', () => {
     const seed = seedWithMoments(1);
 
     const unaided = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed));
-    const neutral = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { 0: 0 });
+    const neutral = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { momentOverrides: { 0: 0 } });
 
     // Only `played` may differ; every outcome must match.
     expect(momentsOf(neutral.events).map((m) => m.outcome)).toEqual(
@@ -151,7 +151,7 @@ describe('player moments (Loop 2.4)', () => {
           for (let i = 0; i < balance.maxMomentsPerFight; i++) overrides[i] = performance;
         }
         for (const moment of momentsOf(
-          simulateFight(mirrorA, mirrorB, emptyTactics, mulberry32(seed), overrides).events,
+          simulateFight(mirrorA, mirrorB, emptyTactics, mulberry32(seed), { momentOverrides: overrides }).events,
         )) {
           if (moment.outcome === 'success') success++;
           total++;
@@ -185,7 +185,7 @@ describe('player moments (Loop 2.4)', () => {
         const overrides: MomentOverrides = {};
         for (let i = 0; i < balance.maxMomentsPerFight; i++) overrides[i] = performance;
         for (const moment of momentsOf(
-          simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), overrides).events,
+          simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { momentOverrides: overrides }).events,
         )) {
           if (moment.kind === 'scramble') {
             if (moment.outcome === 'success') success++;
@@ -208,7 +208,7 @@ describe('player moments (Loop 2.4)', () => {
     const auto = momentsOf(simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed)).events);
 
     const moments = momentsOf(
-      simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { 0: 1 }).events,
+      simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { momentOverrides: { 0: 1 } }).events,
     );
 
     expect(moments[0].kind).toBe(auto[0].kind);
@@ -229,7 +229,7 @@ describe('player moments (Loop 2.4)', () => {
       auto.events.forEach((event, i) => {
         if (event.t !== 'playerMoment') return;
         const changed = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), {
-          [event.index]: 1,
+          momentOverrides: { [event.index]: 1 },
         });
 
         // Everything strictly before the moment is untouched...
@@ -257,7 +257,7 @@ describe('player moments (Loop 2.4)', () => {
       const auto = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed));
       if (momentsOf(auto.events).length === 0) continue;
 
-      const changed = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { 0: 1 });
+      const changed = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { momentOverrides: { 0: 1 } });
 
       // Compare everything after the moment itself; `played` on the moment
       // event differs by construction, so that alone would prove nothing.
@@ -274,8 +274,8 @@ describe('player moments (Loop 2.4)', () => {
     const seed = seedWithMoments(1);
     const overrides: MomentOverrides = { 0: 1 };
 
-    const first = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), overrides);
-    const second = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), overrides);
+    const first = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { momentOverrides: overrides });
+    const second = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { momentOverrides: overrides });
 
     expect(first).toEqual(second);
   });
@@ -284,7 +284,7 @@ describe('player moments (Loop 2.4)', () => {
     const seed = seedWithMoments(1);
 
     const implicit = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed));
-    const explicit = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), {});
+    const explicit = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(seed), { momentOverrides: {} });
 
     expect(implicit).toEqual(explicit);
   });

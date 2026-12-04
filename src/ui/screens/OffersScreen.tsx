@@ -18,7 +18,7 @@
 
 import { balance } from '../../content';
 import { t, tn, formatMoney, formatNumber } from '../../i18n';
-import { bodyPartName, rankingText } from '../../i18n/content';
+import { bodyPartName, rankingText, TIER_KEYS } from '../../i18n/content';
 import { classifyCut, cutLabel } from '../../career/weightcut';
 import { sponsorPurseMultiplier } from '../../career/life';
 import { bookingBlock, slateFor, SLATE_SIZE, type Offer } from '../../career/offers';
@@ -128,6 +128,7 @@ export function OffersScreen() {
         <Sheet key={offer.slot} variant={offer.slot % 2 === 1 ? 'carbon' : 'white'}>
           <FighterIdentity fighter={offer.opponent} />
           <FormRow label={t('hub.ranking')} value={rankingText(offer.ranking)} />
+          <FormRow label={t('offers.tier')} value={t(TIER_KEYS[offer.tier])} />
           <FormRow label={t('hub.purse')} value={formatMoney(offer.purse)} />
           <FormRow label={t('hub.hypeOnWin')} value={`+${formatNumber(offer.hypeReward)}`} />
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)' }}>

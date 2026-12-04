@@ -96,6 +96,7 @@ export function ScoutScreen() {
           gymName={offer.gym.name}
           tendencies={tendencies}
           ranking={offer.ranking}
+          tier={offer.tier}
         />
       </Sheet>
 

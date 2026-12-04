@@ -21,6 +21,7 @@ import type {
   FightResult,
   MomentKind,
   MomentOutcome,
+  FightOptions,
   MomentOverrides,
   Scorecard,
   Tactics,
@@ -39,6 +40,7 @@ import {
 import { resolveCutPenalty } from './weightcut';
 import { decideFight, scoreFight, scorecardTotal, type RoundTape } from './judging';
 import { balance, judges } from '../content';
+import { roundsFor } from './tier';
 
 const MAX_HEALTH = 100;
 
@@ -341,7 +343,7 @@ function applyStrike(
   return null;
 }
 
-// momentOverrides is optional: omitted (the lab, the career layer, any
+// options.momentOverrides is optional: omitted (the lab, the career layer, any
 // headless sim) means every moment auto-resolves via the engine's own roll,
 // so the fight is fully playable and identical with zero player input (§7).
 export function simulateFight(
@@ -349,8 +351,10 @@ export function simulateFight(
   b: Fighter,
   tactics: Tactics,
   rng: RNG,
-  momentOverrides: MomentOverrides = {},
+  options: FightOptions = {},
 ): FightResult {
+  const momentOverrides: MomentOverrides = options.momentOverrides ?? {};
+  const rounds = roundsFor(options.tier ?? 'main');
   const moments: MomentState = { count: 0 };
 
   const runtime: Record<Side, FighterRuntime> = {
@@ -379,9 +383,9 @@ export function simulateFight(
   const tapes: RoundTape[] = [];
 
   let outcome: FinishOutcome | null = null;
-  let endRound = balance.roundsPerFight;
+  let endRound = rounds;
 
-  roundLoop: for (let round = 1; round <= balance.roundsPerFight; round++) {
+  roundLoop: for (let round = 1; round <= rounds; round++) {
     const tape = emptyTape(round);
     endRound = round;
 

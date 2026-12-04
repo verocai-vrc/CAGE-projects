@@ -3,8 +3,8 @@
 // An id the catalog does not know falls back to the id itself, so a new piece of
 // content shows something recognisable until it is translated.
 
-import type { FightMethod } from '../engine/types';
-import { formatNumber, t, tOr } from './index';
+import type { FightMethod, FightTier } from '../engine/types';
+import { formatNumber, t, tOr, type MessageKey } from './index';
 
 export const archetypeName = (id: string): string => tOr(`content.archetype.${id}.name`, id);
 export const attributeLabel = (id: string): string => tOr(`content.attribute.${id}.label`, id);
@@ -27,3 +27,10 @@ export function recordText(record: { wins: number; losses: number; draws: number
 export function rankingText(ranking: number | null): string {
   return ranking === null ? t('common.unranked') : `#${formatNumber(ranking)}`;
 }
+
+/** Catalog key for each fight tier's name. */
+export const TIER_KEYS: Record<FightTier, MessageKey> = {
+  prelim: 'tier.prelim',
+  main: 'tier.main',
+  title: 'tier.title',
+};

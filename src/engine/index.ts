@@ -2,6 +2,7 @@
 // import only from here, not reach into individual engine files.
 
 export { simulateFight } from './fight';
+export { roundsFor, promptBudget, tierFor } from './tier';
 export { mulberry32, seedFromString, rollLogistic } from './rng';
 export type { RNG } from './rng';
 export { computePillars } from './round';
@@ -10,6 +11,8 @@ export type { Pillars } from './round';
 export type {
   Attributes,
   Fighter,
+  FightTier,
+  FightOptions,
   FightRecord,
   Injury,
   Origin,

@@ -496,6 +496,10 @@ export const JudgeSchema = z.object({
   noise: z.number().min(0),
 });
 
+const TierBalanceSchema = z.object({
+  promptsPerRound: z.array(z.number().int().min(0)).min(1),
+});
+
 export const BalanceSchema = z.object({
   k: z.number(),
   kFinish: z.number(),
@@ -508,7 +512,13 @@ export const BalanceSchema = z.object({
   fadedStaminaThreshold: z.number(),
   baseStrikeDamage: z.number(),
   dominantRoundThreshold: z.number(),
-  roundsPerFight: z.number().int().min(1),
+  tiers: z.object({
+    prelim: TierBalanceSchema,
+    main: TierBalanceSchema,
+    title: TierBalanceSchema,
+  }),
+  mainEventMaxRanking: z.number().int().min(1),
+  mainEventMinHype: z.number().min(0),
   ticksPerRound: z.number().int().min(1),
   ticksPerCheck: z.number().int().min(1),
   takedownAttemptChance: z.number().min(0).max(1),

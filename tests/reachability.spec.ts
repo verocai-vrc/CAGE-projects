@@ -99,7 +99,7 @@ function observeVariants(): { observed: Set<string>; events: number } {
     // both the ':auto' and ':played' halves of the moment variants are covered.
     const overrides: MomentOverrides = n % 2 === 0 ? {} : denseOverrides(n);
 
-    const result = simulateFight(a, b, tactics, mulberry32(n), overrides);
+    const result = simulateFight(a, b, tactics, mulberry32(n), { momentOverrides: overrides });
     for (const event of result.events) {
       observed.add(eventVariant(event));
       events++;

@@ -131,6 +131,15 @@ export type MomentPerformance = number;
 // random stream — the same replay property corner calls rely on.
 export type MomentOverrides = Record<number, MomentPerformance>;
 
+// Loop 9.5: a bout's tier sets its round count (balance.tiers).
+export type FightTier = 'prelim' | 'main' | 'title';
+
+export interface FightOptions {
+  /** Defaults to 'main'. */
+  tier?: FightTier;
+  momentOverrides?: MomentOverrides;
+}
+
 export type FightEvent =
   | { t: 'strike'; by: string; kind: string; landed: boolean; damage: number; round: number }
   | { t: 'takedown'; by: string; success: boolean; round: number }

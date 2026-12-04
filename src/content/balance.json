@@ -10,7 +10,13 @@
   "fadedStaminaThreshold": 30,
   "baseStrikeDamage": 2.8,
   "dominantRoundThreshold": 15,
-  "roundsPerFight": 3,
+  "tiers": {
+    "prelim": { "promptsPerRound": [1, 1, 1] },
+    "main": { "promptsPerRound": [2, 2, 3] },
+    "title": { "promptsPerRound": [3, 3, 3, 3, 3] }
+  },
+  "mainEventMaxRanking": 6,
+  "mainEventMinHype": 60,
   "ticksPerRound": 40,
   "ticksPerCheck": 8,
   "takedownAttemptChance": 0.04,

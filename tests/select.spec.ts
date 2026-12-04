@@ -56,7 +56,7 @@ function bout(n: number, cornerCallFrom?: { round: number; tactic: TacticId }): 
     b: { cutQuality: 'clean', rounds: { ...rounds } },
   };
   const moments: MomentOverrides = n % 2 === 0 ? {} : { 0: 0.9, 1: -0.9, 2: 0.5, 3: -0.5 };
-  return simulateFight(a, b, tactics, mulberry32(n), moments);
+  return simulateFight(a, b, tactics, mulberry32(n), { momentOverrides: moments });
 }
 
 const pool: readonly NarrationLine[] = await loadNarration();

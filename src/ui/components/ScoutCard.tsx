@@ -24,10 +24,10 @@
 // three is what a low-IQ read looks like from the inside: you simply learned
 // less, and nothing tells you so.
 
-import type { Fighter } from '../../engine/types';
+import type { Fighter, FightTier } from '../../engine/types';
 import type { Tendency } from '../../career/identity';
 import { t } from '../../i18n';
-import { descriptorLabel, rankingText } from '../../i18n/content';
+import { descriptorLabel, rankingText, TIER_KEYS } from '../../i18n/content';
 import { FighterIdentity } from './FighterIdentity';
 import { FormRow } from './FormRow';
 
@@ -39,15 +39,17 @@ interface ScoutCardProps {
   tendencies: readonly Tendency[];
   /** Ladder position of the bout — 1 is the champion, null unranked. */
   ranking?: number | null;
+  tier?: FightTier;
   children?: preact.ComponentChildren;
 }
 
-export function ScoutCard({ opponent, gymName, tendencies, ranking, children }: ScoutCardProps) {
+export function ScoutCard({ opponent, gymName, tendencies, ranking, tier, children }: ScoutCardProps) {
   return (
     <div>
       <FighterIdentity fighter={opponent} />
       {gymName && <FormRow label={t('scout.gym')} value={gymName} />}
       <FormRow label={t('hub.ranking')} value={rankingText(ranking ?? null)} />
+      {tier && <FormRow label={t('offers.tier')} value={t(TIER_KEYS[tier])} />}
       {/* §16.5's empty state, and it belongs here rather than in identity.ts:
           a fighter who satisfies no predicate yields no tendencies, because
           inventing one is what §16.5's rule 1 forbids. "Nothing stands out" is

@@ -45,7 +45,7 @@ function bout(n: number, overrides?: MomentOverrides): FightResult {
     b: { cutQuality: 'clean', rounds },
   };
   const moments: MomentOverrides = overrides ?? (n % 2 === 0 ? {} : { 0: 0.9, 1: -0.9, 2: 0.5, 3: -0.5 });
-  return simulateFight(a, b, tactics, mulberry32(n), moments);
+  return simulateFight(a, b, tactics, mulberry32(n), { momentOverrides: moments });
 }
 
 const SAMPLE = 400;
