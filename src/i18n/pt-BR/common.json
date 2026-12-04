@@ -1,0 +1,6 @@
+{
+  "common.week": "Semana {n}",
+  "common.fights.zero": "nenhuma luta",
+  "common.fights.one": "{count} luta",
+  "common.fights.other": "{count} lutas"
+}
