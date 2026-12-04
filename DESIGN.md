@@ -4,6 +4,8 @@
 > **Status:** design spec, pre-implementation.
 > **Read this first.** This document is the single source of truth for architecture, mechanics, and scope. When a decision here conflicts with your instinct, follow this document or raise the conflict explicitly. Do not add features not described here without flagging them as out of scope.
 
+> **Revamp note (Loop 9.0).** The M9-to-M16 revamp is specified in `docs/superpowers/specs/2026-12-04-cage-revamp-design.md`. Where it and this document disagree, the spec wins; §4 of the spec lists what changed. Pillars 3 and 6 and sections 7, 12 and 15.9 carry a pointer below.
+
 ---
 
 ## 0. One-paragraph summary
@@ -17,9 +19,11 @@ A browser-hosted, single-player MMA career RPG in the spirit of *New Star Soccer
 1. **The engine is pure and UI-free.** Fight resolution is a deterministic function of `(fighterA, fighterB, tactics, rng)`. It imports no UI code, touches no DOM, calls no `Math.random`, reads no clock. It returns a full event log; the UI replays that log. This is the most important rule in the document.
 2. **A career is a bounded run, not a save-file contract.** Target 20–40 minutes start to finish. Persistence is a convenience. Losing a save must cost the player one session, never one month.
 3. **Content is the enemy, not code.** The engine is a week or two of work. Three hundred hand-written life events is six months and will kill the project. Cap content hard (see §12). Prefer procedural generation and templated variety over authored volume.
+   *Amended by the revamp — see the spec, §4.*
 4. **Determinism everywhere.** One seeded RNG, threaded explicitly. This single rule unlocks the daily challenge, replayable debugging, shareable seeds, and automated balance testing. It cannot be retrofitted; build it in from commit one.
 5. **Balance by measurement, not by feel.** A hidden simulation lab (§9) is a v1 deliverable, not a nice-to-have. Without it, wrestlers will win 70% of everything and you will not know until players tell you.
 6. **One interactive fight mechanic, reskinned.** Build exactly one player-controlled moment mechanic and reuse it for every moment type. Building three minigames is how this project dies.
+   *Amended by the revamp — see the spec, §4.*
 
 ---
 
@@ -308,6 +312,8 @@ Round resolution is not a silent continuous loop. Each round is an explicit sequ
 
 Build a small, tightly scoped set of interactive mechanics — currently two: a **timing bar** and a **push-your-luck risk ladder** — reskinned per `MomentKind` through one shared component. Any additional mechanic beyond these two requires updating this section explicitly; the cap on *count* is what's load-bearing, not the number two itself.
 
+*Amended by the revamp — see the spec, §4.*
+
 - Same component (`MomentBar`), different labels/stakes per `MomentKind`; the timing bar suits single explosive instants (scramble, finishing sequence), the risk ladder suits moments the fighter can grind through or bail out of (submission escape).
 - Its outcome feeds back into the engine as a bounded performance tilt (`-1..+1`) on the moment's contested delta, not as an instant win/loss (except an explicit finishing-sequence moment, which can end the fight).
 - The moment must be *fair to skip*: an "auto-resolve" option resolves it via the engine so the game is fully playable without twitch input (accessibility + it keeps the sim authoritative). Performance 0 (the auto-resolve value) is exactly the engine's own unaided roll.
@@ -410,6 +416,8 @@ Hidden `/lab` route.
 ## 12. Scope and milestones (cap content HARD)
 
 Ship in this order. Each milestone is independently demoable.
+
+*Amended by the revamp — see the spec, §4.*
 
 1. **M1 — Engine + Lab.** `simulateFight` + RNG + judging + weight-cut modifier. No career UI. Fighters from a JSON fixture. `/lab` renders the balance report. *Definition of done: the matchup-over-rating property is provable in the lab.*
 2. **M2 — Fight viewer.** Round-by-round playback of the event log, corner decisions, the one player-moment mechanic, scorecards.
@@ -616,6 +624,8 @@ Existing components are retheme targets, not rewrites: `HudBar` becomes `Meter`,
 This removes the ability to over-allocate. That costs nothing: `clampAllocation` scales every pillar proportionally, so requesting (20, 20, 0, 0) against a budget of 10 resolves to exactly (5, 5, 0, 0) — identical to requesting (5, 5, 0, 0) directly. Over-allocation is mechanically a no-op and the warning is pure noise. Keep `clampAllocation` as an engine-side guard; delete the over-budget state from the UI.
 
 ### 15.9 Budgets (enforce in CI)
+
+*Amended by the revamp — see the spec, §4. M9's ceilings are set in `scripts/check-budgets.mjs`.*
 
 | Budget | Ceiling |
 |---|---|

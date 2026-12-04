@@ -1323,6 +1323,17 @@ M9 has a task-level plan: `docs/superpowers/plans/2026-12-04-m9-fight-night.md`.
 **Verify:** `npm run budget` passes with the M9 delta near 0; the mockup choice is recorded here.
 **Exit artifact:** a chosen layout and enforceable ceilings.
 
+**Outcome (budgets and docs done; the mockup choice is deferred).**
+
+| Check | Result |
+|---|---|
+| Mockups at 360px | **deferred**: the controller runs the layout choice with the user just before Loop 9.14 (the fight screen), not here; the choice, and any change to Task 7's catalogue, will be recorded then |
+| M8 baseline | `M8_BASELINE_JS_BYTES` = **230,032** bytes (95,769 + 78,562 + 55,701, the three chunks `index.html` references, raw, fresh `npm run build`) |
+| M8 settled | M7 241,671 to M8 230,032: **-11.37KB** raw (the 8.8 life-deck cut), reported not enforced, like M6 and M7 |
+| M9 ceilings | CSS 40KB raw / 10KB gzip, fonts 60KB, M9 JS delta 60KB since M8, narration 24KB gzip, total transfer 220KB gzip, raster 200KB total (favicon excepted, measured on `dist/`) |
+| `npm run budget` | **PASS 7/7**: M9 JS delta 0.00 / 60KB, narration 9.83 / 24KB, CSS 27.94 / 40KB raw and 6.82 / 10KB gzip, fonts 39.12 / 60KB, total 122.03 / 220KB gzip, raster 0 / 200KB |
+| DESIGN.md | top note plus a pointer in pillars 3 and 6, §7, §12 and §15.9, each "Amended by the revamp — see the spec, §4" |
+
 ### Loop 9.1 — Language core *(Task 2)*
 **Goal:** one way to put text on screen.
 **Build:** `t()` and `tn()` with pt-BR plural rules; number, money (`US$ 12.800`) and date formatting; `<html lang="pt-BR">`.

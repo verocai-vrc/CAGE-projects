@@ -6,14 +6,17 @@
 //
 // §15.9's table, and where each line is enforced:
 //
-//   | CSS                          | 28KB raw / 7KB gzip | here                  |
+//   | CSS                          | 40KB raw / 10KB gzip| here                  |
 //   | Fonts                        | 60KB total woff2    | here                  |
 //   | Inline SVG (faces+flags+     | 14KB                | tests/sprite.spec.ts  |
 //   |   plates)                    |                     |                       |
-//   | JS delta from the revamp     | 20KB raw            | here                  |
-//   | Total transfer, gzipped      | 150KB               | here                  |
-//   | Raster assets                | zero, favicon exc.  | here                  |
+//   | JS delta, M9 (since M8)      | 60KB raw            | here                  |
+//   | Total transfer, gzipped      | 220KB               | here                  |
+//   | Raster assets                | 200KB, favicon exc. | here                  |
 //   | DOM nodes, busiest screen    | 1200                | driver.mjs            |
+//
+// The table above shows M9's ceilings, set at Loop 9.0 (the revamp spec, §4,
+// replaces the M6-era figures). The history of the earlier ones stays below.
 //
 // Inline SVG lives in sprite.spec.ts because the geometry is JSX: it is
 // measurable at source (where the per-family 1.5KB/6KB sub-budgets already
@@ -48,6 +51,11 @@ const M6_BASELINE_JS_BYTES = 203_271;
 //   162e487  "Loop 7.18: M7 gate — PASS"               241,671 bytes
 //            Measured the same way at Loop 8.3, from a clean worktree build.
 const M7_BASELINE_JS_BYTES = 241_671;
+//   M8 close (Loop 8.9)                                 230,032 bytes
+//            Measured at Loop 9.0 from a fresh `npm run build`: the sum of the
+//            three chunks index.html references (95,769 + 78,562 + 55,701).
+//            The M8 life-deck cut (Loop 8.8) left it below M7's.
+const M8_BASELINE_JS_BYTES = 230_032;
 
 // §15.9's "JS delta from the revamp" measured what M6 cost, and M6 is closed:
 // it settled at 22.84KB against an amended 24KB ceiling. Loop 7.1 showed why it
@@ -60,9 +68,16 @@ const M7_BASELINE_JS_BYTES = 241_671;
 // sizes M7's own JS at "~25KB raw". So the M6 delta is reported as settled
 // history and the live ceiling re-baselines at the M6 close.
 const BUDGETS = {
-  cssRaw: 28 * KB,
-  cssGzip: 7 * KB,
+  // M9 ceilings, set at Loop 9.0: the revamp (spec §4) is a presentation and
+  // content milestone sequence, so CSS and total transfer get room M6-M8 never
+  // had. Fonts stay at 60KB.
+  cssRaw: 40 * KB,
+  cssGzip: 10 * KB,
   fontsTotal: 60 * KB,
+  // M9's own line, since the M8 close. Like M6-M8 it is settled and replaced
+  // when M9 closes; 60KB is spec §4's figure for fight night and the language
+  // layer.
+  m9JsDeltaRaw: 60 * KB,
   // §15.9, amended at Loop 7.15: 25 -> 40KB raw.
   //
   // The 25KB was §16.9's estimate of "narration, beats, identity, gym, routing",
@@ -197,10 +212,14 @@ const BUDGETS = {
   //
   // The check that binds is unmoved and has not been close all milestone: total
   // transfer 128.58/150KB gzip at this build.
-  m8JsDeltaRaw: 18 * KB,
-  totalGzip: 150 * KB,
-  // §16.9's second new check. Inert until Loop 7.10 creates the chunk.
-  narrationChunkGzip: 13 * KB,
+  // M8's 18KB line is retired: M8 is settled (see M8_BASELINE_JS_BYTES), and
+  // the comment block above is its amendment history.
+  // Spec §4: 150 -> 220KB gzip for the revamp's catalogs and fight-night code.
+  totalGzip: 220 * KB,
+  // Spec §4: 13 -> 24KB gzip, to fit the pt-BR pools beside the English ones.
+  narrationChunkGzip: 24 * KB,
+  // Spec §4: zero rasters -> 200KB total, favicon excepted.
+  rasterTotal: 200 * KB,
 };
 
 const RASTER_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.bmp', '.ico']);
@@ -222,6 +241,10 @@ function check(name, measured, ceiling, detail = '') {
 
 function fmt(bytes) {
   return `${(bytes / KB).toFixed(2)}KB`;
+}
+
+function fmtSigned(bytes) {
+  return `${bytes < 0 ? '-' : ''}${fmt(Math.abs(bytes))}`;
 }
 
 if (!existsSync(DIST)) {
@@ -285,11 +308,18 @@ console.log(
     ` — M6 ${fmt(M6_BASELINE_JS_BYTES)} -> M7 ${fmt(M7_BASELINE_JS_BYTES)}\n`,
 );
 
+// Settled history, on the same footing: what M8 cost. Negative because Loop
+// 8.8 moved the life deck out of the eager chunk.
+console.log(
+  `M8 cost (settled): ${fmtSigned(M8_BASELINE_JS_BYTES - M7_BASELINE_JS_BYTES)} raw` +
+    ` — M7 ${fmt(M7_BASELINE_JS_BYTES)} -> M8 ${fmt(M8_BASELINE_JS_BYTES)}\n`,
+);
+
 check(
-  'M8 JS delta since M7 (raw)',
-  entryBytes - M7_BASELINE_JS_BYTES,
-  BUDGETS.m8JsDeltaRaw,
-  `entry ${fmt(entryBytes)}${entryNote} - M7 baseline ${fmt(M7_BASELINE_JS_BYTES)}${lazyNote}`,
+  'M9 JS delta since M8 (raw)',
+  entryBytes - M8_BASELINE_JS_BYTES,
+  BUDGETS.m9JsDeltaRaw,
+  `entry ${fmt(entryBytes)}${entryNote} - M8 baseline ${fmt(M8_BASELINE_JS_BYTES)}${lazyNote}`,
 );
 
 // §16.9's narration chunk.
@@ -393,26 +423,28 @@ check(
 );
 
 // --- raster assets ---------------------------------------------------------
-// §15.9: zero, favicon excepted. The rule covers the shipped build and the two
-// directories a raster can enter the build from. It deliberately does not cover
-// .claude/skills/run-cage/shots/ — those are the driver's screenshot record,
-// a verification artifact that never reaches a bundle.
-const rasterRoots = [DIST, join(ROOT, 'src'), join(ROOT, 'public')].filter(existsSync);
-const rasters = rasterRoots
-  .flatMap(walk)
+// Spec §4: a 200KB total for raster images in the shipped build, favicon
+// excepted (it was "zero" through M8). Measured on dist/ only. It deliberately
+// does not cover .claude/skills/run-cage/shots/ — those are the driver's
+// screenshot record, a verification artifact that never reaches a bundle.
+const rasters = distFiles
   .filter((f) => RASTER_EXTENSIONS.has(extname(f).toLowerCase()))
-  .filter((f) => !/^favicon\./i.test(basename(f)))
-  .map((f) => relative(ROOT, f));
-check('Raster assets (favicon excepted)', rasters.length, 0, rasters.length ? rasters.join(', ') : 'none');
+  .filter((f) => !/^favicon\./i.test(basename(f)));
+const rasterBytes = rasters.reduce((sum, f) => sum + statSync(f).size, 0);
+check(
+  'Raster assets (favicon excepted)',
+  rasterBytes,
+  BUDGETS.rasterTotal,
+  rasters.length ? rasters.map((f) => relative(ROOT, f)).join(', ') : 'none',
+);
 
 // --- report ----------------------------------------------------------------
 console.log('§15.9 budgets, measured from dist/:\n');
 const nameWidth = Math.max(...results.map((r) => r.name.length));
 let failed = 0;
 for (const r of results) {
-  const isCount = r.name.startsWith('Raster');
-  const measured = isCount ? String(r.measured) : fmt(r.measured);
-  const ceiling = isCount ? String(r.ceiling) : fmt(r.ceiling);
+  const measured = fmtSigned(r.measured);
+  const ceiling = fmt(r.ceiling);
   const status = r.ok ? 'PASS' : 'FAIL';
   if (!r.ok) failed++;
   console.log(
