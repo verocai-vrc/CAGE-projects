@@ -32,6 +32,7 @@ import type {
   PromptSituation,
   TacticId,
   Tactics,
+  WeaknessId,
   WindowMods,
 } from './types';
 
@@ -149,6 +150,31 @@ export function tickWindow(active: ActiveWindow | null): void {
 export interface ExchangeSide {
   pillars: Pillars;
   stamina: number;
+  fighter: { weakness: WeaknessId | null };
+}
+
+/**
+ * The weakness that bites the DEFENDING side of an exchange (§16.5), from side
+ * a's chair: `takedown-defense` for whoever defends a takedown (a in
+ * takedownTheirs; b in takedownYours and when a shoots from feetOffence),
+ * `striking-defense` for whoever defends a feet exchange (b in feetOffence, a
+ * in feetDefence). Submission exchanges apply `submission-defense` in
+ * fight.ts's finish roll instead, and the other situations have no defender in
+ * §16.5's sense.
+ */
+function exchangeWeakness(situation: PromptSituation, actionA: ActionDef): { defender: 'a' | 'b'; id: WeaknessId } | null {
+  switch (situation) {
+    case 'takedownTheirs':
+      return { defender: 'a', id: 'takedown-defense' };
+    case 'takedownYours':
+      return { defender: 'b', id: 'takedown-defense' };
+    case 'feetOffence':
+      return { defender: 'b', id: actionA.immediate === 'takedown' ? 'takedown-defense' : 'striking-defense' };
+    case 'feetDefence':
+      return { defender: 'a', id: 'striking-defense' };
+    default:
+      return null;
+  }
 }
 
 export interface Exchange {
@@ -198,8 +224,15 @@ export function resolveExchange(
   const performance = answer ? clampPerformance(answer.performance) : 0;
   const actionB = actionById(planB.defaults[mirrorSituation(situation)]);
 
-  const attack = (a.pillars[actionA.pillar] * a.stamina) / 100 + actionA.base + performance * balance.promptSkillSwing;
-  const defence = (b.pillars[actionB.pillar] * b.stamina) / 100 + actionB.base;
+  // A weakness comes off the defender's pillar before stamina scales it, as in
+  // fight.ts's default rolls.
+  const weakness = exchangeWeakness(situation, actionA);
+  const penalty = (side: 'a' | 'b', runtime: ExchangeSide) =>
+    weakness?.defender === side && runtime.fighter.weakness === weakness.id ? balance.weaknessPenalty : 0;
+  const pillarA = a.pillars[actionA.pillar] - penalty('a', a);
+  const pillarB = b.pillars[actionB.pillar] - penalty('b', b);
+  const attack = (pillarA * a.stamina) / 100 + actionA.base + performance * balance.promptSkillSwing;
+  const defence = (pillarB * b.stamina) / 100 + actionB.base;
   const success = rollLogistic(attack, defence, balance.kPrompt, rng);
 
   return { actionA, actionB, success, played };

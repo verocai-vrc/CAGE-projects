@@ -175,6 +175,9 @@ const BASE_SALIENCE: Readonly<Record<BeatKind, number>> = Object.freeze({
   stuffed: 35,
   standup: 30,
   ground: 32,
+  // Loop 9.8: a cut opening or worsening. Optional — the strike that opened it
+  // is already narrated — and scored with takedowns rather than exchanges.
+  cut: 40,
   // Mandatory kinds that §16.6's table does not score. They never compete for a
   // slot, so these values only order them against each other within a round.
   finish: 100,
@@ -353,6 +356,29 @@ export function extractBeats(result: FightResult): Beat[] {
     run = null;
   };
 
+  /**
+   * The round's corner beat. `cornerCall` and side a's `cutWork` are only
+   * emitted for round > 1, so a corner beat always has a completed round
+   * behind it; the `??` fallbacks are for the type, not for a case that
+   * happens. Opened by side a's cut work, it carries no `tacticId` (the call
+   * was forgone) and `workCut: true`; tactic-naming lines then never match it.
+   */
+  const pushCorner = (round: number, through: number, tacticId: string | null) => {
+    const leader = previousRoundEnd?.leader ?? 'even';
+    push('corner', round, through, {
+      ...(tacticId === null ? {} : { tacticId }),
+      round,
+      leader,
+      ahead: leader === 'a',
+      behind: leader === 'b',
+      decisive: previousRoundEnd?.decisive ?? false,
+      tired: (previousRoundEnd?.staminaA ?? 100) <= 40,
+      hurt: knockdownsLastRound.a > 0,
+      opponentHurt: knockdownsLastRound.b > 0,
+      workCut: tacticId === null,
+    });
+  };
+
   for (let i = 0; i < result.events.length; i++) {
     const event = result.events[i];
     const round = (event as { round: number }).round;
@@ -468,6 +494,23 @@ export function extractBeats(result: FightResult): Beat[] {
         });
         break;
 
+      case 'cut':
+        // `side` is the man who is cut.
+        push('cut', round, i, { side: sideOf(event.who), level: event.level });
+        break;
+
+      case 'cutWork':
+        // Loop 9.8: the player's corner working his cut IS the corner's round
+        // break — it forgoes the instructions, so there is often no cornerCall
+        // for side a to open the beat. It opens it here, ahead of any call from
+        // the other corner, which the one-per-round collapse then absorbs.
+        // The other corner's cut work is not the player's corner and is not
+        // narrated.
+        if (sideOf(event.who) !== 'a' || cornerNarratedInRound === round) break;
+        cornerNarratedInRound = round;
+        pushCorner(round, i, null);
+        break;
+
       case 'cornerCall': {
         if (cornerNarratedInRound === round) break;
         cornerNarratedInRound = round;
@@ -477,21 +520,7 @@ export function extractBeats(result: FightResult): Beat[] {
         // Every fact below is therefore read from fighter A's point of view,
         // and §16.7's lines are written in those terms.
         //
-        // `cornerCall` is only emitted for round > 1, so a corner beat always
-        // has a completed round behind it; the `?? ` fallbacks are for the
-        // type, not for a case that happens.
-        const leader = previousRoundEnd?.leader ?? 'even';
-        push('corner', round, i, {
-          tacticId: event.tacticId,
-          round,
-          leader,
-          ahead: leader === 'a',
-          behind: leader === 'b',
-          decisive: previousRoundEnd?.decisive ?? false,
-          tired: (previousRoundEnd?.staminaA ?? 100) <= 40,
-          hurt: knockdownsLastRound.a > 0,
-          opponentHurt: knockdownsLastRound.b > 0,
-        });
+        pushCorner(round, i, event.tacticId);
         break;
       }
 

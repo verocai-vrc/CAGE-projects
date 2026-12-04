@@ -137,6 +137,22 @@
       "text": "Decisão tomada por {A}. Vamos ver o que isso vai render."
     },
     {
+      "id": "fallback-cut-1",
+      "on": "cut",
+      "voice": "pbp",
+      "cooldown": "none",
+      "weight": 0.05,
+      "text": "Abriu um corte! {X} está sangrando depois desse golpe."
+    },
+    {
+      "id": "fallback-cut-2",
+      "on": "cut",
+      "voice": "pbp",
+      "cooldown": "none",
+      "weight": 0.05,
+      "text": "Tem sangue no rosto de {X}. O golpe de {Y} abriu um corte."
+    },
+    {
       "id": "fallback-decision",
       "on": "decision",
       "voice": "pbp",

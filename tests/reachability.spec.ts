@@ -93,6 +93,13 @@ function observeVariants(): { observed: Set<string>; events: number } {
   for (let n = 0; n < BOUTS; n++) {
     const a = fighterFromArchetype('a', archetypeIds[n % archetypeIds.length]);
     const b = fighterFromArchetype('b', archetypeIds[(n * 7 + 3) % archetypeIds.length]);
+    // Loop 9.8: no archetype's stock power lands a strike of cutMinDamage, so a
+    // quarter of the sample are hard hitters — a developed career fighter —
+    // or `cut` and `cutWork` would never be observed.
+    if (n % 4 === 3) {
+      a.attributes.power = 95;
+      b.attributes.power = 95;
+    }
 
     // Corner tactics supplied, as §16.6 requires — `cornerCall` is emitted only
     // in rounds > 1 and only when a plan entry exists, so a no-tactics sample
@@ -107,8 +114,10 @@ function observeVariants(): { observed: Set<string>; events: number } {
     // Half the sample resolves every prompt automatically and half plays them
     // all, so both the ':auto' and ':played' halves of the prompt variants are
     // covered.
+    // The played half also has its corner work every cut it can.
+    const cutWork = n % 2 === 0 ? undefined : { 2: true, 3: true, 4: true, 5: true };
     const simulate = (inputs: PromptInputs) =>
-      simulateFight(a, b, tactics, mulberry32(n), { tier: n % 5 === 0 ? 'title' : 'main', prompts: inputs });
+      simulateFight(a, b, tactics, mulberry32(n), { tier: n % 5 === 0 ? 'title' : 'main', prompts: inputs, cutWork });
     const result = n % 2 === 0 ? simulate({}) : playEveryPrompt(simulate, n);
     for (const event of result.events) {
       observed.add(eventVariant(event));
@@ -204,6 +213,8 @@ describe('eventVariant', () => {
         },
         'prompt:hurtYou:fail:auto',
       ],
+      [{ t: 'cut', round: 1, who: 'a', level: 2 }, 'cut'],
+      [{ t: 'cutWork', round: 2, who: 'b', level: 0 }, 'cutWork'],
       [{ t: 'roundEnd', round: 1, scoreA: 10, scoreB: 9, staminaA: 80, staminaB: 70 }, 'roundEnd'],
       [
         { t: 'checkEnd', round: 1, check: 1, strikesA: 3, strikesB: 1, controlA: 0, controlB: 0, winner: 'a' },

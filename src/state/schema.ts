@@ -103,6 +103,8 @@ export const FightEventSchema = z.discriminatedUnion('t', [
     played: z.boolean(),
     self: z.object({ stamina: z.number(), hurt: z.boolean(), cut: z.number().int().min(0) }),
   }),
+  z.object({ t: z.literal('cut'), round: z.number().int(), who: z.string(), level: z.number().int().min(1).max(3) }),
+  z.object({ t: z.literal('cutWork'), round: z.number().int(), who: z.string(), level: z.number().int().min(0).max(2) }),
   z.object({
     t: z.literal('roundEnd'),
     round: z.number().int(),
@@ -369,7 +371,7 @@ export const PredicateSchema = z.record(z.string().min(1), PredicateClauseSchema
 export const BeatKindSchema = z.enum([
   'open', 'exchange', 'takedown', 'stuffed', 'ground', 'standup', 'submission',
   'rocked', 'corner', 'roundEnd', 'finish', 'decision',
-  'plan', 'promptSetup', 'promptOutcome',
+  'plan', 'promptSetup', 'promptOutcome', 'cut',
 ]);
 
 export const NarrationVoiceSchema = z.enum(['pbp', 'colour']);
@@ -562,6 +564,14 @@ export const BalanceSchema = z.object({
   kPrompt: z.number().positive(),
   promptSkillSwing: z.number().min(0),
   promptSubBonus: z.number(),
+  // Loop 9.8: cuts. A landed strike of at least cutMinDamage opens or worsens a
+  // cut with probability cutChance; each level takes cutDefencePenalty off the
+  // fighter's striking defence; the corner works a cut automatically from
+  // cutWorkAutoLevel.
+  cutMinDamage: z.number().min(0),
+  cutChance: z.number().min(0).max(1),
+  cutDefencePenalty: z.number().min(0),
+  cutWorkAutoLevel: z.number().int().min(1),
   weeklyDecay: z.object({
     partner: z.number(),
     hype: z.number(),

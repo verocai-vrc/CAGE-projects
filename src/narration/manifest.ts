@@ -51,6 +51,10 @@ export function eventVariant(event: VariantSource): string {
       return 'gamePlan';
     case 'prompt':
       return `prompt:${event.situation}:${event.outcome}:${event.played ? 'played' : 'auto'}`;
+    case 'cut':
+      return 'cut';
+    case 'cutWork':
+      return 'cutWork';
     case 'roundEnd':
       return 'roundEnd';
     case 'checkEnd':
@@ -86,12 +90,19 @@ export function eventVariant(event: VariantSource): string {
  *   reachable: the `:played` half only appears when inputs are supplied, so the
  *   reachability test plays every prompt in half its sample, per §16.6's "with
  *   corner tactics supplied".
+ *
+ *   `cut` and `cutWork` — Loop 9.8. A cut needs a landed strike of at least
+ *   balance.cutMinDamage, which no archetype's stock power reaches (it takes
+ *   power x tactic x window multipliers >= ~107), so the reachability sample
+ *   includes hard-hitting fighters, and records cut work in its played half.
  */
 export const REACHABLE_EVENT_VARIANTS: readonly string[] = Object.freeze([
   'checkEnd:winner=a',
   'checkEnd:winner=b',
   'checkEnd:winner=even',
   'cornerCall',
+  'cut',
+  'cutWork',
   'finish:KO',
   'finish:SUB',
   'finish:TKO',

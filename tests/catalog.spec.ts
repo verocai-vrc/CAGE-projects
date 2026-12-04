@@ -36,6 +36,14 @@ describe('action catalogue', () => {
       if (a.standOnSuccess) expect(a.immediate, a.id).toBe('defendSub');
     }
   });
+  it('gives no hurt action an immediate', () => {
+    // fight.ts discards runPrompt's result for hurt prompts (rule 4: a hurt
+    // call can never end the fight), so an immediate there would be silently
+    // dropped.
+    const hurt = actions.filter((a) => a.situation === 'hurtYou' || a.situation === 'hurtThem');
+    expect(hurt.length).toBeGreaterThan(0);
+    for (const a of hurt) expect(a.immediate, a.id).toBeUndefined();
+  });
 });
 
 describe('game plans', () => {

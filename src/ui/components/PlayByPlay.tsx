@@ -91,6 +91,10 @@ function describeEvent(event: FightEvent, name: (id: string) => string): EventLi
         verdict: t(event.outcome === 'success' ? 'fight.log.won' : 'fight.log.lost'),
         how: t(event.played ? 'fight.log.played' : 'fight.log.auto'),
       });
+    case 'cut':
+      return say('fight.log.cut', { round: event.round, level: event.level }, who(event.who));
+    case 'cutWork':
+      return say('fight.log.cutWork', { round: event.round, level: event.level }, who(event.who));
     case 'roundEnd':
       return say('fight.log.roundEnd', { round: event.round, a: event.scoreA, b: event.scoreB });
     case 'finish':

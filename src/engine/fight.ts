@@ -57,6 +57,7 @@ import {
 } from './prompts';
 
 const MAX_HEALTH = 100;
+const MAX_CUT_LEVEL = 3;
 
 type Side = 'a' | 'b';
 
@@ -73,6 +74,8 @@ interface FighterRuntime {
   rocked: boolean;
   /** The modifiers this side's last prompt left it with (rule 6). */
   window: ActiveWindow | null;
+  /** Cut level, 0..MAX_CUT_LEVEL (Loop 9.8). */
+  cut: number;
 }
 
 function emptyTape(round: number): RoundTape {
@@ -324,8 +327,7 @@ function runPrompt(bout: Bout, situation: PromptSituation, budgeted: boolean): F
     opponentAction: exchange.actionB.id,
     outcome: exchange.success ? 'success' : 'fail',
     played: exchange.played,
-    // Cuts arrive in Task 9; until then side a is never cut.
-    self: { stamina: a.stamina, hurt: a.rocked, cut: 0 },
+    self: { stamina: a.stamina, hurt: a.rocked, cut: a.cut },
   });
 
   a.window = openWindow(exchange.success ? exchange.actionA.onSuccess : exchange.actionA.onFail);
@@ -360,6 +362,14 @@ function applyStrike(bout: Bout, attacker: Side, kind: 'strike' | 'groundStrike'
   const damage = strikeDamage(power, balance.baseStrikeDamage);
   def.health = Math.max(0, def.health - damage);
   bout.events.push({ t: 'strike', by: atk.fighter.id, kind, landed: true, damage, round });
+
+  // Loop 9.8: a heavy enough strike may open a cut. The draw is unconditional
+  // on every qualifying strike — a cut already at the cap still draws — so the
+  // stream's shape depends on damage alone, never on the cut state.
+  if (damage >= balance.cutMinDamage && bout.rng.next() < balance.cutChance && def.cut < MAX_CUT_LEVEL) {
+    def.cut++;
+    bout.events.push({ t: 'cut', round, who: def.fighter.id, level: def.cut });
+  }
 
   // `rocked` is a latch, and deliberately never cleared: it makes `knockdown`
   // fire on the downward CROSSING of knockdownHealthThreshold rather than on
@@ -403,6 +413,11 @@ function applyStrike(bout: Bout, attacker: Side, kind: 'strike' | 'groundStrike'
     }
   }
   return null;
+}
+
+/** Loop 9.8: what a cut costs its fighter's striking defence. */
+function cutDefence(runtime: FighterRuntime): number {
+  return balance.cutDefencePenalty * runtime.cut;
 }
 
 // --- One tick ----------------------------------------------------------------
@@ -462,7 +477,8 @@ function standingTick(bout: Bout): FinishOutcome | null {
       runtime[opp].pillars.striking +
         bout.mods[opp].opponentStrikingDelta -
         weaknessPenalty(runtime[opp], WEAKNESS_STRIKING_DEFENSE) +
-        (liveMods(runtime[opp].window).ownDefence ?? 0),
+        (liveMods(runtime[opp].window).ownDefence ?? 0) -
+        cutDefence(runtime[opp]),
       runtime[opp].stamina,
       balance.k,
       bout.rng,
@@ -520,7 +536,8 @@ function groundTick(bout: Bout, dominant: Side): FinishOutcome | null {
     (runtime[defender].pillars.striking +
       bout.mods[defender].opponentStrikingDelta -
       weaknessPenalty(runtime[defender], WEAKNESS_STRIKING_DEFENSE) +
-      (liveMods(runtime[defender].window).ownDefence ?? 0)) *
+      (liveMods(runtime[defender].window).ownDefence ?? 0) -
+      cutDefence(runtime[defender])) *
       balance.groundDefenseMultiplier,
     runtime[defender].stamina,
     balance.k,
@@ -540,6 +557,7 @@ function newRuntime(fighter: Fighter, tactics: Tactics): FighterRuntime {
     health: MAX_HEALTH,
     rocked: false,
     window: null,
+    cut: 0,
   };
 }
 
@@ -597,8 +615,26 @@ export function simulateFight(
       events.push({ t: 'gamePlan', round, who: a.id, planId: bout.plan.a.id });
     }
 
+    // Loop 9.8: the corner's cut work, before the instructions. Side a works
+    // the cut when the player recorded so, or, with nothing recorded, by the
+    // automatic rule side b always follows. Work on an uncut fighter is a
+    // no-op: no event, and the instructions stand.
+    const workedCut: Record<Side, boolean> = { a: false, b: false };
     if (round > 1) {
       for (const side of ['a', 'b'] as Side[]) {
+        const fighterRuntime = runtime[side];
+        const recorded = side === PLAYER_SIDE ? options.cutWork?.[round] : undefined;
+        const works = recorded ?? fighterRuntime.cut >= balance.cutWorkAutoLevel;
+        if (!works || fighterRuntime.cut === 0) continue;
+        fighterRuntime.cut--;
+        workedCut[side] = true;
+        events.push({ t: 'cutWork', round, who: fighterRuntime.fighter.id, level: fighterRuntime.cut });
+      }
+
+      for (const side of ['a', 'b'] as Side[]) {
+        // A corner working side a's cut has no time for instructions: its call
+        // for the round is forgone, so it is not announced either.
+        if (side === PLAYER_SIDE && workedCut[side]) continue;
         const plan = tactics[runtime[side].fighter.id];
         if (plan?.rounds[round] !== undefined) {
           events.push({ t: 'cornerCall', round, tacticId: plan.rounds[round] });
@@ -607,11 +643,13 @@ export function simulateFight(
     }
 
     // Tactics are fixed for the whole round, so resolve them once here rather
-    // than per tick.
+    // than per tick. Side a's corner working the cut keeps the previous round's
+    // tactic (still in bout.tactic.a here) and ignores any recorded call.
     for (const side of ['a', 'b'] as Side[]) {
+      if (side === PLAYER_SIDE && workedCut[side]) continue;
       bout.tactic[side] = effectiveTactic(tactics, runtime[side].fighter.id, round, bout.plan[side]);
-      bout.mods[side] = tacticModifiersFor(bout.tactic[side]);
     }
+    for (const side of ['a', 'b'] as Side[]) bout.mods[side] = tacticModifiersFor(bout.tactic[side]);
 
     // Snapshot of the tape at the start of the current check window (§6.6a) —
     // checkEnd reports the DELTA since this snapshot, not the round's

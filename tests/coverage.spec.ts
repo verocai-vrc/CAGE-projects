@@ -118,13 +118,14 @@ const narrated = Array.from({ length: SAMPLE }, (_, n) => {
 });
 
 /**
- * Loop 9.7's three beat kinds, which narrate from the unconditional fallback
- * alone until Loop 9.15 writes their pt-BR pool. They are mandatory and fire
- * ~13 times a bout, so "no line repeats", "leans on the authored pools" and the
- * colour share are measured over the other kinds until then — the same scoping
- * 7.13 used while the frame pools were still missing. Loop 9.15 removes it.
+ * Loop 9.7's three beat kinds and Loop 9.8's `cut`, which narrate from the
+ * unconditional fallback alone until Loop 9.15 writes their pt-BR pool. The
+ * prompt kinds are mandatory and fire ~13 times a bout, so "no line repeats",
+ * "leans on the authored pools" and the colour share are measured over the
+ * other kinds until then — the same scoping 7.13 used while the frame pools
+ * were still missing. Loop 9.15 removes it.
  */
-const PENDING_POOL_KINDS: readonly BeatKind[] = ['plan', 'promptSetup', 'promptOutcome'];
+const PENDING_POOL_KINDS: readonly BeatKind[] = ['plan', 'promptSetup', 'promptOutcome', 'cut'];
 
 /** A bout's lines, minus those on the kinds whose pools are still to come. */
 function authoredKindLines({ beats, lines }: (typeof narrated)[number]) {

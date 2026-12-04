@@ -48,6 +48,8 @@ export const BEAT_KINDS = [
   'plan',
   'promptSetup',
   'promptOutcome',
+  // Loop 9.8: a cut opening or worsening.
+  'cut',
 ] as const;
 
 export type BeatKind = (typeof BEAT_KINDS)[number];
@@ -165,6 +167,7 @@ export interface NarrationPool {
  *   standup     X had top control, Y is the one getting back up
  *   submission  X has the hold, Y is caught in it
  *   rocked      X is hurt, Y hurt him          <- inverted; read it twice
+ *   cut         X is cut, Y cut him            <- inverted, like rocked
  *   finish      X won, Y lost
  *
  * `open`, `roundEnd`, `decision`, `corner`, `plan`, `promptSetup` and

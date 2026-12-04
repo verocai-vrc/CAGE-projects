@@ -170,7 +170,10 @@ export interface FightOptions {
   /** Lab hook: answers a prompt that has no recorded input. A null answer (or
    *  no policy) leaves the plan's default action at performance 0. */
   policy?: (situation: PromptSituation, defaultAction: string) => PromptInput | null;
-  /** Corner cut work by round; used from Task 9. */
+  /** Side a's corner cut work by round (Loop 9.8). true works the cut at the
+   *  start of that round, forgoing the round's instructions; false declines; a
+   *  round without an entry follows the automatic rule (level >=
+   *  balance.cutWorkAutoLevel). */
   cutWork?: Record<number, boolean>;
 }
 
@@ -198,6 +201,11 @@ export type FightEvent =
       played: boolean;
       self: { stamina: number; hurt: boolean; cut: number };
     }
+  // Loop 9.8. A landed strike opened (or worsened) a cut on `who`; level is the
+  // cut's new level, 1..3.
+  | { t: 'cut'; round: number; who: string; level: number }
+  // The corner worked `who`'s cut at the start of `round`; level is after the work.
+  | { t: 'cutWork'; round: number; who: string; level: number }
   | { t: 'roundEnd'; round: number; scoreA: number; scoreB: number; staminaA: number; staminaB: number }
   // Emitted every balance.ticksPerCheck ticks (DESIGN.md §6.6a) — a
   // player-legible "what happened this minute" report over the round's
