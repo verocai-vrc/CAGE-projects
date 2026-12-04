@@ -17,7 +17,8 @@
 // list as of this loop (see eslint.config.js).
 
 /**
- * The thirteen kinds a fight compresses to (§16.6).
+ * The kinds a fight compresses to (§16.6; Loop 9.7 swapped `moment` for
+ * `plan`, `promptSetup` and `promptOutcome`).
  *
  * `open` and `decision` are synthetic: the event log contains neither. `open` is
  * the walkout, and 32% of bouts go the distance and end on a `roundEnd` with the
@@ -38,11 +39,15 @@ export const BEAT_KINDS = [
   'standup',
   'submission',
   'rocked',
-  'moment',
   'corner',
   'roundEnd',
   'finish',
   'decision',
+  // Loop 9.7: the game plan, and a prompt's two halves — the situation the
+  // player is asked about, then how the exchange went. They replace `moment`.
+  'plan',
+  'promptSetup',
+  'promptOutcome',
 ] as const;
 
 export type BeatKind = (typeof BEAT_KINDS)[number];
@@ -162,9 +167,10 @@ export interface NarrationPool {
  *   rocked      X is hurt, Y hurt him          <- inverted; read it twice
  *   finish      X won, Y lost
  *
- * `open`, `roundEnd`, `decision`, `corner` and `moment` carry no `side` and use
- * `{A}`/`{B}`. A moment is always the player's, and the player is fighter A —
- * the same assumption `{N}` already makes by resolving to A's record.
+ * `open`, `roundEnd`, `decision`, `corner`, `plan`, `promptSetup` and
+ * `promptOutcome` carry no `side` and use `{A}`/`{B}`. A plan and a prompt are
+ * always the player's, and the player is fighter A — the same assumption `{N}`
+ * already makes by resolving to A's record.
  */
 export const SLOT_NAMES = [
   'A', 'B', 'NICK_A', 'NICK_B', 'LAST_A', 'LAST_B', 'GYM_A', 'GYM_B',

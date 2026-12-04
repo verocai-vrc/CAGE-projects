@@ -65,14 +65,6 @@
       "text": "{X} is hurt, and {Y} knows it."
     },
     {
-      "id": "fallback-moment",
-      "on": "moment",
-      "voice": "pbp",
-      "cooldown": "none",
-      "weight": 0.05,
-      "text": "Big moment here, and {A} is in the middle of it."
-    },
-    {
       "id": "fallback-corner",
       "on": "corner",
       "voice": "pbp",
@@ -95,6 +87,54 @@
       "cooldown": "none",
       "weight": 0.05,
       "text": "It is over! {X} gets the finish."
+    },
+    {
+      "id": "fallback-plan-1",
+      "on": "plan",
+      "voice": "pbp",
+      "cooldown": "none",
+      "weight": 0.05,
+      "text": "{A} entra com o plano traçado e sabe o que precisa fazer."
+    },
+    {
+      "id": "fallback-plan-2",
+      "on": "plan",
+      "voice": "pbp",
+      "cooldown": "none",
+      "weight": 0.05,
+      "text": "O plano de jogo de {A} está definido. Agora é executar."
+    },
+    {
+      "id": "fallback-promptSetup-1",
+      "on": "promptSetup",
+      "voice": "pbp",
+      "cooldown": "none",
+      "weight": 0.05,
+      "text": "Hora da decisão para {A}. O que ele vai fazer agora?"
+    },
+    {
+      "id": "fallback-promptSetup-2",
+      "on": "promptSetup",
+      "voice": "pbp",
+      "cooldown": "none",
+      "weight": 0.05,
+      "text": "A luta pede uma resposta de {A}, e tem que ser agora."
+    },
+    {
+      "id": "fallback-promptOutcome-1",
+      "on": "promptOutcome",
+      "voice": "pbp",
+      "cooldown": "none",
+      "weight": 0.05,
+      "text": "{A} fez a escolha dele, e a luta segue em frente."
+    },
+    {
+      "id": "fallback-promptOutcome-2",
+      "on": "promptOutcome",
+      "voice": "pbp",
+      "cooldown": "none",
+      "weight": 0.05,
+      "text": "Decisão tomada por {A}. Vamos ver o que isso vai render."
     },
     {
       "id": "fallback-decision",

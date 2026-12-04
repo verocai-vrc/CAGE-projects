@@ -27,7 +27,7 @@ import type { ActiveBout } from '../src/career/bout';
 /** A fighter is a precondition, not the subject — only its existence matters to
  *  the route table, so this is the smallest thing that satisfies the type. */
 const player = { id: 'player-1', name: 'Test Fighter' } as unknown as Fighter;
-const bout = { index: 0, tactics: {}, momentOverrides: {}, roundsRevealed: 0 } as unknown as ActiveBout;
+const bout = { index: 0, tactics: {}, prompts: {}, roundsRevealed: 0 } as unknown as ActiveBout;
 
 const noCareer: CareerState = initialCareerState;
 const active: CareerState = { ...initialCareerState, seed: 's', player };

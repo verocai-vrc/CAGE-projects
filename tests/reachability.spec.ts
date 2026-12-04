@@ -16,8 +16,8 @@
 import { describe, expect, it } from 'vitest';
 import { simulateFight } from '../src/engine/fight';
 import { mulberry32 } from '../src/engine/rng';
-import type { Fighter, FightEvent, MomentOverrides, TacticId, Tactics } from '../src/engine/types';
-import { archetypes } from '../src/content';
+import type { Fighter, FightEvent, FightResult, PromptInputs, TacticId, Tactics } from '../src/engine/types';
+import { actions, archetypes } from '../src/content';
 import {
   REACHABLE_EVENT_VARIANTS,
   UNREACHABLE_BY_CONSTRUCTION,
@@ -26,16 +26,15 @@ import {
 
 /**
  * §16.6 specifies 500 bouts. This runs 3,000, and the reason is measured rather
- * than cautious: `playerMoment:submissionEscape:success:played` first appears at
- * bout 519 of this sequence and fires 10 times in 3,000. A submissionEscape
- * moment occurs in roughly 1.2% of bouts, and the variant needs that moment to
- * coincide with a supplied override — at 500 bouts the sample simply does not
- * contain one, and the manifest would have to omit a variant that IS reachable
- * to make the test pass. The sample size serves the manifest's honesty; §16.6's
- * 500 predates the per-minute-check amendment and this measurement.
+ * than cautious: the rarest variants are prompts on a submission attempt
+ * (`prompt:subYours:*` and `prompt:subTheirs:*`), which need the per-tick
+ * submission roll to land while the round still has prompt budget, and then the
+ * right half of the sample (auto or played). At 500 bouts the sample does not
+ * contain them all, and the manifest would have to omit a variant that IS
+ * reachable to make the test pass.
  *
  * The run is fully deterministic — fixed seeds, fixed pairings — so this is a
- * fixed set, not a flaky one. It costs about a second.
+ * fixed set, not a flaky one.
  */
 const BOUTS = 3000;
 
@@ -62,17 +61,27 @@ function fighterFromArchetype(id: string, archetypeId: string): Fighter {
 }
 
 /**
- * Every moment in the bout played, alternating a hard-won and a hard-lost
- * performance. Dense rather than a few indices: a submissionEscape moment can
- * land at any index, and an override map that stops at 5 leaves the rare
- * variants permanently 'auto'.
+ * Play every prompt of a bout, the way FightScreen will: answer the first
+ * unanswered prompt, re-simulate, repeat. Prefix stability is what makes this
+ * terminate — an answer never moves an earlier prompt. The action rotates
+ * through the situation's catalogue so every action (abandons included) is
+ * played somewhere in the sample, and the performance alternates between a
+ * hard-won and a hard-lost exchange.
  */
-function denseOverrides(parity: number): MomentOverrides {
-  const overrides: MomentOverrides = {};
-  for (let index = 0; index < 40; index++) {
-    overrides[index] = (index + parity) % 2 === 0 ? 0.95 : -0.95;
+function playEveryPrompt(simulate: (inputs: PromptInputs) => FightResult, parity: number): FightResult {
+  const inputs: PromptInputs = {};
+  for (;;) {
+    const result = simulate(inputs);
+    const next = result.events.find((event) => event.t === 'prompt' && inputs[event.index] === undefined);
+    if (next?.t !== 'prompt') return result;
+    const options = actions.filter((action) => action.situation === next.situation);
+    inputs[next.index] = {
+      action: options[(next.index + parity) % options.length].id,
+      // Decorrelated from the action's rotation, or each action would only ever
+      // be played well or only ever badly.
+      performance: (next.index + Math.floor(parity / 2)) % 2 === 0 ? 0.95 : -0.95,
+    };
   }
-  return overrides;
 }
 
 /** The observed variant set, and the events behind it. */
@@ -95,11 +104,12 @@ function observeVariants(): { observed: Set<string>; events: number } {
       b: { cutQuality: 'clean', rounds },
     };
 
-    // Half the sample resolves moments automatically and half is played, so
-    // both the ':auto' and ':played' halves of the moment variants are covered.
-    const overrides: MomentOverrides = n % 2 === 0 ? {} : denseOverrides(n);
-
-    const result = simulateFight(a, b, tactics, mulberry32(n), { momentOverrides: overrides });
+    // Half the sample resolves every prompt automatically and half plays them
+    // all, so both the ':auto' and ':played' halves of the prompt variants are
+    // covered.
+    const simulate = (inputs: PromptInputs) =>
+      simulateFight(a, b, tactics, mulberry32(n), { tier: n % 5 === 0 ? 'title' : 'main', prompts: inputs });
+    const result = n % 2 === 0 ? simulate({}) : playEveryPrompt(simulate, n);
     for (const event of result.events) {
       observed.add(eventVariant(event));
       events++;
@@ -179,13 +189,20 @@ describe('eventVariant', () => {
       [{ t: 'knockdown', who: 'b', round: 1 }, 'knockdown'],
       [{ t: 'submissionAttempt', by: 'a', escaped: false, round: 1 }, 'submissionAttempt:escaped=false'],
       [{ t: 'cornerCall', round: 2, tacticId: 'pressPace' }, 'cornerCall'],
+      [{ t: 'gamePlan', round: 1, who: 'a', planId: 'pressure' }, 'gamePlan'],
       [
-        { t: 'playerMoment', round: 1, index: 0, kind: 'scramble', outcome: 'success', played: true },
-        'playerMoment:scramble:success:played',
+        {
+          t: 'prompt', round: 1, index: 0, situation: 'takedownTheirs', action: 'sprawl', opponentAction: 'drive',
+          outcome: 'success', played: true, self: { stamina: 90, hurt: false, cut: 0 },
+        },
+        'prompt:takedownTheirs:success:played',
       ],
       [
-        { t: 'playerMoment', round: 1, index: 0, kind: 'scramble', outcome: 'success', played: false },
-        'playerMoment:scramble:success:auto',
+        {
+          t: 'prompt', round: 2, index: 3, situation: 'hurtYou', action: 'shell', opponentAction: 'swarm',
+          outcome: 'fail', played: false, self: { stamina: 60, hurt: true, cut: 0 },
+        },
+        'prompt:hurtYou:fail:auto',
       ],
       [{ t: 'roundEnd', round: 1, scoreA: 10, scoreB: 9, staminaA: 80, staminaB: 70 }, 'roundEnd'],
       [

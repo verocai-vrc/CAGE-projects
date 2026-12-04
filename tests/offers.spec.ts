@@ -300,7 +300,7 @@ describe('the save holds the decision and nothing else', () => {
   it('an accepted bout persists one integer, not a slate', () => {
     const bout = newActiveBout(4, 3);
     expect(Object.keys(bout).sort()).toEqual(
-      ['index', 'momentOverrides', 'roundsRevealed', 'slot', 'tactics'],
+      ['index', 'prompts', 'roundsRevealed', 'slot', 'tactics'],
     );
     expect(JSON.stringify(bout).length).toBeLessThan(120);
   });

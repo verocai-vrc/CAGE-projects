@@ -31,7 +31,7 @@ import type { ActiveBout } from '../src/career/bout';
 const STORAGE_KEY = 'cage:save';
 
 const player = { id: 'player-1', name: 'Test Fighter' } as unknown as Fighter;
-const bout = { index: 0, tactics: {}, momentOverrides: {}, roundsRevealed: 0 } as unknown as ActiveBout;
+const bout = { index: 0, tactics: {}, prompts: {}, roundsRevealed: 0 } as unknown as ActiveBout;
 
 const noCareer: CareerState = initialCareerState;
 const active: CareerState = { ...initialCareerState, seed: 's', player };

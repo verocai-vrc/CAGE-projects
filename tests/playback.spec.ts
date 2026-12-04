@@ -22,7 +22,8 @@ import { archetypes } from '../src/content';
 import { loadNarration } from '../src/content/narration';
 import { extractBeats, type Beat } from '../src/narration/beats';
 import { narrateBeats } from '../src/narration/select';
-import type { Fighter, FightResult, MomentOverrides, TacticId, Tactics } from '../src/engine/types';
+import type { Fighter, FightResult, PromptInputs, TacticId, Tactics } from '../src/engine/types';
+import { answerPrompts, firstFourPlayed } from './support/prompts';
 import { beatIntervalFor, deriveHudState, BEAT_INTERVAL_CAP_MS, BEAT_INTERVAL_FLOOR_MS } from '../src/ui/screens/FightScreen';
 import { MS_PER_CHARACTER } from '../src/ui/components/CommentaryFeed';
 
@@ -52,8 +53,9 @@ function bout(n: number): FightResult {
     a: { cutQuality: 'clean', rounds },
     b: { cutQuality: 'clean', rounds: { ...rounds } },
   };
-  const moments: MomentOverrides = n % 2 === 0 ? {} : { 0: 0.9, 1: -0.9, 2: 0.5, 3: -0.5 };
-  return simulateFight(a, b, tactics, mulberry32(n), { momentOverrides: moments });
+  // Half the sample auto-resolves every prompt; the other half answers the first four.
+  const simulate = (prompts: PromptInputs) => simulateFight(a, b, tactics, mulberry32(n), { prompts });
+  return n % 2 === 0 ? simulate({}) : answerPrompts(simulate, firstFourPlayed);
 }
 
 const SAMPLE = 200;
@@ -102,17 +104,24 @@ describe('beats index the event log they were folded from', () => {
     }
   });
 
-  it('every player moment is a beat, so none can be revealed unprompted', () => {
-    // FightScreen pauses on a `moment` beat, not on a moment event — which is
-    // only safe because `moment` is mandatory and the budget can never drop one.
-    // If that ever stopped being true, a moment would flash past unplayed.
+  it('every prompt is a setup beat then an outcome beat, so none can be revealed unprompted', () => {
+    // FightScreen will pause on a `promptSetup` beat, not on a prompt event —
+    // which is only safe because both prompt kinds are mandatory and the budget
+    // can never drop one. If that ever stopped being true, a prompt would flash
+    // past unanswered. The setup closes before the prompt event, so revealing
+    // it never shows the decision; the outcome closes on it.
     for (const [n, { result, beats }] of sample.entries()) {
-      const momentEvents = result.events
+      const promptEvents = result.events
         .map((event, index) => ({ event, index }))
-        .filter(({ event }) => event.t === 'playerMoment')
+        .filter(({ event }) => event.t === 'prompt')
         .map(({ index }) => index);
-      const momentBeats = beats.filter((beat) => beat.kind === 'moment').map((beat) => beat.throughEvent);
-      expect(momentBeats, `bout ${n}`).toEqual(momentEvents);
+      const outcomes = beats.filter((beat) => beat.kind === 'promptOutcome').map((beat) => beat.throughEvent);
+      expect(outcomes, `bout ${n}`).toEqual(promptEvents);
+      for (const [k, beat] of beats.entries()) {
+        if (beat.kind !== 'promptSetup') continue;
+        expect(beat.throughEvent, `bout ${n}`).toBeLessThan(beats[k + 1].throughEvent);
+        expect(beats[k + 1].kind).toBe('promptOutcome');
+      }
     }
   });
 });

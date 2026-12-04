@@ -13,19 +13,20 @@
 // needs to be displayed or shared.
 
 import type { RNG } from './rng';
-import { rollLogistic } from './rng';
 import type {
+  ActionDef,
   Fighter,
   FightEvent,
   FightMethod,
   FightResult,
-  MomentKind,
-  MomentOutcome,
   FightOptions,
-  MomentOverrides,
+  FightTier,
+  GamePlan,
+  PromptInputs,
+  PromptSituation,
   Scorecard,
-  Tactics,
   TacticId,
+  Tactics,
 } from './types';
 import {
   computePillars,
@@ -33,6 +34,7 @@ import {
   resolvePositionChange,
   resolveStrike,
   rollFinish,
+  staminaDrainPerTick,
   strikeDamage,
   tickStamina,
   type Pillars,
@@ -40,7 +42,19 @@ import {
 import { resolveCutPenalty } from './weightcut';
 import { decideFight, scoreFight, scorecardTotal, type RoundTape } from './judging';
 import { balance, judges } from '../content';
-import { roundsFor } from './tier';
+import { promptBudget, roundsFor } from './tier';
+import {
+  effectiveTactic,
+  liveMods,
+  openWindow,
+  planById,
+  planIdAt,
+  promptFires,
+  resolveExchange,
+  tickWindow,
+  type ActiveWindow,
+  type PromptPolicy,
+} from './prompts';
 
 const MAX_HEALTH = 100;
 
@@ -57,6 +71,8 @@ interface FighterRuntime {
   stamina: number;
   health: number;
   rocked: boolean;
+  /** The modifiers this side's last prompt left it with (rule 6). */
+  window: ActiveWindow | null;
 }
 
 function emptyTape(round: number): RoundTape {
@@ -71,10 +87,6 @@ function emptyTape(round: number): RoundTape {
     submissionThreatsA: 0,
     submissionThreatsB: 0,
   };
-}
-
-function tacticFor(tactics: Tactics, fighterId: string, round: number): TacticId {
-  return tactics[fighterId]?.rounds[round] ?? 'balanced';
 }
 
 // --- Weakness (§16.5) ---
@@ -118,9 +130,10 @@ function weaknessPenalty(runtime: FighterRuntime, id: string): number {
 // bonus=20/drain=0.15 the striker fixture lands ~+5% in round 1 and ~-22% in
 // round 3 vs balanced. Re-check tests/corner.spec.ts if these are retuned.
 //
-// 'balanced' and 'shootTakedowns' return all-neutral modifiers, so a fight
-// with no tactics map is bit-identical to the pre-tactics engine (verified
-// across every archetype pairing) — the M1 lab gates are unaffected.
+// 'balanced' and 'shootTakedowns' return all-neutral modifiers. Since Loop 9.7
+// a fight with no tactics map is no longer the pre-tactics engine: each side
+// fights its game plan's tactics (rule 1), and a striker's default plan is
+// `pressure`, i.e. pressPace every round.
 interface TacticModifiers {
   ownStrikingDelta: number; // added to own striking pillar when attacking
   opponentStrikingDelta: number; // added to own striking pillar when it's used as the opponent's defense
@@ -158,96 +171,6 @@ function tacticModifiersFor(tactic: TacticId): TacticModifiers {
   }
 }
 
-// --- Player moments (§7) ---
-//
-// The sim is always authoritative: every moment is resolved here by an
-// engine roll (player pillar vs opponent pillar through the shared logistic
-// form), which IS the auto-resolve path — skipping a moment and never
-// opening the UI give the identical probability model, as Loop 2.4 requires.
-// A player who plays the moment by hand supplies an override, and the fight
-// is re-simulated.
-//
-// The engine roll happens even when an override is present, so RNG
-// consumption per moment is constant and an override shifts the outcome
-// without shifting the stream (mirrors the corner-call replay property).
-interface MomentState {
-  count: number; // moments triggered so far this fight
-}
-
-// Fighter A is the player — moments are offered on their exchanges only.
-const PLAYER_SIDE: Side = 'a';
-
-function momentPillar(runtime: FighterRuntime, kind: MomentKind): number {
-  switch (kind) {
-    case 'scramble':
-    case 'submissionEscape':
-      return runtime.pillars.grappling;
-    case 'finishingSequence':
-      return runtime.pillars.striking;
-  }
-}
-
-// Resolves one moment for `player` against `opponent`. Always consumes
-// exactly one rng.next() — the roll happens whether or not the player played
-// it, so the sim owns the probability and the random stream stays aligned.
-//
-// A supplied performance (-1..+1) tilts the contested delta by at most
-// balance.momentSkillSwing. It cannot manufacture a win from a hopeless
-// exchange, nor throw away a comfortable one: skill moves the odds, the
-// engine still decides (§7).
-function resolveMoment(
-  runtime: Record<Side, FighterRuntime>,
-  player: Side,
-  kind: MomentKind,
-  index: number,
-  overrides: MomentOverrides,
-  rng: RNG,
-): { outcome: MomentOutcome; played: boolean } {
-  const opponent = otherSide(player);
-  const performance = overrides[index];
-  const played = performance !== undefined;
-
-  // Clamped so a caller can't smuggle in an unbounded swing.
-  const tilt = played ? Math.max(-1, Math.min(1, performance)) * balance.momentSkillSwing : 0;
-
-  // Stamina-scaled, exactly like every other contested action (§6.3).
-  const attack = momentPillar(runtime[player], kind) * (runtime[player].stamina / MAX_HEALTH) + tilt;
-  const defense = momentPillar(runtime[opponent], kind) * (runtime[opponent].stamina / MAX_HEALTH);
-  const outcome: MomentOutcome = rollLogistic(attack, defense, balance.kMoment, rng) ? 'success' : 'fail';
-
-  return { outcome, played };
-}
-
-// Offers a moment at an eligible exchange, capped at maxMomentsPerFight
-// ("1-3 times per fight", §6.7). Returns the pillar delta to apply to the
-// player's side of this exchange: +bonus on success, -penalty on fail, 0 if
-// no moment triggered.
-//
-// The trigger roll is unconditional once the cap check passes, and
-// resolveMoment always rolls too, so for a given (seed, tactics) the set of
-// ticks that produce moments is fixed — overriding an outcome never moves a
-// later moment to a different tick.
-function maybeMoment(
-  kind: MomentKind,
-  round: number,
-  events: FightEvent[],
-  runtime: Record<Side, FighterRuntime>,
-  rng: RNG,
-  moments: MomentState,
-  overrides: MomentOverrides,
-): number {
-  if (moments.count >= balance.maxMomentsPerFight) return 0;
-  if (rng.next() >= balance.momentTriggerChance) return 0;
-
-  const index = moments.count;
-  moments.count++;
-
-  const { outcome, played } = resolveMoment(runtime, PLAYER_SIDE, kind, index, overrides, rng);
-  events.push({ t: 'playerMoment', round, index, kind, outcome, played });
-
-  return outcome === 'success' ? balance.momentSuccessStrikingBonus : -balance.momentFailStrikingPenalty;
-}
-
 type TapeCounter = 'strikesLanded' | 'controlTime' | 'knockdowns' | 'submissionThreats';
 
 function bumpTape(tape: RoundTape, side: Side, counter: TapeCounter): void {
@@ -261,31 +184,182 @@ interface FinishOutcome {
   method: FightMethod;
 }
 
-// Resolves a landed strike's damage, knockdown, and finish roll against the
-// defender (§6.4). Returns a FinishOutcome if the fight ends here.
-// powerMultiplier folds in the attacker's active tactic (headhunt raises it —
-// §6.7); it's resolved by the caller, keeping this function tactic-agnostic.
-function applyStrike(
-  runtime: Record<Side, FighterRuntime>,
-  attacker: Side,
-  defender: Side,
-  round: number,
-  events: FightEvent[],
-  tape: RoundTape,
-  rng: RNG,
-  kind: 'strike' | 'groundStrike',
-  powerMultiplier: number,
-  moments: MomentState,
-  overrides: MomentOverrides,
-): FinishOutcome | null {
-  const atk = runtime[attacker];
-  const def = runtime[defender];
 
-  bumpTape(tape, attacker, 'strikesLanded');
+// Fighter A is the player — prompts are always asked from side a's chair.
+const PLAYER_SIDE: Side = 'a';
+
+/**
+ * Everything one bout's helpers share. One object rather than ten parameters:
+ * applyStrike, runPrompt and applyImmediate call each other (a counter-knee
+ * lands a strike, a strike can rock someone, a rocked fighter gets a hurt
+ * prompt), and threading the state through each signature by hand was how
+ * the old moment code ended up passing `moments, overrides` into a strike.
+ */
+interface Bout {
+  runtime: Record<Side, FighterRuntime>;
+  events: FightEvent[];
+  rng: RNG;
+  tier: FightTier;
+  inputs: PromptInputs;
+  policy: PromptPolicy | undefined;
+  /** 'standing', or the side holding top control. */
+  position: 'standing' | Side;
+  /** The next prompt's fight-wide, 0-based index. */
+  promptIndex: number;
+  // Per round:
+  round: number;
+  tape: RoundTape;
+  plan: Record<Side, GamePlan>;
+  mods: Record<Side, TacticModifiers>;
+  tactic: Record<Side, TacticId>;
+  /** Check-boundary and event prompts so far this round; hurt prompts excluded. */
+  promptsThisRound: number;
+}
+
+function budgetLeft(bout: Bout): number {
+  return promptBudget(bout.tier, bout.round) - bout.promptsThisRound;
+}
+
+// --- Submissions -------------------------------------------------------------
+
+/** The submission finish roll's two sides (unchanged from the pre-prompt engine). */
+function subAttack(bout: Bout, attacker: Side): number {
+  const atk = bout.runtime[attacker];
+  return atk.pillars.grappling * atk.cutPenalty;
+}
+
+function subDefense(bout: Bout, defender: Side): number {
+  const def = bout.runtime[defender];
+  return (
+    (def.pillars.grappling - weaknessPenalty(def, WEAKNESS_SUBMISSION_DEFENSE)) * (def.stamina / MAX_HEALTH)
+  );
+}
+
+/** Emits the attempt (and the finish, if it locked). */
+function submissionAttempt(bout: Bout, attacker: Side, locked: boolean): FinishOutcome | null {
+  const id = bout.runtime[attacker].fighter.id;
+  bout.events.push({ t: 'submissionAttempt', by: id, escaped: !locked, round: bout.round });
+  bumpTape(bout.tape, attacker, 'submissionThreats');
+  if (!locked) return null;
+  bout.events.push({ t: 'finish', who: id, method: 'SUB', round: bout.round });
+  return { winner: attacker, method: 'SUB' };
+}
+
+function takeTop(bout: Bout, side: Side): void {
+  bout.position = side;
+  bout.events.push({ t: 'takedown', by: bout.runtime[side].fighter.id, success: true, round: bout.round });
+  bout.events.push({ t: 'position', state: 'topControl', round: bout.round });
+}
+
+function standUp(bout: Bout): void {
+  bout.position = 'standing';
+  bout.events.push({ t: 'position', state: 'standing', round: bout.round });
+}
+
+// --- Prompts (Loop 9.7) ------------------------------------------------------
+
+/**
+ * Rule 5's immediate effect, applied after the prompt event and the windows.
+ * Every row is written from side a's chair: `takedown` and `sub` are a's
+ * attacks, `defendTakedown` and `defendSub` answer b's.
+ */
+function applyImmediate(bout: Bout, action: ActionDef, success: boolean): FinishOutcome | null {
+  const a = PLAYER_SIDE;
+  const b = otherSide(a);
+  switch (action.immediate) {
+    case 'takedown':
+      if (success) takeTop(bout, a);
+      else bout.events.push({ t: 'takedown', by: bout.runtime[a].fighter.id, success: false, round: bout.round });
+      return null;
+    case 'defendTakedown':
+      if (!success) {
+        takeTop(bout, b);
+        return null;
+      }
+      bout.events.push({ t: 'takedown', by: bout.runtime[b].fighter.id, success: false, round: bout.round });
+      return action.strikeOnSuccess ? applyStrike(bout, a, 'strike') : null;
+    case 'escape':
+      if (success) standUp(bout);
+      return null;
+    case 'sub':
+      if (!success) return submissionAttempt(bout, a, false);
+      return submissionAttempt(
+        bout,
+        a,
+        rollFinish(subAttack(bout, a) + balance.promptSubBonus, subDefense(bout, b), balance.kFinish, bout.rng),
+      );
+    case 'defendSub':
+      if (success) {
+        submissionAttempt(bout, b, false);
+        if (action.standOnSuccess) standUp(bout);
+        return null;
+      }
+      return submissionAttempt(bout, b, rollFinish(subAttack(bout, b), subDefense(bout, a), balance.kFinish, bout.rng));
+    case 'abandon':
+    case undefined:
+      return null;
+  }
+}
+
+/**
+ * One prompt, start to finish (rule 5): resolve the exchange with exactly one
+ * draw, push the `prompt` event, open both sides' windows, then apply side a's
+ * immediate effect. The event goes first so every consequence follows it in
+ * the log — FightScreen pauses on it before any of them is revealed.
+ */
+function runPrompt(bout: Bout, situation: PromptSituation, budgeted: boolean): FinishOutcome | null {
+  if (budgeted) bout.promptsThisRound++;
+  const index = bout.promptIndex++;
+  const a = bout.runtime.a;
+  const b = bout.runtime.b;
+
+  const exchange = resolveExchange(situation, index, bout.plan.a, bout.plan.b, a, b, bout.inputs, bout.policy, bout.rng);
+
+  bout.events.push({
+    t: 'prompt',
+    round: bout.round,
+    index,
+    situation,
+    action: exchange.actionA.id,
+    opponentAction: exchange.actionB.id,
+    outcome: exchange.success ? 'success' : 'fail',
+    played: exchange.played,
+    // Cuts arrive in Task 9; until then side a is never cut.
+    self: { stamina: a.stamina, hurt: a.rocked, cut: 0 },
+  });
+
+  a.window = openWindow(exchange.success ? exchange.actionA.onSuccess : exchange.actionA.onFail);
+  b.window = openWindow(exchange.success ? exchange.actionB.onFail : exchange.actionB.onSuccess);
+
+  return applyImmediate(bout, exchange.actionA, exchange.success);
+}
+
+/** Side a has the initiative at a standing check (rule 2). */
+function initiativeIsA(bout: Bout, lastCheckWinner: 'a' | 'b' | 'even' | null): boolean {
+  if (lastCheckWinner === 'a') return true;
+  if (lastCheckWinner === 'b') return false;
+  // A round's first check, or an even minute: a fresh draw decides.
+  return bout.rng.next() < 0.5;
+}
+
+// --- Strikes -----------------------------------------------------------------
+
+// Resolves a landed strike's damage, knockdown, and finish roll against the
+// defender (§6.4). Returns a FinishOutcome if the fight ends here. The power
+// multiplier folds in the attacker's active tactic (headhunt raises it — §6.7)
+// and its prompt window's `power` (rule 6), keeping round.ts tactic-agnostic.
+function applyStrike(bout: Bout, attacker: Side, kind: 'strike' | 'groundStrike'): FinishOutcome | null {
+  const defender = otherSide(attacker);
+  const atk = bout.runtime[attacker];
+  const def = bout.runtime[defender];
+  const round = bout.round;
+  const powerMultiplier = bout.mods[attacker].powerMultiplier * (liveMods(atk.window).power ?? 1);
+
+  bumpTape(bout.tape, attacker, 'strikesLanded');
   const power = atk.fighter.attributes.power * atk.cutPenalty * powerMultiplier;
   const damage = strikeDamage(power, balance.baseStrikeDamage);
   def.health = Math.max(0, def.health - damage);
-  events.push({ t: 'strike', by: atk.fighter.id, kind, landed: true, damage, round });
+  bout.events.push({ t: 'strike', by: atk.fighter.id, kind, landed: true, damage, round });
 
   // `rocked` is a latch, and deliberately never cleared: it makes `knockdown`
   // fire on the downward CROSSING of knockdownHealthThreshold rather than on
@@ -305,47 +379,174 @@ function applyStrike(
   // fighter per bout — the moment they got hurt, not a per-round reminder.
   if (!def.rocked && def.health <= balance.knockdownHealthThreshold) {
     def.rocked = true;
-    bumpTape(tape, attacker, 'knockdowns');
-    events.push({ t: 'knockdown', who: def.fighter.id, round });
+    bumpTape(bout.tape, attacker, 'knockdowns');
+    bout.events.push({ t: 'knockdown', who: def.fighter.id, round });
+    // Rule 4 (spec M9-G): the hurt call always happens and spends no budget.
+    // Hurt actions carry no immediate effect, so this can never end the fight.
+    runPrompt(bout, defender === PLAYER_SIDE ? 'hurtYou' : 'hurtThem', false);
   }
 
   if (def.health <= 0) {
-    events.push({ t: 'finish', who: atk.fighter.id, method: 'TKO', round });
+    bout.events.push({ t: 'finish', who: atk.fighter.id, method: 'TKO', round });
     return { winner: attacker, method: 'TKO' };
   }
 
   // "Per landed significant strike" (§6.4) — not every landed strike is a
   // fight-threatening power shot; most just add to the tally judges see.
   // Only significant strikes roll for the finish.
-  const isSignificant = rng.next() < balance.significantStrikeChance;
-  if (isSignificant) {
-    // A fight-threatening exchange is the player's finishing-sequence
-    // moment (§7) — the one kind allowed to end the fight, and it does so
-    // only by swinging this finish roll, never by fiat.
-    const finishDelta = maybeMoment(
-      'finishingSequence',
-      round,
-      events,
-      runtime,
-      rng,
-      moments,
-      overrides,
-    );
-    const powerDelta = attacker === PLAYER_SIDE ? finishDelta : -finishDelta;
-
+  if (bout.rng.next() < balance.significantStrikeChance) {
     const defChin = effectiveChin(def.fighter.attributes.chin, def.health, MAX_HEALTH, def.stamina, def.cutPenalty);
-    if (rollFinish(power + powerDelta, defChin, balance.kFinish, rng)) {
+    if (rollFinish(power, defChin, balance.kFinish, bout.rng)) {
       const method: FightMethod = def.health <= balance.tkoHealthThreshold ? 'TKO' : 'KO';
-      events.push({ t: 'finish', who: atk.fighter.id, method, round });
+      bout.events.push({ t: 'finish', who: atk.fighter.id, method, round });
       return { winner: attacker, method };
     }
   }
   return null;
 }
 
-// options.momentOverrides is optional: omitted (the lab, the career layer, any
-// headless sim) means every moment auto-resolves via the engine's own roll,
-// so the fight is fully playable and identical with zero player input (§7).
+// --- One tick ----------------------------------------------------------------
+
+function drainStamina(bout: Bout, side: Side): void {
+  const runtime = bout.runtime[side];
+  const cardio = runtime.fighter.attributes.cardio * runtime.cutPenalty;
+  // Rule 6: a window's drain adds to the tactic's, and the total per-tick drain
+  // never goes below zero — clinching up slows the bleed, it never refills.
+  const extra = Math.max(
+    bout.mods[side].staminaDrainBonus + (liveMods(runtime.window).drain ?? 0),
+    -staminaDrainPerTick(cardio, balance),
+  );
+  runtime.stamina = tickStamina(runtime.stamina, cardio, balance, extra);
+}
+
+function standingTick(bout: Bout): FinishOutcome | null {
+  const { runtime } = bout;
+
+  for (const side of ['a', 'b'] as Side[]) {
+    const live = liveMods(runtime[side].window);
+    const chance =
+      live.takedownChance ??
+      (bout.tactic[side] === 'shootTakedowns'
+        ? balance.takedownAttemptChanceAggressive
+        : balance.takedownAttemptChance);
+    if (bout.rng.next() >= chance) continue;
+
+    // Rule 3: with budget left the attempt becomes a prompt, and the exchange
+    // replaces the takedown roll.
+    if (budgetLeft(bout) > 0) {
+      const finished = runPrompt(bout, side === PLAYER_SIDE ? 'takedownYours' : 'takedownTheirs', true);
+      if (finished) return finished;
+    } else {
+      const opp = otherSide(side);
+      const success = resolvePositionChange(
+        runtime[side].pillars.grappling,
+        runtime[side].stamina,
+        runtime[opp].pillars.grappling - weaknessPenalty(runtime[opp], WEAKNESS_TAKEDOWN_DEFENSE),
+        runtime[opp].stamina,
+        balance.k,
+        bout.rng,
+      );
+      if (success) takeTop(bout, side);
+      else bout.events.push({ t: 'takedown', by: runtime[side].fighter.id, success: false, round: bout.round });
+    }
+    break; // one takedown attempt per tick
+  }
+
+  if (bout.position !== 'standing') return null;
+
+  for (const side of ['a', 'b'] as Side[]) {
+    const opp = otherSide(side);
+    const landed = resolveStrike(
+      runtime[side].pillars.striking + bout.mods[side].ownStrikingDelta + (liveMods(runtime[side].window).ownStriking ?? 0),
+      runtime[side].stamina,
+      runtime[opp].pillars.striking +
+        bout.mods[opp].opponentStrikingDelta -
+        weaknessPenalty(runtime[opp], WEAKNESS_STRIKING_DEFENSE) +
+        (liveMods(runtime[opp].window).ownDefence ?? 0),
+      runtime[opp].stamina,
+      balance.k,
+      bout.rng,
+    );
+    if (landed) {
+      const finished = applyStrike(bout, side, 'strike');
+      if (finished) return finished;
+    }
+  }
+  return null;
+}
+
+function groundTick(bout: Bout, dominant: Side): FinishOutcome | null {
+  const { runtime } = bout;
+  const defender = otherSide(dominant);
+  bumpTape(bout.tape, dominant, 'controlTime');
+
+  // Rule 6: the bottom man's `escape` against the top man's `control`.
+  const escaped = resolvePositionChange(
+    runtime[defender].pillars.grappling + (liveMods(runtime[defender].window).escape ?? 0),
+    runtime[defender].stamina,
+    runtime[dominant].pillars.grappling + (liveMods(runtime[dominant].window).control ?? 0),
+    runtime[dominant].stamina,
+    balance.k,
+    bout.rng,
+  );
+
+  if (escaped) {
+    standUp(bout);
+    return null;
+  }
+
+  if (bout.rng.next() < balance.submissionAttemptChance) {
+    // Rule 3: with budget left the attempt becomes a prompt.
+    if (budgetLeft(bout) > 0) return runPrompt(bout, dominant === PLAYER_SIDE ? 'subYours' : 'subTheirs', true);
+    return submissionAttempt(
+      bout,
+      dominant,
+      rollFinish(subAttack(bout, dominant), subDefense(bout, defender), balance.kFinish, bout.rng),
+    );
+  }
+
+  // striking-defense applies here too: §16.5 names `resolveStrike`, the
+  // roll, not one of its two call sites, and a hole in your striking
+  // defense does not close because you are on your back. It sits inside
+  // the parens so groundDefenseMultiplier scales it along with the rest
+  // of the defender's striking — the penalty is diluted on the ground in
+  // exactly the proportion the defense itself is. A window's `ownDefence`
+  // sits inside for the same reason, as the tactic's defence delta does.
+  const landed = resolveStrike(
+    runtime[dominant].pillars.striking +
+      bout.mods[dominant].ownStrikingDelta +
+      (liveMods(runtime[dominant].window).groundStriking ?? 0),
+    runtime[dominant].stamina,
+    (runtime[defender].pillars.striking +
+      bout.mods[defender].opponentStrikingDelta -
+      weaknessPenalty(runtime[defender], WEAKNESS_STRIKING_DEFENSE) +
+      (liveMods(runtime[defender].window).ownDefence ?? 0)) *
+      balance.groundDefenseMultiplier,
+    runtime[defender].stamina,
+    balance.k,
+    bout.rng,
+  );
+  return landed ? applyStrike(bout, dominant, 'groundStrike') : null;
+}
+
+// --- The bout ----------------------------------------------------------------
+
+function newRuntime(fighter: Fighter, tactics: Tactics): FighterRuntime {
+  return {
+    fighter,
+    pillars: computePillars(fighter.attributes),
+    cutPenalty: resolveCutPenalty(tactics[fighter.id]?.cutQuality ?? 'clean', balance),
+    stamina: MAX_HEALTH,
+    health: MAX_HEALTH,
+    rocked: false,
+    window: null,
+  };
+}
+
+// Every option is optional: omitted (the lab, any headless sim) means each side
+// fights its archetype's default plan and every prompt auto-resolves to that
+// plan's default action at performance 0 — the fight is fully playable and
+// identical with zero player input (spec M9-C).
 export function simulateFight(
   a: Fighter,
   b: Fighter,
@@ -353,33 +554,27 @@ export function simulateFight(
   rng: RNG,
   options: FightOptions = {},
 ): FightResult {
-  const momentOverrides: MomentOverrides = options.momentOverrides ?? {};
-  const rounds = roundsFor(options.tier ?? 'main');
-  const moments: MomentState = { count: 0 };
+  const tier = options.tier ?? 'main';
+  const rounds = roundsFor(tier);
+  const checksPerRound = Math.ceil(balance.ticksPerRound / balance.ticksPerCheck);
 
-  const runtime: Record<Side, FighterRuntime> = {
-    a: {
-      fighter: a,
-      pillars: computePillars(a.attributes),
-      cutPenalty: resolveCutPenalty(tactics[a.id]?.cutQuality ?? 'clean', balance),
-      stamina: MAX_HEALTH,
-      health: MAX_HEALTH,
-      rocked: false,
-    },
-    b: {
-      fighter: b,
-      pillars: computePillars(b.attributes),
-      cutPenalty: resolveCutPenalty(tactics[b.id]?.cutQuality ?? 'clean', balance),
-      stamina: MAX_HEALTH,
-      health: MAX_HEALTH,
-      rocked: false,
-    },
+  const bout: Bout = {
+    runtime: { a: newRuntime(a, tactics), b: newRuntime(b, tactics) },
+    events: [],
+    rng,
+    tier,
+    inputs: options.prompts ?? {},
+    policy: options.policy,
+    position: 'standing',
+    promptIndex: 0,
+    round: 1,
+    tape: emptyTape(1),
+    plan: { a: planById(planIdAt(options.plans?.[a.id], 1, a.archetype)), b: planById(planIdAt(options.plans?.[b.id], 1, b.archetype)) },
+    mods: { a: tacticModifiersFor('balanced'), b: tacticModifiersFor('balanced') },
+    tactic: { a: 'balanced', b: 'balanced' },
+    promptsThisRound: 0,
   };
-
-  // 'standing', or the Side currently holding top control.
-  let position: 'standing' | Side = 'standing';
-
-  const events: FightEvent[] = [];
+  const { runtime, events } = bout;
   const tapes: RoundTape[] = [];
 
   let outcome: FinishOutcome | null = null;
@@ -388,6 +583,19 @@ export function simulateFight(
   roundLoop: for (let round = 1; round <= rounds; round++) {
     const tape = emptyTape(round);
     endRound = round;
+    bout.round = round;
+    bout.tape = tape;
+    bout.promptsThisRound = 0;
+
+    // Rule 1: plans, and the gamePlan event for side a in round 1 and on change.
+    const previousPlanA = bout.plan.a.id;
+    for (const side of ['a', 'b'] as Side[]) {
+      const fighter = runtime[side].fighter;
+      bout.plan[side] = planById(planIdAt(options.plans?.[fighter.id], round, fighter.archetype));
+    }
+    if (round === 1 || bout.plan.a.id !== previousPlanA) {
+      events.push({ t: 'gamePlan', round, who: a.id, planId: bout.plan.a.id });
+    }
 
     if (round > 1) {
       for (const side of ['a', 'b'] as Side[]) {
@@ -400,195 +608,53 @@ export function simulateFight(
 
     // Tactics are fixed for the whole round, so resolve them once here rather
     // than per tick.
-    const tacticA = tacticFor(tactics, a.id, round);
-    const tacticB = tacticFor(tactics, b.id, round);
-    const modsA = tacticModifiersFor(tacticA);
-    const modsB = tacticModifiersFor(tacticB);
-    const mods: Record<Side, TacticModifiers> = { a: modsA, b: modsB };
-    const tactic: Record<Side, TacticId> = { a: tacticA, b: tacticB };
+    for (const side of ['a', 'b'] as Side[]) {
+      bout.tactic[side] = effectiveTactic(tactics, runtime[side].fighter.id, round, bout.plan[side]);
+      bout.mods[side] = tacticModifiersFor(bout.tactic[side]);
+    }
 
     // Snapshot of the tape at the start of the current check window (§6.6a) —
     // checkEnd reports the DELTA since this snapshot, not the round's
     // running total. Pure bookkeeping: never read by any roll function.
     let checkSnapshot = { ...tape };
     let checkIndex = 0;
+    let checksDone = 0;
+    let lastCheckWinner: 'a' | 'b' | 'even' | null = null;
 
     for (let tick = 0; tick < balance.ticksPerRound; tick++) {
-      runtime.a.stamina = tickStamina(
-        runtime.a.stamina,
-        a.attributes.cardio * runtime.a.cutPenalty,
-        balance,
-        modsA.staminaDrainBonus,
-      );
-      runtime.b.stamina = tickStamina(
-        runtime.b.stamina,
-        b.attributes.cardio * runtime.b.cutPenalty,
-        balance,
-        modsB.staminaDrainBonus,
-      );
-
-      if (position === 'standing') {
-        let attemptedTakedown = false;
-        for (const side of ['a', 'b'] as Side[]) {
-          if (attemptedTakedown) break;
-          const chance =
-            tactic[side] === 'shootTakedowns'
-              ? balance.takedownAttemptChanceAggressive
-              : balance.takedownAttemptChance;
-          if (rng.next() < chance) {
-            attemptedTakedown = true;
-            const opp = otherSide(side);
-
-            // A takedown exchange the player is part of can become a
-            // scramble moment (§7). Its outcome modifies this exchange —
-            // never an instant win/loss.
-            const scrambleDelta = maybeMoment(
-              'scramble',
-              round,
-              events,
-              runtime,
-              rng,
-              moments,
-              momentOverrides,
-            );
-
-            const success = resolvePositionChange(
-              runtime[side].pillars.grappling + (side === PLAYER_SIDE ? scrambleDelta : -scrambleDelta),
-              runtime[side].stamina,
-              runtime[opp].pillars.grappling - weaknessPenalty(runtime[opp], WEAKNESS_TAKEDOWN_DEFENSE),
-              runtime[opp].stamina,
-              balance.k,
-              rng,
-            );
-            events.push({ t: 'takedown', by: runtime[side].fighter.id, success, round });
-            if (success) {
-              position = side;
-              events.push({ t: 'position', state: 'topControl', round });
-            }
-          }
-        }
-
-        if (position === 'standing') {
-          for (const side of ['a', 'b'] as Side[]) {
-            const opp = otherSide(side);
-            const landed = resolveStrike(
-              runtime[side].pillars.striking + mods[side].ownStrikingDelta,
-              runtime[side].stamina,
-              runtime[opp].pillars.striking +
-                mods[opp].opponentStrikingDelta -
-                weaknessPenalty(runtime[opp], WEAKNESS_STRIKING_DEFENSE),
-              runtime[opp].stamina,
-              balance.k,
-              rng,
-            );
-            if (landed) {
-              const result = applyStrike(
-                runtime,
-                side,
-                opp,
-                round,
-                events,
-                tape,
-                rng,
-                'strike',
-                mods[side].powerMultiplier,
-                moments,
-                momentOverrides,
-              );
-              if (result) {
-                outcome = result;
-                tapes.push(tape);
-                break roundLoop;
-              }
-            }
-          }
-        }
-      } else {
-        const dominant = position;
-        const defender = otherSide(dominant);
-        bumpTape(tape, dominant, 'controlTime');
-
-        const escaped = resolvePositionChange(
-          runtime[defender].pillars.grappling,
-          runtime[defender].stamina,
-          runtime[dominant].pillars.grappling,
-          runtime[dominant].stamina,
-          balance.k,
-          rng,
-        );
-
-        if (escaped) {
-          position = 'standing';
-          events.push({ t: 'position', state: 'standing', round });
-        } else if (rng.next() < balance.submissionAttemptChance) {
-          // Caught in a submission is the player's escape moment (§7). The
-          // outcome modifies their defense in this exchange — a failed
-          // escape makes the tap likelier, it does not cause it outright.
-          const escapeDelta = maybeMoment(
-            'submissionEscape',
-            round,
-            events,
-            runtime,
-            rng,
-            moments,
-            momentOverrides,
-          );
-          const defenderDelta = defender === PLAYER_SIDE ? escapeDelta : -escapeDelta;
-
-          const subAttack = runtime[dominant].pillars.grappling * runtime[dominant].cutPenalty;
-          const subDefense =
-            (runtime[defender].pillars.grappling +
-              defenderDelta -
-              weaknessPenalty(runtime[defender], WEAKNESS_SUBMISSION_DEFENSE)) *
-            (runtime[defender].stamina / MAX_HEALTH);
-          const success = rollFinish(subAttack, subDefense, balance.kFinish, rng);
-          events.push({ t: 'submissionAttempt', by: runtime[dominant].fighter.id, escaped: !success, round });
-          bumpTape(tape, dominant, 'submissionThreats');
-          if (success) {
-            outcome = { winner: dominant, method: 'SUB' };
-            events.push({ t: 'finish', who: runtime[dominant].fighter.id, method: 'SUB', round });
+      // Rule 2: a check boundary. The trigger draw is unconditional, so which
+      // checks fire is fixed by the state before them and no answer can move a
+      // later prompt's tick.
+      if (tick % balance.ticksPerCheck === 0) {
+        const draw = rng.next();
+        const checksLeft = checksPerRound - checksDone;
+        checksDone++;
+        if (promptFires(draw, budgetLeft(bout), checksLeft)) {
+          const situation: PromptSituation =
+            bout.position === 'standing'
+              ? initiativeIsA(bout, lastCheckWinner)
+                ? 'feetOffence'
+                : 'feetDefence'
+              : bout.position === PLAYER_SIDE
+                ? 'groundTop'
+                : 'groundBottom';
+          const finished = runPrompt(bout, situation, true);
+          if (finished) {
+            outcome = finished;
             tapes.push(tape);
             break roundLoop;
           }
-        } else {
-          // striking-defense applies here too: §16.5 names `resolveStrike`, the
-          // roll, not one of its two call sites, and a hole in your striking
-          // defense does not close because you are on your back. It sits inside
-          // the parens so groundDefenseMultiplier scales it along with the rest
-          // of the defender's striking — the penalty is diluted on the ground in
-          // exactly the proportion the defense itself is.
-          const landed = resolveStrike(
-            runtime[dominant].pillars.striking + mods[dominant].ownStrikingDelta,
-            runtime[dominant].stamina,
-            (runtime[defender].pillars.striking +
-              mods[defender].opponentStrikingDelta -
-              weaknessPenalty(runtime[defender], WEAKNESS_STRIKING_DEFENSE)) *
-              balance.groundDefenseMultiplier,
-            runtime[defender].stamina,
-            balance.k,
-            rng,
-          );
-          if (landed) {
-            const result = applyStrike(
-              runtime,
-              dominant,
-              defender,
-              round,
-              events,
-              tape,
-              rng,
-              'groundStrike',
-              mods[dominant].powerMultiplier,
-              moments,
-              momentOverrides,
-            );
-            if (result) {
-              outcome = result;
-              tapes.push(tape);
-              break roundLoop;
-            }
-          }
         }
+      }
+
+      drainStamina(bout, 'a');
+      drainStamina(bout, 'b');
+
+      const finished = bout.position === 'standing' ? standingTick(bout) : groundTick(bout, bout.position);
+      if (finished) {
+        outcome = finished;
+        tapes.push(tape);
+        break roundLoop;
       }
 
       // Per-minute check report (§6.6a) — a pure read of the tape's delta
@@ -610,7 +676,11 @@ export function simulateFight(
 
         events.push({ t: 'checkEnd', round, check: checkIndex, strikesA, strikesB, controlA, controlB, winner });
         checkSnapshot = { ...tape };
+        lastCheckWinner = winner;
       }
+
+      tickWindow(runtime.a.window);
+      tickWindow(runtime.b.window);
     }
 
     events.push({

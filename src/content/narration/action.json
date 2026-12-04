@@ -135,27 +135,6 @@
     { "id": "rk-11", "on": "rocked", "voice": "colour", "cooldown": "fight", "text": "The eyes went before the legs did. They always do, every time." },
     { "id": "rk-12", "on": "rocked", "voice": "colour", "cooldown": "fight", "text": "{Y} has him hurt and knows it. Everything now is about composure." },
     { "id": "rk-13", "on": "rocked", "voice": "colour", "cooldown": "fight", "text": "That is what happens when you stand in front of a puncher for two rounds." },
-    { "id": "rk-14", "on": "rocked", "voice": "colour", "cooldown": "fight", "text": "{X} has to hold on and clear his head. Nothing else matters right now." },
-
-    { "id": "mo-sc-s-1", "on": "moment", "when": { "momentKind": { "eq": "scramble" }, "outcome": { "eq": "success" } }, "voice": "pbp", "cooldown": "fight", "text": "{A} wins the scramble and comes up on top. Composure." },
-    { "id": "mo-sc-s-2", "on": "moment", "when": { "momentKind": { "eq": "scramble" }, "outcome": { "eq": "success" } }, "voice": "pbp", "cooldown": "fight", "text": "Great scramble from {A}. He ends up in the better spot." },
-    { "id": "mo-sc-s-3", "on": "moment", "when": { "momentKind": { "eq": "scramble" }, "outcome": { "eq": "success" } }, "voice": "pbp", "cooldown": "fight", "text": "{A} reverses it in the scramble. The crowd loves that." },
-    { "id": "mo-sc-s-4", "on": "moment", "when": { "momentKind": { "eq": "scramble" }, "outcome": { "eq": "success" } }, "voice": "colour", "cooldown": "fight", "text": "That scramble was won three seconds before it started. He saw it coming." },
-    { "id": "mo-sc-f-1", "on": "moment", "when": { "momentKind": { "eq": "scramble" }, "outcome": { "eq": "fail" } }, "voice": "pbp", "cooldown": "fight", "text": "{A} loses the scramble and {B} takes the position." },
-    { "id": "mo-sc-f-2", "on": "moment", "when": { "momentKind": { "eq": "scramble" }, "outcome": { "eq": "fail" } }, "voice": "pbp", "cooldown": "fight", "text": "Bad scramble for {A}. {B} comes out on top." },
-    { "id": "mo-sc-f-3", "on": "moment", "when": { "momentKind": { "eq": "scramble" }, "outcome": { "eq": "fail" } }, "voice": "pbp", "cooldown": "fight", "text": "{A} gambles on the scramble and it does not pay." },
-    { "id": "mo-sc-f-4", "on": "moment", "when": { "momentKind": { "eq": "scramble" }, "outcome": { "eq": "fail" } }, "voice": "colour", "cooldown": "fight", "text": "He reached when he should have framed. {B} took that position for free." },
-    { "id": "mo-se-s-1", "on": "moment", "when": { "momentKind": { "eq": "submissionEscape" }, "outcome": { "eq": "success" } }, "voice": "pbp", "cooldown": "fight", "text": "{A} defends it and works his way back out." },
-    { "id": "mo-se-s-2", "on": "moment", "when": { "momentKind": { "eq": "submissionEscape" }, "outcome": { "eq": "success" } }, "voice": "pbp", "cooldown": "fight", "text": "Good escape from {A}. He is out of danger." },
-    { "id": "mo-se-s-3", "on": "moment", "when": { "momentKind": { "eq": "submissionEscape" }, "outcome": { "eq": "success" } }, "voice": "colour", "cooldown": "fight", "text": "Hand-fighting, hips out, no panic at all. That is how it is taught." },
-    { "id": "mo-se-f-1", "on": "moment", "when": { "momentKind": { "eq": "submissionEscape" }, "outcome": { "eq": "fail" } }, "voice": "pbp", "cooldown": "fight", "text": "{A} cannot get out of it. {B} keeps the grip." },
-    { "id": "mo-se-f-2", "on": "moment", "when": { "momentKind": { "eq": "submissionEscape" }, "outcome": { "eq": "fail" } }, "voice": "pbp", "cooldown": "fight", "text": "The escape fails and {A} is still in trouble." },
-    { "id": "mo-se-f-3", "on": "moment", "when": { "momentKind": { "eq": "submissionEscape" }, "outcome": { "eq": "fail" } }, "voice": "colour", "cooldown": "fight", "text": "He tried to rip his way free. That is how arms get broken." },
-    { "id": "mo-fs-s-1", "on": "moment", "when": { "momentKind": { "eq": "finishingSequence" }, "outcome": { "eq": "success" } }, "voice": "pbp", "cooldown": "fight", "text": "{A} pours it on and {B} is in serious trouble." },
-    { "id": "mo-fs-s-2", "on": "moment", "when": { "momentKind": { "eq": "finishingSequence" }, "outcome": { "eq": "success" } }, "voice": "pbp", "cooldown": "fight", "text": "{A} sees the opening and goes after it hard." },
-    { "id": "mo-fs-s-3", "on": "moment", "when": { "momentKind": { "eq": "finishingSequence" }, "outcome": { "eq": "success" } }, "voice": "colour", "cooldown": "fight", "text": "He recognised the moment. Most people freeze there and talk about it after." },
-    { "id": "mo-fs-f-1", "on": "moment", "when": { "momentKind": { "eq": "finishingSequence" }, "outcome": { "eq": "fail" } }, "voice": "pbp", "cooldown": "fight", "text": "{A} goes for it and {B} survives the storm." },
-    { "id": "mo-fs-f-2", "on": "moment", "when": { "momentKind": { "eq": "finishingSequence" }, "outcome": { "eq": "fail" } }, "voice": "pbp", "cooldown": "fight", "text": "{A} empties the tank and comes up short." },
-    { "id": "mo-fs-f-3", "on": "moment", "when": { "momentKind": { "eq": "finishingSequence" }, "outcome": { "eq": "fail" } }, "voice": "colour", "cooldown": "fight", "text": "He spent everything on that and it did not land. Now he lives with it." }
+    { "id": "rk-14", "on": "rocked", "voice": "colour", "cooldown": "fight", "text": "{X} has to hold on and clear his head. Nothing else matters right now." }
   ]
 }

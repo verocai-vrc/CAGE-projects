@@ -70,7 +70,6 @@ describe('ids the engine and content can emit', () => {
     ['stances', 'content.stance.', ['orthodox', 'southpaw']],
     ['corner tactics', 'fight.tactic.', ['pressPace', 'shootTakedowns', 'protectLead', 'headhunt', 'balanced']],
     ['positions', 'fight.position.', ['standing', 'clinch', 'topControl', 'bottomControl']],
-    ['moment kinds', 'fight.moment.', ['scramble', 'submissionEscape', 'finishingSequence']],
   ])('has text for every one of the %s', (_name, prefix, ids) => {
     for (const id of ids) expect(hasMessage(`${prefix}${id}`), `${prefix}${id}`).toBe(true);
   });

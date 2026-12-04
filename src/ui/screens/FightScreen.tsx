@@ -12,7 +12,7 @@
 //
 //   career.seed        + activeBout.index  ->  the opponent, and the bout seed
 //   activeBout.tactics                     ->  the corner calls already made
-//   activeBout.momentOverrides             ->  the moments already played
+//   activeBout.prompts                     ->  the prompts already answered
 //   activeBout.roundsRevealed              ->  where a reload resumes
 //
 // The first two of those are re-DERIVED rather than stored (career/bout.ts),
@@ -24,8 +24,7 @@ import type {
   Fighter,
   FightEvent,
   FightResult,
-  MomentOverrides,
-  MomentPerformance,
+  PromptInputs,
   TacticId,
   WeightClass,
 } from '../../engine/types';
@@ -52,7 +51,6 @@ import { StatRadar } from '../components/StatRadar';
 import { TaleOfTheTape } from '../components/TaleOfTheTape';
 import { Scorecard } from '../components/Scorecard';
 import { CornerChoice } from '../components/CornerChoice';
-import { MomentBar } from '../components/MomentBar';
 import { Screen } from '../components/Screen';
 import { Walkout, prefersReducedMotion } from '../components/Walkout';
 import { cornerAdvice, type CornerSituation } from '../../narration/corner';
@@ -136,11 +134,13 @@ function opponentFor(
 // hit rates shifts the stream from that point on. Only ever extend `tactics` at
 // rounds that have not been revealed yet.
 //
-// Player moments (Loop 2.4) ride the same re-simulate mechanism: the engine
-// resolves every moment itself (that IS the auto-resolve path), and playing one
-// by hand adds a MomentOverrides entry and re-runs. RNG consumption per moment
-// is constant, so an override changes the outcome without moving any later
-// moment to a different exchange.
+// Prompts (Loop 9.7) ride the same re-simulate mechanism: the engine resolves
+// every prompt itself, and an unanswered one plays the game plan's default
+// action at performance 0 (that IS the auto-resolve path). Answering one by
+// hand adds a PromptInputs entry and re-runs; an input never changes anything
+// before its own prompt, so the revealed prefix stays put. Until the prompt
+// panel lands (Loop 9.14) every prompt auto-resolves and playback runs through
+// prompt beats without pausing.
 
 /** The headline of the result plate: who won and how, or that nobody did. */
 function resultTitle(result: FightResult, a: Fighter, b: Fighter): string {
@@ -340,7 +340,7 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
     [career],
   );
   // The walkout (§15.7) plays once per mount of this screen — i.e. once per
-  // fight — never re-triggered by the corner-call/moment re-simulations
+  // fight — never re-triggered by the corner-call/prompt re-simulations
   // below, which only ever touch `result`. Skips itself immediately under
   // prefers-reduced-motion (Walkout.tsx), so the initial value already
   // matches "does not play at all" rather than "plays instantly".
@@ -406,39 +406,45 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
 
   // Loop 9.12 (ActiveBout v11) will carry the tier on the bout itself. Until
   // then it is the accepted offer's tier, re-derived the way the slate did.
-  const boutRounds = useMemo(
-    () => roundsFor(tierFor(slateRankings(career.ranking)[bout.slot] ?? null, career.hype)),
+  const boutTier = useMemo(
+    () => tierFor(slateRankings(career.ranking)[bout.slot] ?? null, career.hype),
     [career.ranking, career.hype, bout.slot],
   );
+  const boutRounds = roundsFor(boutTier);
 
   // Player input, held here AND written back to the save (§16.2). Local state is
   // what the screen reads; the store copy is what a reload resumes from.
   const [tactics, setTactics] = useState<Record<number, TacticId>>(() => ({ ...bout.tactics }));
-  const [momentOverrides, setMomentOverrides] = useState<MomentOverrides>(() => ({ ...bout.momentOverrides }));
+  // Answered prompts. Nothing writes them until the prompt panel (Loop 9.14);
+  // they are carried so a save's answers replay exactly.
+  const [prompts] = useState<PromptInputs>(() => ({ ...bout.prompts }));
 
   const simulate = useMemo(
-    () => (rounds: Record<number, TacticId>, overrides: MomentOverrides) =>
+    () => (rounds: Record<number, TacticId>, answers: PromptInputs) =>
       runBout({
         careerSeed: career.seed,
         index: bout.index,
         player: fighterA,
         opponent: fighterB,
         cutQuality,
+        tier: boutTier,
+        // The archetype's default plan until the plan picker (Loop 9.14).
+        plans: {},
         tactics: rounds,
-        momentOverrides: overrides,
+        prompts: answers,
       }),
-    [career.seed, bout.index, fighterA, fighterB, cutQuality],
+    [career.seed, bout.index, fighterA, fighterB, cutQuality, boutTier],
   );
 
   const boutSeed = useMemo(
-    () => simulate(tactics, momentOverrides).seed,
+    () => simulate(tactics, prompts).seed,
     // The seed does not depend on the inputs, only on the career and the index —
     // which is the whole point of it. Computed through `simulate` so there is
     // one definition of it rather than two.
     [simulate],
   );
 
-  const [result, setResult] = useState<FightResult>(() => simulate(tactics, momentOverrides).result);
+  const [result, setResult] = useState<FightResult>(() => simulate(tactics, prompts).result);
   // §16.6: playback is re-paced from events to BEATS. This is the cursor, and
   // the event cursor below is derived from it — never the other way round, so
   // "all events belonging to a beat reveal together" holds by construction
@@ -449,9 +455,6 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
   // it after a corner-call re-simulation would drag playback backwards.
   const resumedRef = useRef(false);
   const [playing, setPlaying] = useState(true);
-  // Moment indices the player has already answered (played or auto-resolved),
-  // so a resolved moment doesn't re-prompt when playback continues past it.
-  const [handledMoments, setHandledMoments] = useState<Record<number, true>>({});
 
   const frameRef = useRef<number | null>(null);
   const lastTsRef = useRef<number | null>(null);
@@ -479,40 +482,15 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
   }, [beats, narrationPool, boutSeed, fighterA, fighterB, gymName, career.coach]);
 
   // §16.2's resume. Everything in a round the player already watched is behind
-  // them: the beats, and the moments inside them — a moment re-prompted after a
-  // reload would let them replay a decision the log has already resolved.
+  // them. (Resuming at the last answered prompt is Loop 9.12's.)
   useEffect(() => {
     if (resumedRef.current) return;
     resumedRef.current = true;
     if (bout.roundsRevealed === 0) return;
-    const upTo = beats.filter((beat) => beat.round <= bout.roundsRevealed).length;
-    setRevealedBeats(upTo);
-    const handled: Record<number, true> = {};
-    for (const beat of beats.slice(0, upTo)) {
-      const event = result.events[beat.throughEvent];
-      if (event?.t === 'playerMoment') handled[event.index] = true;
-    }
-    setHandledMoments(handled);
-  }, [beats, bout.roundsRevealed, result]);
+    setRevealedBeats(beats.filter((beat) => beat.round <= bout.roundsRevealed).length);
+  }, [beats, bout.roundsRevealed]);
 
   const done = revealedBeats >= beats.length;
-
-  // The next BEAT to be revealed, if it is an unhandled player moment (§7).
-  // Offered before it is revealed, since the outcome decides what follows it in
-  // the log — the player is choosing, not reading back a result.
-  //
-  // Keyed off the beat rather than off the event cursor, because the cursor now
-  // moves a beat at a time: a moment beat's `throughEvent` IS its playerMoment
-  // event, and `moment` is mandatory so the budget can never drop one. Every
-  // moment therefore still gets its prompt (tests/playback.spec.ts).
-  const pendingMoment = useMemo(() => {
-    const next = beats[revealedBeats];
-    if (next?.kind !== 'moment') return null;
-    const event = result.events[next.throughEvent];
-    if (event?.t !== 'playerMoment') return null;
-    if (handledMoments[event.index]) return null;
-    return { event, at: next.throughEvent };
-  }, [beats, revealedBeats, result, handledMoments]);
 
   /**
    * The event cursor, derived: everything up to and including the last revealed
@@ -524,16 +502,9 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
    */
   const revealCount = done
     ? result.events.length
-    : // A moment is answered BEFORE its own event is revealed, but everything up
-      // to it should already be on screen: the player decides against the state
-      // the fight is actually in, not the state it was in at the last narrated
-      // beat. Still monotonic — the moment's event index is always past the
-      // previous beat's last one.
-      pendingMoment !== null
-      ? pendingMoment.at
-      : revealedBeats === 0
-        ? 0
-        : beats[revealedBeats - 1].throughEvent + 1;
+    : revealedBeats === 0
+      ? 0
+      : beats[revealedBeats - 1].throughEvent + 1;
 
   /**
    * The last round the player has watched to its end, written back to the save.
@@ -557,7 +528,7 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
     if (
       roundsRevealed === bout.roundsRevealed &&
       shallowEqual(tactics, bout.tactics) &&
-      shallowEqual(momentOverrides, bout.momentOverrides)
+      shallowEqual(prompts, bout.prompts)
     ) {
       return;
     }
@@ -565,9 +536,9 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
       // `slot` carried through: it identifies WHICH offer was accepted, and
       // dropping it here would re-derive a different opponent on the next
       // render — the fight would change faces mid-bout.
-      activeBout: { index: bout.index, slot: bout.slot, tactics, momentOverrides, roundsRevealed },
+      activeBout: { index: bout.index, slot: bout.slot, tactics, prompts, roundsRevealed },
     });
-  }, [roundsRevealed, tactics, momentOverrides, bout, updateCareer]);
+  }, [roundsRevealed, tactics, prompts, bout, updateCareer]);
 
   const feedLines: FeedLine[] = useMemo(
     () =>
@@ -600,7 +571,7 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
   const pillarsB = useMemo(() => computePillars(fighterB.attributes), []);
 
   // §16.7's prompt. Keyed off the round rather than off the result, so a
-  // re-simulation triggered by an earlier corner call or a played moment cannot
+  // re-simulation triggered by an earlier corner call or an answered prompt cannot
   // change what the coach is saying about the round now being called — the
   // stream is derived from `boutSeed:corner:round` inside cornerAdvice.
   const advice = useMemo(() => {
@@ -624,31 +595,12 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
     // Same seed + an unchanged tactics prefix reproduces the already-revealed
     // events byte-for-byte — safe to swap the result out from under an
     // in-progress reveal without rewinding what is on screen.
-    setResult(simulate(nextTactics, momentOverrides).result);
+    setResult(simulate(nextTactics, prompts).result);
   }
 
-  // A played moment contributes a performance (-1..+1) that tilts the
-  // engine's roll for it, and the fight is re-simulated. Auto-resolve passes
-  // performance 0 — identical to the unaided roll already in `result` — so
-  // it needs no re-simulation at all (§7's "fair to skip").
-  function resolveMoment(index: number, performance: MomentPerformance, played: boolean) {
-    setHandledMoments((handled) => ({ ...handled, [index]: true }));
-    if (!played || performance === 0) return;
-
-    const nextOverrides: MomentOverrides = { ...momentOverrides, [index]: performance };
-    setMomentOverrides(nextOverrides);
-    setResult(simulate(tactics, nextOverrides).result);
-  }
-
-  // Accepts the engine's outcome for every remaining moment and reveals the
-  // rest of the fight. No override is recorded, so `result` already reflects
-  // exactly these outcomes — nothing to re-simulate.
+  // Every prompt auto-resolves until the prompt panel (Loop 9.14), so the
+  // result already holds every outcome — nothing to record or re-simulate.
   function skipToEnd() {
-    const handled: Record<number, true> = { ...handledMoments };
-    for (const event of result.events) {
-      if (event.t === 'playerMoment') handled[event.index] = true;
-    }
-    setHandledMoments(handled);
     // §16.6: "Skip to end reveals the remainder without narrating it." The feed
     // is a window on the last three lines, so revealing every beat at once
     // leaves the closing lines on it and skips the rest — which is the same
@@ -700,7 +652,7 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
 
   /** One beat forward, honouring the two things that must interrupt playback. */
   function advanceOneBeat() {
-    if (done || pendingCornerRound !== null || pendingMoment !== null) return;
+    if (done || pendingCornerRound !== null) return;
     setRevealedBeats((count) => Math.min(beats.length, count + 1));
   }
 
@@ -711,7 +663,7 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
   const currentInterval = beatIntervalFor(feedLines[feedLines.length - 1]?.text) * speedFactor;
 
   useEffect(() => {
-    if (showWalkout || !playing || done || pendingCornerRound !== null || pendingMoment !== null) return;
+    if (showWalkout || !playing || done || pendingCornerRound !== null) return;
     // Beats have no lines yet, so they would have no durations either. §16.6's
     // load "completes before the walkout" in the normal case; this is what makes
     // that true rather than merely likely.
@@ -738,12 +690,12 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
       frameRef.current = null;
       lastTsRef.current = null;
     };
-  }, [showWalkout, playing, done, pendingCornerRound, pendingMoment, currentInterval, beats.length, narrationState]);
+  }, [showWalkout, playing, done, pendingCornerRound, currentInterval, beats.length, narrationState]);
 
   // §16.6: "By keyboard: space toggles, -> advances one beat."
   //
   // Both are skipped when the focus is on a control, because space activates a
-  // button and the corner prompt and the moment bar are both operated that way.
+  // button and the corner prompt is operated that way.
   // The M6 gate's "full career by keyboard alone" runs through this screen.
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -825,13 +777,13 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
         <Button
           variant="primary"
           onClick={() => setPlaying((p) => !p)}
-          disabled={done || pendingCornerRound !== null || pendingMoment !== null}
+          disabled={done || pendingCornerRound !== null}
         >
           {done ? t('fight.finished') : playing ? t('fight.pause') : t('fight.play')}
         </Button>
-        {/* Skipping to the end auto-resolves every remaining moment: the
-            result already holds the engine's own outcomes for any moment
-            without an override, so this is the §7 skip path applied wholesale. */}
+        {/* Skipping to the end auto-resolves every remaining prompt: the
+            result already holds the engine's own outcome for any prompt
+            without an input, so this is the auto path applied wholesale. */}
         <Button variant="ghost" onClick={skipToEnd} disabled={done}>
           {t('fight.skip')}
         </Button>
@@ -844,14 +796,6 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
           advice={advice}
           coachName={career.coach?.name}
           onChoose={chooseCornerTactic}
-        />
-      )}
-
-      {pendingMoment !== null && (
-        <MomentBar
-          kind={pendingMoment.event.kind}
-          seed={`${boutSeed}:moment:${pendingMoment.event.index}`}
-          onResolve={(performance, played) => resolveMoment(pendingMoment.event.index, performance, played)}
         />
       )}
 

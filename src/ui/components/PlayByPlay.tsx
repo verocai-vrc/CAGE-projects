@@ -11,16 +11,10 @@
 // string so the actor's name can carry its own span.
 
 import { useEffect, useRef } from 'preact/hooks';
-import type { FightEvent, MomentKind, PositionState } from '../../engine/types';
+import type { FightEvent, PositionState } from '../../engine/types';
 import { formatDecimal, t, tOr, type MessageKey } from '../../i18n';
 import { methodName } from '../../i18n/content';
 import styles from './PlayByPlay.module.css';
-
-const MOMENT_LABEL: Record<MomentKind, MessageKey> = {
-  scramble: 'fight.moment.scramble',
-  submissionEscape: 'fight.moment.submissionEscape',
-  finishingSequence: 'fight.moment.finishingSequence',
-};
 
 const POSITION_LABEL: Record<PositionState, MessageKey> = {
   standing: 'fight.position.standing',
@@ -85,12 +79,15 @@ function describeEvent(event: FightEvent, name: (id: string) => string): EventLi
         event.winner === 'even' ? 'fight.log.check.even' : event.winner === 'a' ? 'fight.log.check.a' : 'fight.log.check.b',
         { round: event.round, check: event.check },
       );
-    case 'playerMoment':
-      // 'auto' marks a moment the engine resolved (skipped or auto-resolved);
-      // 'played' marks one the player took by hand.
-      return say('fight.log.moment', {
+    case 'gamePlan':
+      return say('fight.log.gamePlan', { round: event.round });
+    case 'prompt':
+      // 'auto' marks a prompt the plan answered; 'played' one the player took
+      // by hand. Situation and action labels arrive with the prompt panel's
+      // catalogue (Loop 9.14); until then the tape records the decision and
+      // how it went.
+      return say('fight.log.prompt', {
         round: event.round,
-        label: t(MOMENT_LABEL[event.kind]),
         verdict: t(event.outcome === 'success' ? 'fight.log.won' : 'fight.log.lost'),
         how: t(event.played ? 'fight.log.played' : 'fight.log.auto'),
       });

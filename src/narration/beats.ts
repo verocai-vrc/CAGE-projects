@@ -157,14 +157,19 @@ export interface Beat {
  * remaining slots on a salience score."
  */
 export const MANDATORY_KINDS: readonly BeatKind[] = Object.freeze([
-  'open', 'corner', 'moment', 'rocked', 'roundEnd', 'finish', 'decision',
+  'open', 'corner', 'rocked', 'roundEnd', 'finish', 'decision',
+  // Loop 9.7. A prompt pauses playback on its setup beat, so neither half may
+  // ever be budgeted away (the same reason `moment` was mandatory before it).
+  'plan', 'promptSetup', 'promptOutcome',
 ]);
 
 /** §16.6's base salience table. `exchange` is scored by formula instead. */
 const BASE_SALIENCE: Readonly<Record<BeatKind, number>> = Object.freeze({
   rocked: 90,
   submission: 70,
-  moment: 60,
+  promptSetup: 60,
+  promptOutcome: 60,
+  plan: 55,
   corner: 50,
   takedown: 45,
   stuffed: 35,
@@ -441,9 +446,23 @@ export function extractBeats(result: FightResult): Beat[] {
         });
         break;
 
-      case 'playerMoment':
-        push('moment', round, i, {
-          momentKind: event.kind,
+      case 'gamePlan':
+        push('plan', round, i, { planId: event.planId });
+        break;
+
+      case 'prompt':
+        // Two beats for one event. The setup closes on the event BEFORE the
+        // prompt (push's clamp keeps it monotonic when the prompt is the first
+        // event after the previous beat), so revealing it shows the fight up to
+        // the decision and not the decision itself; the outcome closes on the
+        // prompt event, and the consequences (a takedown, a submission) belong
+        // to the beats after it. Facts are the minimum the fallback pool needs;
+        // Loop 9.15 adds the rest with the pt-BR pool.
+        push('promptSetup', round, i - 1, { situation: event.situation, index: event.index });
+        push('promptOutcome', round, i, {
+          situation: event.situation,
+          action: event.action,
+          opponentAction: event.opponentAction,
           outcome: event.outcome,
           played: event.played,
         });

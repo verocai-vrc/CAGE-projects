@@ -77,8 +77,10 @@ describe('the line schema (§16.6)', () => {
     expect(NarrationLineSchema.safeParse(validLine({ priority: -1 })).success).toBe(false);
   });
 
-  it('covers all thirteen beat kinds and nothing else', () => {
-    expect(BEAT_KINDS).toHaveLength(13);
+  it('covers all fifteen beat kinds and nothing else', () => {
+    // Thirteen until Loop 9.7, which retired `moment` and added `plan`,
+    // `promptSetup` and `promptOutcome`.
+    expect(BEAT_KINDS).toHaveLength(15);
     for (const kind of BEAT_KINDS) {
       expect(NarrationLineSchema.safeParse(validLine({ on: kind })).success, kind).toBe(true);
     }

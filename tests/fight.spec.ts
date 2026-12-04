@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { simulateFight } from '../src/engine/fight';
 import { mulberry32 } from '../src/engine/rng';
-import type { Fighter, Tactics } from '../src/engine/types';
+import type { Fighter, FightOptions, Tactics } from '../src/engine/types';
 import { FightResultSchema, FightSummarySchema } from '../src/state/schema';
 import { archetypes, balance } from '../src/content';
 
@@ -50,6 +50,26 @@ describe('simulateFight determinism (DESIGN.md Appendix B — keep this test per
     const resultA = simulateFight(fighterA, fighterB, tactics, mulberry32(55));
     const resultB = simulateFight(fighterA, fighterB, tactics, mulberry32(55));
     expect(resultA).toEqual(resultB);
+  });
+});
+
+describe('determinism with prompts (Loop 9.7)', () => {
+  it('is deterministic with a tier, game plans and recorded prompt answers', () => {
+    const options: FightOptions = {
+      tier: 'title',
+      plans: { [fighterA.id]: { 1: 'counter', 3: 'pressure' }, [fighterB.id]: { 1: 'distance' } },
+      prompts: { 0: { action: 'pressure', performance: 0.8 }, 2: { action: 'cover', performance: -0.3 } },
+    };
+    const resultA = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(808), options);
+    const resultB = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(808), options);
+    expect(resultA).toEqual(resultB);
+    expect(resultA.events.some((event) => event.t === 'prompt')).toBe(true);
+  });
+
+  it('every prompt event validates against FightResultSchema', () => {
+    const result = simulateFight(fighterA, fighterB, emptyTactics, mulberry32(808), { tier: 'title' });
+    expect(FightResultSchema.safeParse(result).success).toBe(true);
+    expect(result.events[0]).toMatchObject({ t: 'gamePlan', round: 1, who: fighterA.id });
   });
 });
 

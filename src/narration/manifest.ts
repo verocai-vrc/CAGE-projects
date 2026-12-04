@@ -47,8 +47,10 @@ export function eventVariant(event: VariantSource): string {
       return `submissionAttempt:escaped=${event.escaped}`;
     case 'cornerCall':
       return 'cornerCall';
-    case 'playerMoment':
-      return `playerMoment:${event.kind}:${event.outcome}:${event.played ? 'played' : 'auto'}`;
+    case 'gamePlan':
+      return 'gamePlan';
+    case 'prompt':
+      return `prompt:${event.situation}:${event.outcome}:${event.played ? 'played' : 'auto'}`;
     case 'roundEnd':
       return 'roundEnd';
     case 'checkEnd':
@@ -79,9 +81,11 @@ export function eventVariant(event: VariantSource): string {
  *   measurement. §16.6a settles how they narrate: they fold into the beat kinds
  *   that already exist, so they add manifest entries but no `BeatKind`.
  *
- *   `playerMoment:*:*:played` — §16.1's list names these, but they only appear
- *   when moment overrides are supplied. The reachability test supplies them, per
- *   §16.6's "with corner tactics supplied".
+ *   `gamePlan` and `prompt:<situation>:<outcome>:<played|auto>` — Loop 9.7's
+ *   prompts, which replaced `playerMoment:*`. All forty prompt variants are
+ *   reachable: the `:played` half only appears when inputs are supplied, so the
+ *   reachability test plays every prompt in half its sample, per §16.6's "with
+ *   corner tactics supplied".
  */
 export const REACHABLE_EVENT_VARIANTS: readonly string[] = Object.freeze([
   'checkEnd:winner=a',
@@ -91,21 +95,50 @@ export const REACHABLE_EVENT_VARIANTS: readonly string[] = Object.freeze([
   'finish:KO',
   'finish:SUB',
   'finish:TKO',
+  'gamePlan',
   'knockdown',
-  'playerMoment:finishingSequence:fail:auto',
-  'playerMoment:finishingSequence:fail:played',
-  'playerMoment:finishingSequence:success:auto',
-  'playerMoment:finishingSequence:success:played',
-  'playerMoment:scramble:fail:auto',
-  'playerMoment:scramble:fail:played',
-  'playerMoment:scramble:success:auto',
-  'playerMoment:scramble:success:played',
-  'playerMoment:submissionEscape:fail:auto',
-  'playerMoment:submissionEscape:fail:played',
-  'playerMoment:submissionEscape:success:auto',
-  'playerMoment:submissionEscape:success:played',
   'position:standing',
   'position:topControl',
+  'prompt:feetDefence:fail:auto',
+  'prompt:feetDefence:fail:played',
+  'prompt:feetDefence:success:auto',
+  'prompt:feetDefence:success:played',
+  'prompt:feetOffence:fail:auto',
+  'prompt:feetOffence:fail:played',
+  'prompt:feetOffence:success:auto',
+  'prompt:feetOffence:success:played',
+  'prompt:groundBottom:fail:auto',
+  'prompt:groundBottom:fail:played',
+  'prompt:groundBottom:success:auto',
+  'prompt:groundBottom:success:played',
+  'prompt:groundTop:fail:auto',
+  'prompt:groundTop:fail:played',
+  'prompt:groundTop:success:auto',
+  'prompt:groundTop:success:played',
+  'prompt:hurtThem:fail:auto',
+  'prompt:hurtThem:fail:played',
+  'prompt:hurtThem:success:auto',
+  'prompt:hurtThem:success:played',
+  'prompt:hurtYou:fail:auto',
+  'prompt:hurtYou:fail:played',
+  'prompt:hurtYou:success:auto',
+  'prompt:hurtYou:success:played',
+  'prompt:subTheirs:fail:auto',
+  'prompt:subTheirs:fail:played',
+  'prompt:subTheirs:success:auto',
+  'prompt:subTheirs:success:played',
+  'prompt:subYours:fail:auto',
+  'prompt:subYours:fail:played',
+  'prompt:subYours:success:auto',
+  'prompt:subYours:success:played',
+  'prompt:takedownTheirs:fail:auto',
+  'prompt:takedownTheirs:fail:played',
+  'prompt:takedownTheirs:success:auto',
+  'prompt:takedownTheirs:success:played',
+  'prompt:takedownYours:fail:auto',
+  'prompt:takedownYours:fail:played',
+  'prompt:takedownYours:success:auto',
+  'prompt:takedownYours:success:played',
   'roundEnd',
   'strike:groundStrike:landed=true',
   'strike:strike:landed=true',

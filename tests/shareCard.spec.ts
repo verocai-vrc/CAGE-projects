@@ -231,7 +231,7 @@ describe('the daily run card is reproducible', () => {
         const { result } = runBout({
           careerSeed: career.seed, index, player, opponent,
           cutQuality: classifyCut(career.weightCutProgress, balance),
-          tactics: {}, momentOverrides: {},
+          tier: 'main', plans: {}, tactics: {}, prompts: {},
         });
         const filed = withLedger(result, { opponent, headline: 'Filed.' });
         const offer = offerQuality(

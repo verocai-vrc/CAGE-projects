@@ -25,7 +25,8 @@
 import { describe, expect, it } from 'vitest';
 import { simulateFight } from '../src/engine/fight';
 import { mulberry32 } from '../src/engine/rng';
-import type { Fighter, FightResult, MomentOverrides, TacticId, Tactics } from '../src/engine/types';
+import type { Fighter, FightResult, PromptInputs, TacticId, Tactics } from '../src/engine/types';
+import { answerPrompts, firstFourPlayed } from './support/prompts';
 import { archetypes } from '../src/content';
 import { loadNarration } from '../src/content/narration';
 import { extractBeats } from '../src/narration/beats';
@@ -81,8 +82,9 @@ function bout(n: number): FightResult {
     a: { cutQuality: 'clean', rounds },
     b: { cutQuality: 'clean', rounds: { ...rounds } },
   };
-  const moments: MomentOverrides = n % 2 === 0 ? {} : { 0: 0.9, 1: -0.9, 2: 0.5, 3: -0.5 };
-  return simulateFight(a, b, tactics, mulberry32(n), { momentOverrides: moments });
+  // Half the sample auto-resolves every prompt; the other half answers the first four.
+  const simulate = (prompts: PromptInputs) => simulateFight(a, b, tactics, mulberry32(n), { prompts });
+  return n % 2 === 0 ? simulate({}) : answerPrompts(simulate, firstFourPlayed);
 }
 
 const SAMPLE = 400;
@@ -115,12 +117,25 @@ const narrated = Array.from({ length: SAMPLE }, (_, n) => {
   return { beats, lines, facts };
 });
 
+/**
+ * Loop 9.7's three beat kinds, which narrate from the unconditional fallback
+ * alone until Loop 9.15 writes their pt-BR pool. They are mandatory and fire
+ * ~13 times a bout, so "no line repeats", "leans on the authored pools" and the
+ * colour share are measured over the other kinds until then — the same scoping
+ * 7.13 used while the frame pools were still missing. Loop 9.15 removes it.
+ */
+const PENDING_POOL_KINDS: readonly BeatKind[] = ['plan', 'promptSetup', 'promptOutcome'];
+
+/** A bout's lines, minus those on the kinds whose pools are still to come. */
+function authoredKindLines({ beats, lines }: (typeof narrated)[number]) {
+  return lines.filter((line) => !PENDING_POOL_KINDS.includes(beats[line.beatIndex].kind));
+}
+
 // --- §16.6's coverage matrix -------------------------------------------------
 
 /** The eight kinds Loop 7.13 authors, with §16.6's floors. */
 const ACTION_FLOORS: Partial<Record<BeatKind, number>> = {
   exchange: 40,
-  moment: 18,
   takedown: 14,
   stuffed: 12,
   rocked: 12,
@@ -160,19 +175,6 @@ describe("§16.6's coverage matrix — action beats (Loop 7.13)", () => {
     for (const line of linesOn('exchange').filter((line) => !line.id.startsWith('fallback-'))) {
       const clause = line.when?.ground;
       expect(clause, `exchange line '${line.id}' does not say whether it is a ground line`).toBeDefined();
-    }
-  });
-
-  it('moment carries at least 3 lines per kind x outcome', () => {
-    for (const momentKind of ['scramble', 'submissionEscape', 'finishingSequence']) {
-      for (const outcome of ['success', 'fail']) {
-        const lines = linesOn('moment').filter(
-          (line) =>
-            line.when?.momentKind && 'eq' in line.when.momentKind && line.when.momentKind.eq === momentKind &&
-            line.when?.outcome && 'eq' in line.when.outcome && line.when.outcome.eq === outcome,
-        );
-        expect(lines.length, `moment/${momentKind}/${outcome} has ${lines.length}`).toBeGreaterThanOrEqual(3);
-      }
     }
   });
 
@@ -414,7 +416,7 @@ describe('the two voices (§16.6)', () => {
     // hard rules (never consecutive, never opening a finish) and leaves the rate
     // to pool composition, so the rate is measured here rather than asserted
     // there. Loop 7.14 raises this as the frame pools land.
-    const all = narrated.flatMap(({ lines }) => lines);
+    const all = narrated.flatMap(authoredKindLines);
     const share = all.filter((line) => line.voice === 'colour').length / all.length;
     expect(share, `colour share was ${(share * 100).toFixed(1)}%`).toBeGreaterThan(0.15);
     // The ceiling matters as much as the floor: colour is the second voice, not
@@ -437,7 +439,8 @@ describe('what a bout sounds like', () => {
     // narrated from the unconditional fallback, which is by definition allowed
     // to repeat. 7.14 landed those pools, so the scoping is gone and this now
     // covers every line a bout can fire.
-    for (const [n, { lines }] of narrated.entries()) {
+    for (const [n, entry] of narrated.entries()) {
+      const lines = authoredKindLines(entry);
       const seen = new Set<string>();
       for (const line of lines) {
         expect(seen.has(line.lineId), `bout ${n} repeated line '${line.lineId}'`).toBe(false);
@@ -462,7 +465,7 @@ describe('what a bout sounds like', () => {
     // they are carrying real load, a predicate somewhere is over-narrow. 7.13
     // scoped this to the action kinds; with 7.14's frame and corner pools in,
     // it measures the whole bout.
-    const all = narrated.flatMap(({ lines }) => lines);
+    const all = narrated.flatMap(authoredKindLines);
     const fallbacks = all.filter((line) => line.lineId.startsWith('fallback-'));
     expect(
       fallbacks.length / all.length,

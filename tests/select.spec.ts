@@ -8,7 +8,8 @@
 import { describe, expect, it } from 'vitest';
 import { simulateFight } from '../src/engine/fight';
 import { mulberry32 } from '../src/engine/rng';
-import type { Fighter, FightResult, MomentOverrides, TacticId, Tactics } from '../src/engine/types';
+import type { Fighter, FightResult, PromptInputs, TacticId, Tactics } from '../src/engine/types';
+import { answerPrompts, firstFourPlayed } from './support/prompts';
 import { archetypes } from '../src/content';
 import { loadNarration } from '../src/content/narration';
 import { extractBeats, type Beat } from '../src/narration/beats';
@@ -55,8 +56,9 @@ function bout(n: number, cornerCallFrom?: { round: number; tactic: TacticId }): 
     a: { cutQuality: 'clean', rounds },
     b: { cutQuality: 'clean', rounds: { ...rounds } },
   };
-  const moments: MomentOverrides = n % 2 === 0 ? {} : { 0: 0.9, 1: -0.9, 2: 0.5, 3: -0.5 };
-  return simulateFight(a, b, tactics, mulberry32(n), { momentOverrides: moments });
+  // Half the sample auto-resolves every prompt; the other half answers the first four.
+  const simulate = (prompts: PromptInputs) => simulateFight(a, b, tactics, mulberry32(n), { prompts });
+  return n % 2 === 0 ? simulate({}) : answerPrompts(simulate, firstFourPlayed);
 }
 
 const pool: readonly NarrationLine[] = await loadNarration();
@@ -184,7 +186,9 @@ describe('the selector is total (§16.6)', () => {
     // action pools it has to be done deliberately, or this stops testing the
     // relaxation chain and starts testing the happy path.
     const reduced = pool.filter((line) => line.cooldown === 'none' && line.when === undefined);
-    expect(reduced.length, 'the reduction found no unconditional lines').toBe(BEAT_KINDS.length);
+    // Every kind keeps at least one line; Loop 9.7's three new kinds carry two
+    // unconditional lines each until their pt-BR pools land (Loop 9.15).
+    expect(new Set(reduced.map((line) => line.on)).size, 'the reduction lost a kind').toBe(BEAT_KINDS.length);
 
     let narrated = 0;
     for (let n = 0; n < SAMPLE; n++) {

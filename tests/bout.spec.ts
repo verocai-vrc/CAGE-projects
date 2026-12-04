@@ -27,7 +27,8 @@ import { amateurMoments } from '../src/content';
 import { extractBeats } from '../src/narration/beats';
 import { narrateBeats } from '../src/narration/select';
 import type { CareerState } from '../src/state/store';
-import type { Fighter, MomentOverrides, TacticId } from '../src/engine/types';
+import type { Fighter, PromptInputs, TacticId } from '../src/engine/types';
+import { anotherAction } from './support/prompts';
 
 const pool = await loadNarration();
 
@@ -52,7 +53,7 @@ function fight(
   career: CareerState,
   index: number,
   tactics: Record<number, TacticId> = {},
-  momentOverrides: MomentOverrides = {},
+  prompts: PromptInputs = {},
 ) {
   const player = career.player!;
   const opponent = opponentFor(career, index);
@@ -62,8 +63,10 @@ function fight(
     player,
     opponent,
     cutQuality: classifyCut(career.weightCutProgress, balance),
+    tier: 'main',
+    plans: {},
     tactics,
-    momentOverrides,
+    prompts,
   });
   const beats = extractBeats(result);
   const lines = narrateBeats(beats, pool, {
@@ -197,25 +200,21 @@ describe('a reload mid-bout resumes where it left off (§16.2)', () => {
     if (upTo < beats.length) expect(beats[upTo].round).toBe(roundsRevealed + 1);
   });
 
-  it('a moment inside a resumed round is not offered again', () => {
-    // Otherwise a reload would hand the player a second go at a decision the log
-    // has already resolved.
-    const career = newCareer('RESUMEMOMENT');
-    const { beats, result } = fight(career, 0);
-    const roundsRevealed = 1;
-    const upTo = beats.filter((beat) => beat.round <= roundsRevealed).length;
+  it('answered prompts replay exactly, and only from their own prompt on', () => {
+    // A reload re-simulates with the saved answers; the bout it rebuilds must be
+    // the one the player was watching, and an answer must leave everything
+    // before its prompt alone.
+    const career = newCareer('RESUMEPROMPT');
+    const plain = fight(career, 0);
+    const first = plain.result.events.findIndex((event) => event.t === 'prompt');
+    const prompt = plain.result.events[first];
+    if (prompt.t !== 'prompt') throw new Error('no prompt in the bout');
+    const answers: PromptInputs = { [prompt.index]: { action: anotherAction(prompt.situation, prompt.action), performance: 1 } };
 
-    const handled = new Set<number>();
-    for (const beat of beats.slice(0, upTo)) {
-      const event = result.events[beat.throughEvent];
-      if (event?.t === 'playerMoment') handled.add(event.index);
-    }
-    for (const beat of beats.slice(0, upTo)) {
-      if (beat.kind !== 'moment') continue;
-      const event = result.events[beat.throughEvent];
-      expect(event.t).toBe('playerMoment');
-      if (event.t === 'playerMoment') expect(handled.has(event.index)).toBe(true);
-    }
+    const answered = fight(career, 0, {}, answers);
+    expect(fight(career, 0, {}, answers).result).toEqual(answered.result);
+    expect(answered.result.events.slice(0, first)).toEqual(plain.result.events.slice(0, first));
+    expect(answered.result.events[first]).toMatchObject({ t: 'prompt', index: prompt.index, played: true });
   });
 });
 

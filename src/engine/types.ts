@@ -143,30 +143,17 @@ export type Tactics = Record<string, FighterPlan>;
 
 export type PositionState = 'standing' | 'clinch' | 'topControl' | 'bottomControl';
 
-export type MomentKind = 'scramble' | 'submissionEscape' | 'finishingSequence';
+// Loop 9.7: one recorded answer to a prompt. `performance` is clamped to
+// [-1, 1] by the engine; 0 is exactly the auto-resolve roll.
+export interface PromptInput {
+  action: string;
+  performance: number;
+}
 
-export type MomentOutcome = 'success' | 'fail';
-
-// How well the player executed a moment, -1 (worst) .. +1 (best). The engine
-// converts this into a bounded tilt on the moment's roll — see
-// balance.momentSkillSwing. 0 is neutral, i.e. exactly what the engine would
-// have rolled unaided.
-export type MomentPerformance = number;
-
-// Player-moment inputs (M2, Loop 2.4), keyed by the moment's 0-based index
-// within the fight.
-//
-// simulateFight ALWAYS rolls every moment itself, so the sim owns the
-// probability (§7) and a fight with no input at all is fully playable — that
-// unaided roll is the auto-resolve path. Playing a moment by hand supplies a
-// performance here and the fight is re-simulated; the performance TILTS the
-// roll by at most momentSkillSwing, it does not dictate the result. A player
-// who executes perfectly on a badly-mismatched exchange can still lose.
-//
-// The engine consumes exactly one rng.next() per moment either way, so
-// supplying a performance changes the outcome's odds without shifting the
-// random stream — the same replay property corner calls rely on.
-export type MomentOverrides = Record<number, MomentPerformance>;
+// Side a's recorded answers, keyed by the prompt's 0-based, fight-wide index.
+// An input at prompt k never changes any event before prompt k's own event —
+// the property that lets the fight re-simulate after every answer.
+export type PromptInputs = Record<number, PromptInput>;
 
 // Loop 9.5: a bout's tier sets its round count (balance.tiers).
 export type FightTier = 'prelim' | 'main' | 'title';
@@ -174,7 +161,17 @@ export type FightTier = 'prelim' | 'main' | 'title';
 export interface FightOptions {
   /** Defaults to 'main'. */
   tier?: FightTier;
-  momentOverrides?: MomentOverrides;
+  /** Fighter id -> round -> plan (round 1 = pre-fight). A round without an
+   *  entry keeps the latest earlier plan; no entry at all falls back to
+   *  defaultPlanFor(archetype). */
+  plans?: Record<string, Record<number, GamePlanId>>;
+  /** Side a's recorded answers. */
+  prompts?: PromptInputs;
+  /** Lab hook: answers a prompt that has no recorded input. A null answer (or
+   *  no policy) leaves the plan's default action at performance 0. */
+  policy?: (situation: PromptSituation, defaultAction: string) => PromptInput | null;
+  /** Corner cut work by round; used from Task 9. */
+  cutWork?: Record<number, boolean>;
 }
 
 export type FightEvent =
@@ -184,10 +181,23 @@ export type FightEvent =
   | { t: 'knockdown'; who: string; round: number }
   | { t: 'submissionAttempt'; by: string; escaped: boolean; round: number }
   | { t: 'cornerCall'; round: number; tacticId: string }
-  // index: 0-based position of this moment within the fight — the key a
-  // MomentOverrides entry uses. played: true when the outcome came from the
-  // player rather than the engine's own roll.
-  | { t: 'playerMoment'; round: number; index: number; kind: MomentKind; outcome: MomentOutcome; played: boolean }
+  // Side a's game plan: round 1, and every later round where it changes.
+  | { t: 'gamePlan'; round: number; who: string; planId: GamePlanId }
+  // A decision exchange both corners took part in (Loop 9.7). index: 0-based
+  // and fight-wide — the key a PromptInputs entry uses. action/opponentAction:
+  // side a's and side b's actions. played: true only when a recorded input
+  // existed for this index. self: side a's state at the moment of the prompt.
+  | {
+      t: 'prompt';
+      round: number;
+      index: number;
+      situation: PromptSituation;
+      action: string;
+      opponentAction: string;
+      outcome: 'success' | 'fail';
+      played: boolean;
+      self: { stamina: number; hurt: boolean; cut: number };
+    }
   | { t: 'roundEnd'; round: number; scoreA: number; scoreB: number; staminaA: number; staminaB: number }
   // Emitted every balance.ticksPerCheck ticks (DESIGN.md §6.6a) — a
   // player-legible "what happened this minute" report over the round's

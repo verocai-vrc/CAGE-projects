@@ -65,7 +65,7 @@ export interface PairingOptions {
 
 // Derived off the fight seed rather than the caller's rng so enabling
 // weaknesses cannot shift the fight's own random stream — the same discipline
-// the engine follows for moment overrides.
+// the engine follows for prompt answers.
 function weaknessForSeed(seed: number, side: 0 | 1, enabled: boolean): string | null {
   if (!enabled) return null;
   const rng = mulberry32(seed * 2 + side + 1);
@@ -87,6 +87,9 @@ export function runArchetypePairing(
     const seed = seedOffset + i;
     const a = fighterFromArchetype('lab-a', archetypeAId, weaknessForSeed(seed, 0, withWeaknesses));
     const b = fighterFromArchetype('lab-b', archetypeBId, weaknessForSeed(seed, 1, withWeaknesses));
+    // Loop 9.7: no options, so a main-event bout in which each side fights its
+    // archetype's default game plan and every prompt auto-resolves — the M1
+    // gates' "auto-resolve" condition (spec M9-F).
     const result = simulateFight(a, b, emptyTactics, mulberry32(seed));
     let winner: 'a' | 'b' | 'draw' = 'draw';
     if (result.winnerId === a.id) winner = 'a';

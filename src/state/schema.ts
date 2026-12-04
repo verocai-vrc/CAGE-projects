@@ -61,6 +61,13 @@ export const OriginSchema = z.object({
 
 const FightMethodSchema = z.enum(['KO', 'TKO', 'SUB', 'UD', 'SD', 'MD', 'DRAW']);
 
+export const PromptSituationSchema = z.enum([
+  'feetOffence', 'feetDefence', 'takedownTheirs', 'takedownYours',
+  'groundTop', 'groundBottom', 'subTheirs', 'subYours', 'hurtYou', 'hurtThem',
+]);
+
+export const GamePlanIdSchema = z.enum(['groundEarly', 'distance', 'pressure', 'counter']);
+
 export const FightEventSchema = z.discriminatedUnion('t', [
   z.object({
     t: z.literal('strike'),
@@ -84,13 +91,17 @@ export const FightEventSchema = z.discriminatedUnion('t', [
     round: z.number().int(),
   }),
   z.object({ t: z.literal('cornerCall'), round: z.number().int(), tacticId: z.string() }),
+  z.object({ t: z.literal('gamePlan'), round: z.number().int(), who: z.string(), planId: GamePlanIdSchema }),
   z.object({
-    t: z.literal('playerMoment'),
+    t: z.literal('prompt'),
     round: z.number().int(),
     index: z.number().int().min(0),
-    kind: z.enum(['scramble', 'submissionEscape', 'finishingSequence']),
+    situation: PromptSituationSchema,
+    action: z.string(),
+    opponentAction: z.string(),
     outcome: z.enum(['success', 'fail']),
     played: z.boolean(),
+    self: z.object({ stamina: z.number(), hurt: z.boolean(), cut: z.number().int().min(0) }),
   }),
   z.object({
     t: z.literal('roundEnd'),
@@ -253,7 +264,17 @@ export const CareerStateSchema = z.object({
       // bumping it would discard every one of those careers to fix a bout.
       slot: z.number().int().min(0),
       tactics: z.record(z.coerce.number().int(), TacticIdSchema),
-      momentOverrides: z.record(z.coerce.number().int(), z.number()),
+      // Loop 9.7: side a's recorded prompt answers, keyed by prompt index.
+      // Replaces `momentOverrides`; Loop 9.12 redesigns the whole bout and
+      // bumps SAVE_VERSION. Defaulted so a save written before this loop (which
+      // carries `momentOverrides`, stripped here) still loads, with every
+      // prompt auto-resolved.
+      prompts: z
+        .record(
+          z.coerce.number().int(),
+          z.object({ action: z.string().min(1), performance: z.number().min(-1).max(1) }),
+        )
+        .default({}),
       roundsRevealed: z.number().int().min(0),
     })
     .nullable(),
@@ -347,7 +368,8 @@ export const PredicateSchema = z.record(z.string().min(1), PredicateClauseSchema
 
 export const BeatKindSchema = z.enum([
   'open', 'exchange', 'takedown', 'stuffed', 'ground', 'standup', 'submission',
-  'rocked', 'moment', 'corner', 'roundEnd', 'finish', 'decision',
+  'rocked', 'corner', 'roundEnd', 'finish', 'decision',
+  'plan', 'promptSetup', 'promptOutcome',
 ]);
 
 export const NarrationVoiceSchema = z.enum(['pbp', 'colour']);
@@ -537,12 +559,9 @@ export const BalanceSchema = z.object({
   protectLeadDefenseBonus: z.number(),
   headhuntPowerMultiplier: z.number().min(0),
   headhuntStrikingPenalty: z.number(),
-  maxMomentsPerFight: z.number().int().min(0),
-  momentTriggerChance: z.number().min(0).max(1),
-  kMoment: z.number(),
-  momentSuccessStrikingBonus: z.number(),
-  momentFailStrikingPenalty: z.number(),
-  momentSkillSwing: z.number().min(0),
+  kPrompt: z.number().positive(),
+  promptSkillSwing: z.number().min(0),
+  promptSubBonus: z.number(),
   weeklyDecay: z.object({
     partner: z.number(),
     hype: z.number(),
@@ -589,11 +608,6 @@ export const BalanceSchema = z.object({
   cutQualityThreshold: z.number().min(0).max(100),
 });
 
-export const PromptSituationSchema = z.enum([
-  'feetOffence', 'feetDefence', 'takedownTheirs', 'takedownYours',
-  'groundTop', 'groundBottom', 'subTheirs', 'subYours', 'hurtYou', 'hurtThem',
-]);
-
 export const WindowModsSchema = z.object({
   ticks: z.number().int().positive(),
   ownStriking: z.number().optional(),
@@ -622,7 +636,7 @@ export const ActionDefSchema = z.object({
 export const ActionCatalogSchema = z.array(ActionDefSchema).min(1);
 
 export const GamePlanSchema = z.object({
-  id: z.enum(['groundEarly', 'distance', 'pressure', 'counter']),
+  id: GamePlanIdSchema,
   tactics: z.array(TacticIdSchema).min(1),
   defaults: z.object({
     feetOffence: z.string().min(1), feetDefence: z.string().min(1),
