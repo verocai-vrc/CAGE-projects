@@ -6,11 +6,11 @@ change the character coverage, re-run the commands below and commit the results.
 
 | File | Role | Source | Size |
 |---|---|---|---|
-| `archivo-var.woff2` | Body, labels, buttons, prose — variable `wght` 400–700 | Archivo `wdth,wght` variable | 22.5KB |
-| `archivo-cond-700.woff2` | Display — names, round numbers, VS, verdicts | Archivo instanced at `wdth=75, wght=700` | 9.9KB |
-| `plex-mono-400.woff2` | All data — scorecards, logs, purses, weights, form values | IBM Plex Mono Regular | 6.7KB |
+| `archivo-var.woff2` | Body, labels, buttons, prose — variable `wght` 400–700 | Archivo `wdth,wght` variable | 23.0KB |
+| `archivo-cond-700.woff2` | Display — names, round numbers, VS, verdicts | Archivo instanced at `wdth=75, wght=700` | 10.1KB |
+| `plex-mono-400.woff2` | All data — scorecards, logs, purses, weights, form values | IBM Plex Mono Regular | 6.9KB |
 
-**Total 39.1KB** against the §15.9 ceiling of 60KB.
+**Total 39.9KB** against the §15.9 ceiling of 60KB.
 
 Both families are SIL Open Font License 1.1. License texts are committed beside the
 fonts as `OFL-Archivo.txt` and `OFL-IBMPlexMono.txt`.
@@ -55,11 +55,12 @@ python -m fontTools.varLib.instancer "Archivo[wdth,wght].ttf" wdth=75  wght=700 
 
 The coverage is ASCII plus the accents the nationality name pools can plausibly grow
 into (Portuguese, Polish, Irish, macronised Japanese romanisation) plus the
-typographic punctuation the UI uses. Content is ASCII today; the accents are included
+typographic punctuation the UI uses. The feminine and masculine ordinals (U+00AA, U+00BA) are included for pt-BR
+text such as "1ª" and "2º". Content is mostly ASCII; the accents are included
 so adding an accented name later never requires a font rebuild.
 
 ```
-UNI="U+0020-007E,U+00A0,U+00A7,U+00B0,U+00B7,U+00D7,U+00C0-00FF,U+0104-0107,U+0118-0119,U+0141-0144,U+014C-014D,U+015A-015B,U+016A-016B,U+0179-017C,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2190-2193,U+2212,U+2264-2265"
+UNI="U+0020-007E,U+00A0,U+00A7,U+00AA,U+00BA,U+00B0,U+00B7,U+00D7,U+00C0-00FF,U+0104-0107,U+0118-0119,U+0141-0144,U+014C-014D,U+015A-015B,U+016A-016B,U+0179-017C,U+2013-2014,U+2018-2019,U+201C-201D,U+2022,U+2026,U+2190-2193,U+2212,U+2264-2265"
 
 python -m fontTools.subset archivo-body.ttf \
   --unicodes="$UNI" \
