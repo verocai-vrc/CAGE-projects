@@ -133,6 +133,15 @@ describe('Appendix B: the directory rules, checked at source', () => {
     }
   });
 
+  it('/fight imports nothing from /ui and touches no clock, no DOM and no global randomness', () => {
+    for (const file of under('fight/')) {
+      expect(file.code, `${file.rel} imports /ui`).not.toMatch(/from '\.\.\/ui\//);
+      expect(file.code, `${file.rel}: DOM`).not.toMatch(GLOBAL_DOM);
+      expect(file.code, `${file.rel}: clock`).not.toMatch(GLOBAL_DATE);
+      expect(file.code, `${file.rel}: randomness`).not.toMatch(GLOBAL_RANDOM);
+    }
+  });
+
   it('beat extraction takes no rng, in the signature or anywhere else', () => {
     // §16.6's Stage 1 is "pure, NO RNG", and the contract is that the parameter
     // does not exist rather than that it is unused — an extractor that could

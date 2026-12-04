@@ -73,5 +73,12 @@
   "boutHealthCostFinished": 8,
   "lifeGainPerEnergy": 2.5,
   "weightCutGainPerEnergy": 10,
-  "cutQualityThreshold": 60
+  "cutQualityThreshold": 60,
+  "qte": {
+    "stateMult": { "lowStaminaBelow": 30, "lowStamina": 0.8, "hurt": 0.8, "cutPerLevel": 0.08, "firstTime": 1.5 },
+    "tap": { "baseWidth": 0.18, "statSlope": 0.003, "oppSpeedSlope": 0.002, "periodMs": 1300, "minWidth": 0.10, "maxWidth": 0.40, "startMin": 0.2, "startMax": 0.8, "missScale": 0.25 },
+    "swipe": { "baseWindowMs": 650, "speedSlope": 4, "iqWindowSlope": 2, "iqTellSlope": 5, "tellIqBase": 30, "minWindowMs": 450, "maxWindowMs": 900, "minTellMs": 0, "maxTellMs": 300 },
+    "hold": { "baseWidth": 0.16, "statSlope": 0.003, "chargeMs": 1200, "minWidth": 0.10, "maxWidth": 0.30, "startMin": 0.45, "startMax": 0.9 },
+    "mash": { "baseTaps": 12, "statSlope": 0.12, "baseTimeMs": 2500, "staminaFloor": 0.6, "staminaWeight": 0.4, "minTaps": 6, "maxTaps": 20 }
+  }
 }

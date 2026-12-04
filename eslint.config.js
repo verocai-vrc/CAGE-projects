@@ -28,6 +28,9 @@ const enginePurityMessage =
 // lives in /content (content/narration.ts) alongside the other content loaders,
 // where importing the Zod schema from /state is legitimate — that also keeps
 // §2's "every content schema in one file" intact.
+const fightPurityMessage =
+  '/fight must stay pure (Loop 9.10): no imports from /ui, and no Math.random, Date, window, or document. Gesture scoring must replay identically from a seed.';
+
 const narrationPurityMessage =
   '/narration must stay pure (DESIGN.md §16.6, Appendix B): no imports from /ui or /state, and no Math.random, Date, window, or document. Narration must replay identically from a seed. Content loading belongs in /content, not here.';
 
@@ -96,6 +99,36 @@ export default tseslint.config(
           object: 'Math',
           property: 'random',
           message: narrationPurityMessage,
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/fight/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/ui/**'],
+              message: fightPurityMessage,
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        { name: 'window', message: fightPurityMessage },
+        { name: 'document', message: fightPurityMessage },
+        { name: 'Date', message: fightPurityMessage },
+      ],
+      'no-restricted-properties': [
+        'error',
+        {
+          object: 'Math',
+          property: 'random',
+          message: fightPurityMessage,
         },
       ],
     },

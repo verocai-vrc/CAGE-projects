@@ -616,6 +616,36 @@ export const BalanceSchema = z.object({
   lifeGainPerEnergy: z.number().min(0),
   weightCutGainPerEnergy: z.number().min(0),
   cutQualityThreshold: z.number().min(0).max(100),
+  // Loop 9.10: gesture difficulty (src/fight/qte.ts).
+  qte: z.object({
+    stateMult: z.object({
+      lowStaminaBelow: z.number(),
+      lowStamina: z.number().positive(),
+      hurt: z.number().positive(),
+      cutPerLevel: z.number().min(0),
+      firstTime: z.number().positive(),
+    }),
+    tap: z.object({
+      baseWidth: z.number(), statSlope: z.number(), oppSpeedSlope: z.number(),
+      periodMs: z.number().positive(), minWidth: z.number(), maxWidth: z.number(),
+      startMin: z.number(), startMax: z.number(), missScale: z.number().positive(),
+    }),
+    swipe: z.object({
+      baseWindowMs: z.number(), speedSlope: z.number(), iqWindowSlope: z.number(),
+      iqTellSlope: z.number(), tellIqBase: z.number(),
+      minWindowMs: z.number(), maxWindowMs: z.number(),
+      minTellMs: z.number(), maxTellMs: z.number(),
+    }),
+    hold: z.object({
+      baseWidth: z.number(), statSlope: z.number(), chargeMs: z.number().positive(),
+      minWidth: z.number(), maxWidth: z.number(), startMin: z.number(), startMax: z.number(),
+    }),
+    mash: z.object({
+      baseTaps: z.number(), statSlope: z.number(), baseTimeMs: z.number().positive(),
+      staminaFloor: z.number(), staminaWeight: z.number(),
+      minTaps: z.number().int(), maxTaps: z.number().int(),
+    }),
+  }),
 });
 
 export const WindowModsSchema = z.object({
