@@ -1,0 +1,16 @@
+{
+  "gestures.tap.label": "Toque",
+  "gestures.tap.aria": "Toque quando o marcador estiver na faixa",
+  "gestures.swipe.label": "Deslize",
+  "gestures.swipe.wait": "Espere o sinal",
+  "gestures.swipe.aria": "Deslize na direção indicada depois do sinal",
+  "gestures.swipe.left": "Deslize para a esquerda",
+  "gestures.swipe.right": "Deslize para a direita",
+  "gestures.swipe.up": "Deslize para cima",
+  "gestures.swipe.down": "Deslize para baixo",
+  "gestures.hold.label": "Segure",
+  "gestures.hold.aria": "Segure e solte quando a carga estiver na faixa",
+  "gestures.mash.label": "Toque rápido",
+  "gestures.mash.aria": "Toque o mais rápido que puder",
+  "gestures.mash.count": "{n} de {total}"
+}

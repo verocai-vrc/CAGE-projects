@@ -28,6 +28,8 @@ import { Screen, type Register } from '../components/Screen';
 import { TITLE_ROUTE } from '../../routes';
 import { Sheet } from '../components/Sheet';
 import { Stamp } from '../components/Stamp';
+import { GesturePad } from '../gestures/GesturePad';
+import type { GestureSpec } from '../../fight/qte';
 import styles from './KitScreen.module.css';
 import type { FightSummary } from '../../engine/types';
 
@@ -312,6 +314,45 @@ function KitBody({
   );
 }
 
+// Loop 9.11: one pad per gesture with a fixed sample spec. Each re-arms itself
+// after it resolves (or times out) so a driver or a developer can try again;
+// the last resolved performance is exposed as text and as data-last.
+const GESTURE_SAMPLES: { id: string; spec: GestureSpec }[] = [
+  { id: 'tap', spec: { gesture: 'tap', zoneStart: 0.4, zoneWidth: 0.25, periodMs: 1300 } },
+  { id: 'swipe', spec: { gesture: 'swipe', direction: 'left', windowMs: 900, tellMs: 150 } },
+  { id: 'hold', spec: { gesture: 'hold', sweetStart: 0.55, sweetWidth: 0.25, chargeMs: 1200 } },
+  { id: 'mash', spec: { gesture: 'mash', tapsNeeded: 8, timeMs: 4000 } },
+];
+
+function GestureKitEntry({ id, spec }: { id: string; spec: GestureSpec }) {
+  const [round, setRound] = useState(0);
+  const [last, setLast] = useState<number | null>(null);
+  return (
+    <div id={`kit-gesture-${id}`} data-last={last === null ? '' : String(last)} data-round={round}>
+      <p>{`${id} - last performance: ${last === null ? 'none' : last.toFixed(2)}`}</p>
+      <GesturePad
+        key={round}
+        spec={spec}
+        onResolve={(performance) => {
+          setLast(performance);
+          setRound((r) => r + 1);
+        }}
+      />
+    </div>
+  );
+}
+
+function GestureKit() {
+  return (
+    <section id="kit-gestures">
+      <h2>Gestures</h2>
+      {GESTURE_SAMPLES.map((g) => (
+        <GestureKitEntry key={g.id} id={g.id} spec={g.spec} />
+      ))}
+    </section>
+  );
+}
+
 export function KitScreen() {
   const [sweep, setSweep] = useState(0);
   const [budgetAllocation, setBudgetAllocation] = useState<Record<string, number>>({
@@ -355,6 +396,7 @@ export function KitScreen() {
           <KitBody sweep={sweep} budgetAllocation={budgetAllocation} setBudgetAllocation={setBudgetAllocation} />
         </Screen>
       ))}
+      <GestureKit />
     </div>
   );
 }

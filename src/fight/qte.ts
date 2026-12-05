@@ -89,9 +89,10 @@ export function qteSpec(input: QteInput): GestureSpec {
   }
 }
 
-/** `position` is the marker's place in [0,1] at the tap; null means no tap. */
+/** `position` is the marker's place in [0,1] at the tap; null means no tap.
+ * Every scorer returns -1 for non-finite input (NaN, Infinity). */
 export function scoreTap(position: number | null, spec: TapSpec): number {
-  if (position === null) return -1;
+  if (position === null || !Number.isFinite(position)) return -1;
   const end = spec.zoneStart + spec.zoneWidth;
   if (position >= spec.zoneStart && position <= end) {
     const centre = spec.zoneStart + spec.zoneWidth / 2;
@@ -103,7 +104,7 @@ export function scoreTap(position: number | null, spec: TapSpec): number {
 
 /** `reactionMs` is measured from the cue; negative means the swipe came before it. */
 export function scoreSwipe(dir: Dir | null, reactionMs: number, spec: SwipeSpec): number {
-  if (dir !== spec.direction || reactionMs < 0 || reactionMs > spec.windowMs) return -1;
+  if (!Number.isFinite(reactionMs) || dir !== spec.direction || reactionMs < 0 || reactionMs > spec.windowMs) return -1;
   return 1 - 0.5 * reactionMs / spec.windowMs;
 }
 
@@ -111,7 +112,7 @@ export function scoreSwipe(dir: Dir | null, reactionMs: number, spec: SwipeSpec)
  * the sweet spot but before full charge scores like an early release, mirrored
  * over the remaining charge, so it runs continuously down to -1 at charge 1. */
 export function scoreHold(charge: number | null, spec: HoldSpec): number {
-  if (charge === null || charge >= 1) return -1;
+  if (charge === null || !Number.isFinite(charge) || charge >= 1) return -1;
   const end = spec.sweetStart + spec.sweetWidth;
   if (charge >= spec.sweetStart && charge <= end) {
     const mid = spec.sweetStart + spec.sweetWidth / 2;
@@ -122,5 +123,6 @@ export function scoreHold(charge: number | null, spec: HoldSpec): number {
 }
 
 export function scoreMash(taps: number, spec: MashSpec): number {
+  if (!Number.isFinite(taps)) return -1;
   return clamp(2 * taps / spec.tapsNeeded - 1, -1, 1);
 }

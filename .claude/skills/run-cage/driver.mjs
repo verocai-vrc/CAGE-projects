@@ -3497,6 +3497,123 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
   await sCtx.close();
 }
 
+// Loop 9.11: gesture pads, resolved by touch at 360px in a touch context. Each
+// pad exposes its spec as data attributes and re-arms after it resolves, with the
+// last performance in `#kit-gesture-<id>[data-last]`.
+{
+  console.log('\n--- gesture pads by touch (#/kit, 360px) ---');
+  const gCtx = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
+  const gp = await gCtx.newPage();
+  const gErrors = [];
+  gp.on('console', (msg) => { if (msg.type() === 'error' && !isDriverNoise(msg)) gErrors.push(msg.text()); });
+  gp.on('pageerror', (err) => gErrors.push('PAGEERROR: ' + String(err)));
+  await gp.goto(BASE_URL + '/#/kit');
+  await gp.waitForSelector('#kit-gestures');
+  const cdp = await gCtx.newCDPSession(gp);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const entry = (id) => `#kit-gesture-${id}`;
+  const padOf = (id) => gp.locator(`${entry(id)} [data-gesture]`);
+  const centre = async (id) => {
+    await padOf(id).scrollIntoViewIfNeeded();
+    const b = await padOf(id).boundingBox();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2, box: b };
+  };
+  const lastOf = async (id) => {
+    const v = await gp.getAttribute(entry(id), 'data-last');
+    return v === '' || v === null ? null : Number(v);
+  };
+  /** Wait for a fresh round of this pad (so its started-at is current). */
+  const fresh = async (id) => {
+    await gp.waitForFunction((sel) => {
+      const el = document.querySelector(sel);
+      return el && el.getAttribute('data-started-at') !== null && el.getAttribute('data-phase') === 'running';
+    }, `${entry(id)} [data-gesture]`);
+  };
+  const sizeOk = async (id) => {
+    const { box } = await centre(id);
+    return box.height >= 48 && box.x >= 24 - 0.5 && box.x + box.width <= 360 - 24 + 0.5;
+  };
+  const attempt = async (id, act) => {
+    for (let i = 0; i < 4; i++) {
+      await fresh(id);
+      const before = Number(await gp.getAttribute(entry(id), 'data-round'));
+      await act();
+      await gp.waitForFunction(([sel, r]) => Number(document.querySelector(sel)?.getAttribute('data-round')) > r, [entry(id), before], { timeout: 8000 });
+      const perf = await lastOf(id);
+      if (perf !== null && perf > 0) return perf;
+    }
+    return null;
+  };
+  const attr = (id, name) => gp.getAttribute(`${entry(id)} [data-gesture]`, name);
+
+  const tapPerf = await attempt('tap', async () => {
+    const { x, y } = await centre('tap');
+    const spec = {
+      start: Number(await attr('tap', 'data-zone-start')), width: Number(await attr('tap', 'data-zone-width')),
+      period: Number(await attr('tap', 'data-period-ms')), startedAt: Number(await attr('tap', 'data-started-at')),
+    };
+    const lead = 25; // ms of CDP round trip
+    const wait = await gp.evaluate(async (s) => {
+      const target = (s.start + s.width / 2) * s.period;
+      const now = performance.now();
+      const elapsed = now - s.startedAt;
+      let delay = target - (elapsed % s.period);
+      if (delay < 80) delay += s.period;
+      return delay;
+    }, spec);
+    await gp.waitForTimeout(Math.max(0, wait - lead));
+    await touch('touchStart', x, y);
+    await touch('touchEnd', x, y);
+  });
+  assertGate(tapPerf !== null, 'touch: tap at the zone centre resolves positive', String(tapPerf));
+
+  const swipePerf = await attempt('swipe', async () => {
+    const { x, y } = await centre('swipe');
+    const dir = await attr('swipe', 'data-direction');
+    const tell = Number(await attr('swipe', 'data-tell-ms'));
+    const startedAt = Number(await attr('swipe', 'data-started-at'));
+    await gp.waitForFunction(([s, tl]) => performance.now() - s > tl + 40, [startedAt, tell]);
+    const d = { left: [-60, 0], right: [60, 0], up: [0, -60], down: [0, 60] }[dir];
+    await touch('touchStart', x, y);
+    await touch('touchMove', x + d[0] / 2, y + d[1] / 2);
+    await touch('touchMove', x + d[0], y + d[1]);
+    await touch('touchEnd', x + d[0], y + d[1]);
+  });
+  assertGate(swipePerf !== null, 'touch: swipe in the cued direction resolves positive', String(swipePerf));
+
+  const holdPerf = await attempt('hold', async () => {
+    const { x, y } = await centre('hold');
+    const sweetStart = Number(await attr('hold', 'data-sweet-start'));
+    const sweetWidth = Number(await attr('hold', 'data-sweet-width'));
+    const charge = Number(await attr('hold', 'data-charge-ms'));
+    await touch('touchStart', x, y);
+    await gp.waitForTimeout((sweetStart + sweetWidth / 2) * charge - 25);
+    await touch('touchEnd', x, y);
+  });
+  assertGate(holdPerf !== null, 'touch: hold released in the sweet spot resolves positive', String(holdPerf));
+
+  const mashPerf = await attempt('mash', async () => {
+    const { x, y } = await centre('mash');
+    const needed = Number(await attr('mash', 'data-taps-needed'));
+    for (let i = 0; i < needed + 2; i++) {
+      await touch('touchStart', x, y);
+      await touch('touchEnd', x, y);
+      await gp.waitForTimeout(40);
+    }
+  });
+  assertGate(mashPerf !== null, 'touch: mash with enough taps resolves positive', String(mashPerf));
+
+  for (const id of ['tap', 'swipe', 'hold', 'mash']) {
+    assertGate(await sizeOk(id), `gesture pad ${id}: >= 48px tall with 24px side insets at 360px`);
+  }
+  const hscroll = await gp.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  assertGate(hscroll, 'gesture kit: no horizontal scroll at 360px');
+  await padOf('tap').scrollIntoViewIfNeeded();
+  await gp.screenshot({ path: path.join(SHOT_DIR, 'gate-9-11-gestures.png') });
+  assertGate(gErrors.length === 0, 'gesture kit: no console errors', JSON.stringify(gErrors));
+  await gCtx.close();
+}
+
 console.log('\nCONSOLE ERRORS TOTAL:', JSON.stringify(consoleErrors, null, 2));
 if (consoleErrors.length > 0) process.exitCode = 1;
 

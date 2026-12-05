@@ -1,0 +1,98 @@
+/* GesturePad — the thumb-zone target. 24px side insets, never under 48px tall,
+ * touch-action none so a swipe is ours and not the page's. The marker and fills
+ * are positioned from JS each frame (no transitions): the sweep is essential
+ * motion and must survive the global [data-rm] override. */
+
+.pad {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-3);
+  min-height: max(48px, 28vh);
+  margin-inline: 24px;
+  padding: var(--sp-4);
+  border: 2px solid var(--hairline);
+  border-radius: var(--radius-control);
+  background: var(--surface-alt);
+  color: var(--text);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+.pad:focus-visible {
+  outline: 3px solid var(--action);
+  outline-offset: 2px;
+}
+
+.label {
+  font-size: var(--t-3);
+  font-weight: 700;
+  text-align: center;
+}
+
+.count {
+  font-size: var(--t-2);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  position: relative;
+  height: 48px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--mark);
+  opacity: 0.35;
+}
+
+.marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  margin-left: -3px;
+  background: var(--text);
+}
+
+.fill,
+.time {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--meter);
+  opacity: 0.75;
+}
+
+.time {
+  opacity: 0.45;
+}
+
+.arrow {
+  align-self: center;
+  width: 0;
+  height: 0;
+  border: 28px solid transparent;
+  border-bottom: 48px solid var(--hairline);
+  border-top-width: 0;
+}
+
+.cued {
+  border-bottom-color: var(--mark);
+}
+
+.up { transform: rotate(0deg); }
+.right { transform: rotate(90deg); }
+.down { transform: rotate(180deg); }
+.left { transform: rotate(270deg); }
