@@ -79,8 +79,8 @@ export function OffersScreen() {
    * Take the fight. The slot is the whole decision, and the only part of it a
    * save has to hold — everything else about this offer regenerates.
    */
-  function accept(slot: number) {
-    updateCareer({ activeBout: newActiveBout(career.fightHistory.length, slot) });
+  function accept(slot: number, tier: Offer['tier']) {
+    updateCareer({ activeBout: newActiveBout(career.fightHistory.length, slot, tier) });
     navigate('/fight');
   }
 
@@ -138,7 +138,7 @@ export function OffersScreen() {
             <a href={`#${SCOUT_ROUTE}/${offer.slot}`}>
               <Button variant="primary">{t('offers.scout')}</Button>
             </a>
-            <Button variant="ghost" onClick={() => accept(offer.slot)}>
+            <Button variant="ghost" onClick={() => accept(offer.slot, offer.tier)}>
               {t('offers.accept')}
             </Button>
           </div>

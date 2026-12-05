@@ -973,7 +973,7 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
   );
 
   // 2. Discarded — the hand-written envelope the loop names. Version 2 against a
-  //    SAVE_VERSION of 10: a save from an older build, which is the realistic
+  //    SAVE_VERSION of 11: a save from an older build, which is the realistic
   //    shape of this failure rather than a corrupted byte.
   await titleBranchShot(
     'discarded',

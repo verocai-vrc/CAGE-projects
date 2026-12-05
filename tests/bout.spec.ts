@@ -65,6 +65,7 @@ function fight(
     cutQuality: classifyCut(career.weightCutProgress, balance),
     tier: 'main',
     plans: {},
+    cutWork: {},
     tactics,
     prompts,
   });
@@ -160,7 +161,7 @@ describe('one seed replays a whole career', () => {
     // §16.2 budgets the active bout at ~200 bytes and §2 bans persisting a
     // result. What makes that affordable is that the opponent is re-derived
     // rather than stored — this is the assertion that keeps it that way.
-    const bout = newActiveBout(3);
+    const bout = newActiveBout(3, 0, 'main');
     const bytes = JSON.stringify(bout).length;
     expect(bytes).toBeLessThan(200);
     expect(JSON.stringify(bout)).not.toContain('attributes');

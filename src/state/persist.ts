@@ -40,7 +40,9 @@ const STORAGE_KEY = 'cage:save';
 // summaries have none of them, so FightSummarySchema rejects them — and a
 // silently emptied ledger would be worse than a discarded save, since the
 // player would think the careers they remember never happened.
-const SAVE_VERSION = 10;
+// Loop 9.12: ActiveBout gained tier, plans, cutWork and autoPrompts. A v10 bout
+// lacks them, and backfilling a guess would resume a different fight.
+const SAVE_VERSION = 11;
 const DEBOUNCE_MS = 500;
 
 interface SaveEnvelope {

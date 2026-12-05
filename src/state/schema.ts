@@ -265,18 +265,18 @@ export const CareerStateSchema = z.object({
       // re-derived), and loads untouched. `SAVE_VERSION` stays at 10 because
       // bumping it would discard every one of those careers to fix a bout.
       slot: z.number().int().min(0),
+      // Loop 9.12 (SAVE_VERSION 11): the bout carries its tier, the player's
+      // plans, cut work, answered prompts and the prompts left on Automatico.
+      // All required — a v10 bout has none of them and is discarded by version.
+      tier: z.enum(['prelim', 'main', 'title']),
+      plans: z.record(z.coerce.number().int(), GamePlanIdSchema),
       tactics: z.record(z.coerce.number().int(), TacticIdSchema),
-      // Loop 9.7: side a's recorded prompt answers, keyed by prompt index.
-      // Replaces `momentOverrides`; Loop 9.12 redesigns the whole bout and
-      // bumps SAVE_VERSION. Defaulted so a save written before this loop (which
-      // carries `momentOverrides`, stripped here) still loads, with every
-      // prompt auto-resolved.
-      prompts: z
-        .record(
-          z.coerce.number().int(),
-          z.object({ action: z.string().min(1), performance: z.number().min(-1).max(1) }),
-        )
-        .default({}),
+      cutWork: z.record(z.coerce.number().int(), z.boolean()),
+      prompts: z.record(
+        z.coerce.number().int(),
+        z.object({ action: z.string().min(1), performance: z.number().min(-1).max(1) }),
+      ),
+      autoPrompts: z.array(z.number().int().min(0)),
       roundsRevealed: z.number().int().min(0),
     })
     .nullable(),

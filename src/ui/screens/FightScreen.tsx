@@ -33,7 +33,7 @@ import { t } from '../../i18n';
 import { methodName } from '../../i18n/content';
 import { offerQuality } from '../../career/matchmaking';
 import { opponentAt, slateRankings } from '../../career/offers';
-import { roundsFor, tierFor } from '../../engine';
+import { roundsFor } from '../../engine';
 import { sponsorPurseMultiplier } from '../../career/life';
 import { classifyCut, initialCutProgress } from '../../career/weightcut';
 import { buildAftermath, runBout, type ActiveBout } from '../../career/bout';
@@ -404,12 +404,8 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
     [career.ranking, career.hype, career.lifeBars],
   );
 
-  // Loop 9.12 (ActiveBout v11) will carry the tier on the bout itself. Until
-  // then it is the accepted offer's tier, re-derived the way the slate did.
-  const boutTier = useMemo(
-    () => tierFor(slateRankings(career.ranking)[bout.slot] ?? null, career.hype),
-    [career.ranking, career.hype, bout.slot],
-  );
+  // The tier was fixed when the offer was accepted and is saved on the bout.
+  const boutTier = bout.tier;
   const boutRounds = roundsFor(boutTier);
 
   // Player input, held here AND written back to the save (§16.2). Local state is
@@ -428,12 +424,13 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
         opponent: fighterB,
         cutQuality,
         tier: boutTier,
-        // The archetype's default plan until the plan picker (Loop 9.14).
-        plans: {},
+        // Empty until the plan picker (Loop 9.14): the archetype's default.
+        plans: bout.plans,
         tactics: rounds,
+        cutWork: bout.cutWork,
         prompts: answers,
       }),
-    [career.seed, bout.index, fighterA, fighterB, cutQuality, boutTier],
+    [career.seed, bout.index, bout.plans, bout.cutWork, fighterA, fighterB, cutQuality, boutTier],
   );
 
   const boutSeed = useMemo(
@@ -536,7 +533,17 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
       // `slot` carried through: it identifies WHICH offer was accepted, and
       // dropping it here would re-derive a different opponent on the next
       // render — the fight would change faces mid-bout.
-      activeBout: { index: bout.index, slot: bout.slot, tactics, prompts, roundsRevealed },
+      activeBout: {
+        index: bout.index,
+        slot: bout.slot,
+        tier: bout.tier,
+        plans: bout.plans,
+        tactics,
+        cutWork: bout.cutWork,
+        prompts,
+        autoPrompts: bout.autoPrompts,
+        roundsRevealed,
+      },
     });
   }, [roundsRevealed, tactics, prompts, bout, updateCareer]);
 

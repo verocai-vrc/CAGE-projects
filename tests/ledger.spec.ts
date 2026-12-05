@@ -48,7 +48,7 @@ function playCareer(seed: string, maxFights = 20): CareerState {
     const { result, seed: boutSeed } = runBout({
       careerSeed: career.seed, index, player, opponent,
       cutQuality: classifyCut(career.weightCutProgress, balance),
-      tier: 'main', plans: {}, tactics: {}, prompts: {},
+      tier: 'main', plans: {}, tactics: {}, cutWork: {}, prompts: {},
     });
     const beats = extractBeats(result);
     const lines = narrateBeats(beats, pool, {

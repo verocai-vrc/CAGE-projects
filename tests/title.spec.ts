@@ -159,7 +159,7 @@ describe('§16.2 — a save this build cannot read reaches the discarded branch'
 
   // The loop spec says "a hand-written version-2 envelope". It is written by
   // hand exactly as specified — and version 2 is genuinely unreadable, because
-  // `SAVE_VERSION` has since moved to 10. That is the realistic shape of this
+  // `SAVE_VERSION` has since moved to 11. That is the realistic shape of this
   // failure: not a save from the future, but one from an older build a returning
   // player still has in their browser. The number is deliberately NOT imported
   // from persist.ts — a test that computed "some version that is not the current

@@ -77,7 +77,7 @@ export function ScoutScreen() {
   );
 
   function accept() {
-    updateCareer({ activeBout: newActiveBout(boutIndex, slot as number) });
+    updateCareer({ activeBout: newActiveBout(boutIndex, slot as number, offer.tier) });
     navigate('/fight');
   }
 

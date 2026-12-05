@@ -172,7 +172,7 @@ describe('the chosen opponent is the one you fight', () => {
     const scouted = slate(seed, boutIndex, ranking)[slotIdx];
 
     // What the offers screen writes.
-    const bout = newActiveBout(boutIndex, slotIdx);
+    const bout = newActiveBout(boutIndex, slotIdx, 'main');
     expect(bout.slot).toBe(slotIdx);
 
     // What fight night reads back — via the same (index, slot) addressing, with
@@ -287,9 +287,18 @@ describe('a bad :i resolves to #/offers — §16.3 row 10', () => {
   // A player mid-bout is not choosing an opponent; they are avoiding one they
   // already agreed to fight.
   it('a player with an accepted bout cannot go back to the slate', () => {
-    const inBout = { ...active, activeBout: newActiveBout(0, 3) };
+    const inBout = { ...active, activeBout: newActiveBout(0, 3, 'main') };
     expect(resolveRoute(inBout, OFFERS_ROUTE)).toBe(HUB_ROUTE);
     expect(resolveRoute(inBout, '/scout/1')).toBe(HUB_ROUTE);
+  });
+});
+
+describe('booking an offer copies its tier into the bout', () => {
+  it.each([0, 1, 2, 3, 4, 5])('slot %i', (slotIdx) => {
+    // A ranked slate holds more than one tier, so a copy that defaulted would show.
+    const offers = slate('ABC23456789', 3, 3);
+    const offer = offers[slotIdx];
+    expect(newActiveBout(3, offer.slot, offer.tier).tier).toBe(offer.tier);
   });
 });
 
@@ -298,11 +307,11 @@ describe('the save holds the decision and nothing else', () => {
   // stored. The slot is the residue; six Fighters would be ~2KB of something
   // the seed already determines.
   it('an accepted bout persists one integer, not a slate', () => {
-    const bout = newActiveBout(4, 3);
+    const bout = newActiveBout(4, 3, 'main');
     expect(Object.keys(bout).sort()).toEqual(
-      ['index', 'prompts', 'roundsRevealed', 'slot', 'tactics'],
+      ['autoPrompts', 'cutWork', 'index', 'plans', 'prompts', 'roundsRevealed', 'slot', 'tactics', 'tier'],
     );
-    expect(JSON.stringify(bout).length).toBeLessThan(120);
+    expect(JSON.stringify(bout).length).toBeLessThan(200);
   });
 
   // The discard is deliberate AND it is narrow. A v10 save mid-bout cannot

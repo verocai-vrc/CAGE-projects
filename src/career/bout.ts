@@ -71,13 +71,18 @@ export interface ActiveBout {
    * fought come apart silently and only for some slots.
    */
   slot: number;
+  /** The accepted offer's tier: sets the round count and prompt budget. */
+  tier: FightTier;
+  /** The player's game plan by round; 1 = pre-fight. Empty = the archetype's default. */
+  plans: Record<number, GamePlanId>;
   /** Corner calls, keyed by the round they apply to (§6.7). */
   tactics: Record<number, TacticId>;
-  /**
-   * Side a's answered prompts, keyed by prompt index (Loop 9.7). Replaces the
-   * retired `momentOverrides`; Loop 9.12 redesigns this record as a whole.
-   */
+  /** Corner cut work by round (Loop 9.8). A round without an entry follows the automatic rule. */
+  cutWork: Record<number, boolean>;
+  /** Side a's answered prompts, keyed by prompt index (Loop 9.7). */
   prompts: PromptInputs;
+  /** Prompt indexes the player let resolve with "Automatico" (plan default, performance 0). */
+  autoPrompts: number[];
   /**
    * The last round the player has watched to its end.
    *
@@ -89,8 +94,11 @@ export interface ActiveBout {
 }
 
 /** A bout that has been accepted but not yet watched. */
-export function newActiveBout(index: number, slot = 0): ActiveBout {
-  return { index, slot, tactics: {}, prompts: {}, roundsRevealed: 0 };
+export function newActiveBout(index: number, slot: number, tier: FightTier): ActiveBout {
+  return {
+    index, slot, tier, plans: {}, tactics: {}, cutWork: {}, prompts: {}, autoPrompts: [],
+    roundsRevealed: 0,
+  };
 }
 
 /**
@@ -117,6 +125,8 @@ export interface RunBoutInput {
   plans: Record<number, GamePlanId>;
   /** The player's corner calls. The opponent's corner is not modelled (§6.7). */
   tactics: Record<number, TacticId>;
+  /** The player's corner cut work by round. */
+  cutWork: Record<number, boolean>;
   /** The player's answered prompts. */
   prompts: PromptInputs;
 }
@@ -148,6 +158,7 @@ export function runBout(input: RunBoutInput): BoutRun {
   const result = simulateFight(input.player, input.opponent, tactics, rng, {
     tier: input.tier,
     plans: { [input.player.id]: { ...input.plans } },
+    cutWork: input.cutWork,
     prompts: input.prompts,
   });
 

@@ -173,3 +173,33 @@ describe('loadCareer reports why it returned nothing', () => {
     expect(loadCareer(storage)).toEqual({ career: initialCareerState, status: 'discarded' });
   });
 });
+
+describe('Loop 9.12: the version-11 saved bout', () => {
+  const bout = {
+    index: 1, slot: 2, tier: 'main' as const, plans: { 1: 'pressure' as const },
+    tactics: { 2: 'pressPace' as const }, cutWork: { 2: true },
+    prompts: { 0: { action: 'x', performance: 0.25 } }, autoPrompts: [1], roundsRevealed: 1,
+  };
+
+  it('a version-10 envelope loads as discarded', () => {
+    const storage = makeMemoryStorage();
+    // Written by hand: the number is deliberately not imported.
+    storage.setItem(STORAGE_KEY, JSON.stringify({
+      version: 10,
+      career: {
+        ...fixtureCareer,
+        activeBout: { index: 1, slot: 2, tactics: {}, prompts: {}, roundsRevealed: 0 },
+      },
+    }));
+    expect(loadCareer(storage)).toEqual({ career: initialCareerState, status: 'discarded' });
+  });
+
+  it('a version-11 bout round-trips through save and load', () => {
+    const storage = makeMemoryStorage();
+    const career = { ...fixtureCareer, activeBout: bout } as CareerState;
+    saveCareerImmediate(career, storage);
+    const loaded = loadCareer(storage);
+    expect(loaded.status).toBe('loaded');
+    expect(loaded.career.activeBout).toEqual(bout);
+  });
+});

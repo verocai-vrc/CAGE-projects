@@ -238,7 +238,7 @@ describe('a career played to its end', () => {
       const { result } = runBout({
         careerSeed: career.seed, index, player, opponent,
         cutQuality: classifyCut(career.weightCutProgress, balance),
-        tier: 'main', plans: {}, tactics: {}, prompts: {},
+        tier: 'main', plans: {}, tactics: {}, cutWork: {}, prompts: {},
       });
       const filed = withLedger(result, { opponent, headline: 'Filed.' });
       const offer = offerQuality(
