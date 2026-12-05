@@ -102,10 +102,23 @@ export function scoreTap(position: number | null, spec: TapSpec): number {
   return -Math.min(1, distance / balance.qte.tap.missScale);
 }
 
-/** `reactionMs` is measured from the cue; negative means the swipe came before it. */
+/** The strike lands `strikeMs` after the start; the cue (the opponent's tell)
+ * shows `tellMs` before it, so more fight IQ means more warning. */
+export function swipeCueAt(spec: SwipeSpec): number {
+  return balance.qte.swipe.strikeMs - spec.tellMs;
+}
+/** The last moment a swipe still counts: `windowMs` after the strike. */
+export function swipeDeadline(spec: SwipeSpec): number {
+  return balance.qte.swipe.strikeMs + spec.windowMs;
+}
+
+/** `reactionMs` is measured from the cue (`swipeCueAt`); negative means the
+ * swipe came before it. The scoring window runs from the cue to the deadline,
+ * `tellMs + windowMs` long, so extra tell is extra time to react. */
 export function scoreSwipe(dir: Dir | null, reactionMs: number, spec: SwipeSpec): number {
-  if (!Number.isFinite(reactionMs) || dir !== spec.direction || reactionMs < 0 || reactionMs > spec.windowMs) return -1;
-  return 1 - 0.5 * reactionMs / spec.windowMs;
+  const window = spec.tellMs + spec.windowMs;
+  if (!Number.isFinite(reactionMs) || dir !== spec.direction || reactionMs < 0 || reactionMs > window) return -1;
+  return 1 - 0.5 * reactionMs / window;
 }
 
 /** `charge` is in [0,1] at release; null means never released. Releasing past

@@ -3,7 +3,7 @@
 // (the pad reads performance.now()), so the same events always give the same
 // result. No DOM, no clock, no Math.random.
 
-import { scoreHold, scoreMash, scoreSwipe, scoreTap } from './qte';
+import { scoreHold, scoreMash, scoreSwipe, scoreTap, swipeCueAt, swipeDeadline } from './qte';
 import type { Dir, GestureSpec } from './qte';
 
 export type GestureEvent =
@@ -39,7 +39,7 @@ export function gestureElapsed(state: GestureState, t: number): number {
 export function gestureLimitMs(spec: GestureSpec): number {
   switch (spec.gesture) {
     case 'tap': return spec.periodMs * IDLE_CYCLES;
-    case 'swipe': return spec.tellMs + spec.windowMs;
+    case 'swipe': return swipeDeadline(spec);
     case 'hold': return spec.chargeMs * IDLE_CYCLES;
     case 'mash': return spec.timeMs;
     default: return 0;
@@ -97,7 +97,7 @@ export function stepGesture(spec: GestureSpec, state: GestureState, event: Gestu
     }
     case 'swipe':
       if (event.type !== 'swipe') return state;
-      return finish(state, scoreSwipe(event.dir, elapsed - spec.tellMs, spec));
+      return finish(state, scoreSwipe(event.dir, elapsed - swipeCueAt(spec), spec));
     case 'hold':
       if (isPress) return state.downAt === null ? { ...state, downAt: elapsed } : state;
       if (event.type === 'up' && state.downAt !== null) {

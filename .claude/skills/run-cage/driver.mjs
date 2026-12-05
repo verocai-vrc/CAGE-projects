@@ -3570,9 +3570,9 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
   const swipePerf = await attempt('swipe', async () => {
     const { x, y } = await centre('swipe');
     const dir = await attr('swipe', 'data-direction');
-    const tell = Number(await attr('swipe', 'data-tell-ms'));
+    const cueAt = Number(await attr('swipe', 'data-cue-at'));
     const startedAt = Number(await attr('swipe', 'data-started-at'));
-    await gp.waitForFunction(([s, tl]) => performance.now() - s > tl + 40, [startedAt, tell]);
+    await gp.waitForFunction(([s, tl]) => performance.now() - s > tl + 40, [startedAt, cueAt]);
     const d = { left: [-60, 0], right: [60, 0], up: [0, -60], down: [0, 60] }[dir];
     await touch('touchStart', x, y);
     await touch('touchMove', x + d[0] / 2, y + d[1] / 2);

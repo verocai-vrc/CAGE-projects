@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { balance } from '../src/content';
 import {
   initialGesture, stepGesture, type GestureEvent, type GestureState,
 } from '../src/fight/gestures';
 import {
   scoreHold, scoreMash, scoreSwipe, scoreTap,
   type GestureSpec, type HoldSpec, type MashSpec, type SwipeSpec, type TapSpec,
+  swipeCueAt, swipeDeadline,
 } from '../src/fight/qte';
 
 const tap: TapSpec = { gesture: 'tap', zoneStart: 0.4, zoneWidth: 0.2, periodMs: 1000 };
@@ -84,9 +86,9 @@ describe('gesture state machine', () => {
   it('each gesture resolves with its scoring function output', () => {
     expect(run(tap, [{ type: 'start', t: 0 }, { type: 'down', t: 1500 }]).result).toBe(scoreTap(0.5, tap));
     expect(run(tap, [{ type: 'start', t: 0 }, { type: 'press', t: 100, repeat: false }]).result).toBe(scoreTap(0.1, tap));
-    expect(run(swipe, [{ type: 'start', t: 0 }, { type: 'swipe', dir: 'left', t: 250 }]).result).toBe(scoreSwipe('left', 150, swipe));
-    expect(run(swipe, [{ type: 'start', t: 0 }, { type: 'swipe', dir: 'right', t: 250 }]).result).toBe(-1);
-    expect(run(swipe, [{ type: 'start', t: 0 }, { type: 'swipe', dir: 'left', t: 50 }]).result).toBe(-1);
+    expect(run(swipe, [{ type: 'start', t: 0 }, { type: 'swipe', dir: 'left', t: 750 }]).result).toBe(scoreSwipe('left', 50, swipe));
+    expect(run(swipe, [{ type: 'start', t: 0 }, { type: 'swipe', dir: 'right', t: 750 }]).result).toBe(-1);
+    expect(run(swipe, [{ type: 'start', t: 0 }, { type: 'swipe', dir: 'left', t: 600 }]).result).toBe(-1);
     expect(run(hold, [{ type: 'start', t: 0 }, { type: 'down', t: 200 }, { type: 'up', t: 800 }]).result).toBe(scoreHold(0.6, hold));
     expect(run(mash, [{ type: 'start', t: 0 }, { type: 'down', t: 10 }, { type: 'down', t: 20 }, { type: 'down', t: 30 }, { type: 'tick', t: 2500 }]).result)
       .toBe(scoreMash(3, mash));
@@ -100,6 +102,39 @@ describe('gesture state machine', () => {
 
   it('none resolves immediately at 0', () => {
     expect(run({ gesture: 'none' }, [{ type: 'start', t: 0 }]).result).toBe(0);
+  });
+});
+
+describe('swipe tell model', () => {
+  const at = (spec: SwipeSpec, t: number) =>
+    run(spec, [{ type: 'start', t: 0 }, { type: 'swipe', dir: spec.direction, t }]).result;
+
+  it('a larger tellMs shows the cue earlier relative to the strike', () => {
+    const lo = { ...swipe, tellMs: 50 };
+    const hi = { ...swipe, tellMs: 250 };
+    expect(swipeCueAt(hi)).toBeLessThan(swipeCueAt(lo));
+    expect(swipeCueAt(hi)).toBe(balance.qte.swipe.strikeMs - 250);
+  });
+  it('the same swipe time after the cue scores no worse with more tell', () => {
+    const lo = { ...swipe, tellMs: 50 };
+    const hi = { ...swipe, tellMs: 250 };
+    // Both swipe 100ms after their own cue.
+    const sLo = at(lo, swipeCueAt(lo) + 100) as number;
+    const sHi = at(hi, swipeCueAt(hi) + 100) as number;
+    expect(sHi).toBeGreaterThan(sLo);
+  });
+  it('a swipe before the cue scores -1', () => {
+    expect(at(swipe, swipeCueAt(swipe) - 1)).toBe(-1);
+    expect(at(swipe, swipeCueAt(swipe))).toBe(1);
+  });
+  it('the deadline is windowMs after the strike', () => {
+    const deadline = swipeDeadline(swipe);
+    expect(deadline).toBe(balance.qte.swipe.strikeMs + swipe.windowMs);
+    expect(at(swipe, deadline)).toBeCloseTo(0.5);
+    expect(at(swipe, deadline + 1)).toBe(-1);
+    const idle = run(swipe, [{ type: 'start', t: 0 }, { type: 'tick', t: deadline }]);
+    expect(idle.phase).toBe('running');
+    expect(run(swipe, [{ type: 'start', t: 0 }, { type: 'tick', t: deadline + 1 }]).result).toBe(-1);
   });
 });
 

@@ -632,7 +632,7 @@ export const BalanceSchema = z.object({
     }),
     swipe: z.object({
       baseWindowMs: z.number(), speedSlope: z.number(), iqWindowSlope: z.number(),
-      iqTellSlope: z.number(), tellIqBase: z.number(),
+      strikeMs: z.number(), iqTellSlope: z.number(), tellIqBase: z.number(),
       minWindowMs: z.number(), maxWindowMs: z.number(),
       minTellMs: z.number(), maxTellMs: z.number(),
     }),

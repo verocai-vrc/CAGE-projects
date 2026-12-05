@@ -5,7 +5,7 @@
 // moving under [data-rm] (its sweep is essential, not decoration).
 
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Dir, GestureSpec } from '../../fight/qte';
+import { swipeCueAt, swipeDeadline, type Dir, type GestureSpec } from '../../fight/qte';
 import {
   gestureElapsed, gestureLimitMs, initialGesture, stepGesture,
   type GestureEvent, type GestureState,
@@ -118,6 +118,7 @@ export function GesturePad({ spec, onResolve, autoFocus = false }: GesturePadPro
     attrs['data-zone-start'] = spec.zoneStart; attrs['data-zone-width'] = spec.zoneWidth; attrs['data-period-ms'] = spec.periodMs;
   } else if (spec.gesture === 'swipe') {
     attrs['data-direction'] = spec.direction; attrs['data-window-ms'] = spec.windowMs; attrs['data-tell-ms'] = spec.tellMs;
+    attrs['data-cue-at'] = swipeCueAt(spec); attrs['data-deadline'] = swipeDeadline(spec);
   } else if (spec.gesture === 'hold') {
     attrs['data-sweet-start'] = spec.sweetStart; attrs['data-sweet-width'] = spec.sweetWidth; attrs['data-charge-ms'] = spec.chargeMs;
   } else if (spec.gesture === 'mash') {
@@ -143,7 +144,7 @@ export function GesturePad({ spec, onResolve, autoFocus = false }: GesturePadPro
     );
   } else if (spec.gesture === 'swipe') {
     aria = t('gestures.swipe.aria');
-    const cued = elapsed >= spec.tellMs;
+    const cued = elapsed >= swipeCueAt(spec);
     label = cued ? t(`gestures.swipe.${spec.direction}`) : t('gestures.swipe.wait');
     body = <div class={`${styles.arrow} ${styles[spec.direction]} ${cued ? styles.cued : ''}`} aria-hidden="true" />;
   } else if (spec.gesture === 'hold') {

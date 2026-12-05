@@ -122,11 +122,12 @@ describe('scoring', () => {
     expect(scoreTap(1, t)).toBe(-1);
   });
   it('swipe', () => {
+    // The window is tellMs + windowMs = 700 from the cue.
     expect(scoreSwipe('right', 0, s)).toBe(1);
-    expect(scoreSwipe('right', 300, s)).toBeCloseTo(0.75);
-    expect(scoreSwipe('right', 600, s)).toBeCloseTo(0.5);
+    expect(scoreSwipe('right', 350, s)).toBeCloseTo(0.75);
+    expect(scoreSwipe('right', 700, s)).toBeCloseTo(0.5);
     expect(scoreSwipe('left', 100, { ...s, direction: 'right' })).toBe(-1);
-    expect(scoreSwipe('right', 601, s)).toBe(-1);
+    expect(scoreSwipe('right', 701, s)).toBe(-1);
     expect(scoreSwipe('right', -5, s)).toBe(-1);
     expect(scoreSwipe(null, 100, s)).toBe(-1);
   });
