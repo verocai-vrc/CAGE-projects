@@ -84,9 +84,10 @@ describe('the budget (§16.6, re-measured in §16.6a)', () => {
     // beats (setup and outcome) and a main event's third round has three
     // prompts, plus a hurt prompt whenever someone is rocked — so mandatory
     // beats alone can exceed 7, and "mandatory always narrates" wins. What the
-    // budget still guarantees is that OPTIONAL beats only ever fill the slots
-    // left below 7, and never add to a round that is already full. Re-pacing
-    // the broadcast around prompts is Loop 9.17's job.
+    // budget still guarantees is that OPTIONAL beats only fill the slots left
+    // below 7 — save, since Loop 9.14, a notable line before each of the first
+    // two decisions, which has to be picked before the round's later mandatory
+    // beats are known. Re-pacing the broadcast around prompts is Loop 9.17's job.
     //
     // `open` and `decision` are excluded because they bracket the bout rather
     // than belonging to a round — the walkout is not part of round 1's action.
@@ -98,7 +99,7 @@ describe('the budget (§16.6, re-measured in §16.6a)', () => {
       for (const [round, inRound] of beatsByRound(roundScoped)) {
         const mandatory = inRound.filter((beat) => MANDATORY_KINDS.includes(beat.kind)).length;
         expect(inRound.length, `round ${round} had ${inRound.length} beats`).toBeLessThanOrEqual(
-          Math.max(BEAT_BUDGET_PER_ROUND, mandatory),
+          Math.max(BEAT_BUDGET_PER_ROUND, mandatory + 2),
         );
       }
     }
@@ -294,6 +295,30 @@ describe('the prefix property (§16.6)', () => {
           .map((beat) => ({ kind: beat.kind, round: beat.round, salience: beat.salience, facts: beat.facts }));
       expect(strip(partial)).toEqual(strip(full));
     }
+  });
+});
+
+describe('the prefix property across a prompt answer (Loop 9.14)', () => {
+  it('answering a prompt never rewrites a beat already shown', () => {
+    // Playback pauses on the setup beat, then re-simulates with the answer. The
+    // budget picks optional beats per round, so it must not let what happens
+    // AFTER the decision change which lines were kept before it.
+    let compared = 0;
+    for (let n = 0; n < 150; n++) {
+      const beats = extractBeats(bout(n, () => null));
+      for (const setup of beats.filter((beat) => beat.kind === 'promptSetup')) {
+        const answered = bout(n, (prompt) =>
+          prompt.index === setup.facts.index
+            ? { action: anotherAction(prompt.situation, prompt.action), performance: 1 }
+            : null,
+        );
+        const shown = setup.index + 1;
+        expect(extractBeats(answered).slice(0, shown), `bout ${n}, prompt ${setup.facts.index}`)
+          .toEqual(beats.slice(0, shown));
+        compared++;
+      }
+    }
+    expect(compared).toBeGreaterThan(100);
   });
 });
 

@@ -64,25 +64,50 @@ describe('resumeBeat', () => {
     expect(at).toBeGreaterThan(setupOf(1).index);
   });
 
-  it('takes the later of the revealed round and the handled prompt', () => {
-    const lastRound = Math.max(...beats.map((b) => b.round));
-    const early: Saved = { prompts: { 0: answer }, autoPrompts: [], roundsRevealed: lastRound - 1 };
-    const firstAfter = beats.findIndex((b) => b.round > lastRound - 1);
-    // Prompts after the revealed round stay capped; the round position is the later one
-    // whenever no unhandled prompt sits before it.
-    const atUncapped = resumeBeat(beats, { ...early, autoPrompts: promptEvents.map((e) => e.index) }, events);
-    expect(atUncapped).toBeGreaterThanOrEqual(firstAfter);
+  const firstAfterRound = (r: number) => {
+    const at = beats.findIndex((b) => b.round > r);
+    return at === -1 ? beats.length : at;
+  };
+
+  it('takes the later of the two positions: the revealed round wins', () => {
+    // Every prompt in prompt 0's round handled, and that round watched to its end.
+    const round = promptEvents[0].round;
+    const auto = promptEvents.filter((e) => e.round <= round).map((e) => e.index);
+    const last = auto.length - 1;
+    const saved: Saved = { prompts: {}, autoPrompts: auto, roundsRevealed: round };
+    // The round position is strictly later than the prompt position.
+    expect(firstAfterRound(round)).toBeGreaterThan(outcomeOf(last).index + 1);
+    expect(resumeBeat(beats, saved, events)).toBe(firstAfterRound(round));
   });
 
-  it('never skips an unhandled prompt', () => {
-    // Claims the whole bout is revealed, but prompt 0 was never handled.
-    const saved: Saved = { prompts: {}, autoPrompts: [], roundsRevealed: 99 };
-    expect(resumeBeat(beats, saved, events)).toBeLessThanOrEqual(setupOf(0).index);
+  it('takes the later of the two positions: the handled prompt wins', () => {
+    // Prompts 0..1 handled; only the rounds before prompt 1's round watched.
+    const round = promptEvents[1].round;
+    const saved: Saved = { prompts: { [promptEvents[0].index]: answer }, autoPrompts: [promptEvents[1].index], roundsRevealed: round - 1 };
+    expect(outcomeOf(1).index + 1).toBeGreaterThan(firstAfterRound(round - 1));
+    expect(resumeBeat(beats, saved, events)).toBe(outcomeOf(1).index + 1);
+  });
 
-    // Prompt 0 handled, prompt 1 not: stop at prompt 1's setup at the latest.
-    const half: Saved = { prompts: { 0: answer }, autoPrompts: [], roundsRevealed: 99 };
-    const at = resumeBeat(beats, half, events);
-    expect(at).toBeLessThanOrEqual(setupOf(1).index);
-    expect(at).toBeGreaterThanOrEqual(outcomeOf(0).index + 1);
+  it('never skips an unhandled prompt: the cap is its setup beat', () => {
+    // Claims the whole bout is revealed, but prompt 0 was never handled.
+    const none: Saved = { prompts: {}, autoPrompts: [], roundsRevealed: 99 };
+    expect(resumeBeat(beats, none, events)).toBe(setupOf(0).index);
+
+    // Prompt 0 handled, prompt 1 not: stop exactly at prompt 1's setup.
+    const half: Saved = { prompts: { [promptEvents[0].index]: answer }, autoPrompts: [], roundsRevealed: 99 };
+    expect(resumeBeat(beats, half, events)).toBe(setupOf(1).index);
+  });
+
+  it('handled 0 and 2 but not 1 stops at 1\'s setup', () => {
+    const saved: Saved = {
+      prompts: { [promptEvents[0].index]: answer },
+      autoPrompts: [promptEvents[2].index],
+      roundsRevealed: 0,
+    };
+    // Prompt 2's outcome is later, but prompt 1 is still owed a decision.
+    expect(outcomeOf(2).index + 1).toBeGreaterThan(setupOf(1).index);
+    expect(resumeBeat(beats, saved, events)).toBe(setupOf(1).index);
+    // Same with every round claimed as watched.
+    expect(resumeBeat(beats, { ...saved, roundsRevealed: 99 }, events)).toBe(setupOf(1).index);
   });
 });

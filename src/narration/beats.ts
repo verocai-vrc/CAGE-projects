@@ -595,6 +595,33 @@ export function extractBeats(result: FightResult): Beat[] {
  */
 const BOUT_LEVEL_KINDS: readonly BeatKind[] = Object.freeze(['open', 'decision']);
 
+/** The `slots` optional beats of `segment` that score highest, after decay. */
+function pickOptional(
+  segment: Omit<Beat, 'index'>[],
+  slots: number,
+  keptOfKind: ReadonlyMap<BeatKind, number>,
+): Omit<Beat, 'index'>[] {
+  // Rank within each kind first, so the decay can be applied by position.
+  // `salience` itself is never touched: it is §16.6's stated score and the
+  // prefix-property test compares it, so the decay lives here as a ranking
+  // adjustment and nowhere else.
+  const seenOfKind = new Map<BeatKind, number>(keptOfKind);
+  return segment
+    .filter((beat) => !isMandatory(beat.kind))
+    // Sort by salience, then by original order — a stable tie-break, so the
+    // result cannot depend on the sort implementation.
+    .map((beat, order) => ({ beat, order }))
+    .sort((x, y) => y.beat.salience - x.beat.salience || x.order - y.order)
+    .map(({ beat, order }) => {
+      const repeat = seenOfKind.get(beat.kind) ?? 0;
+      seenOfKind.set(beat.kind, repeat + 1);
+      return { beat, order, score: beat.salience * REPEAT_DECAY ** repeat };
+    })
+    .sort((x, y) => y.score - x.score || x.order - y.order)
+    .slice(0, slots)
+    .map(({ beat }) => beat);
+}
+
 /**
  * §16.6's per-round budget.
  *
@@ -620,31 +647,40 @@ function applyBudget(beats: Omit<Beat, 'index'>[]): Beat[] {
 
   const kept = new Set<Omit<Beat, 'index'>>();
   for (const bucket of byRound.values()) {
-    const mandatory = bucket.filter((beat) => isMandatory(beat.kind));
-    for (const beat of mandatory) kept.add(beat);
+    // Loop 9.14: playback stops on a prompt's setup beat and re-simulates with
+    // the answer, so what follows a decision must never change what was kept
+    // before it. Each stretch that ends in a setup therefore picks its own
+    // line from its own candidates; the stretch after the last decision takes
+    // whatever is left of the round's budget.
+    const segments: Omit<Beat, 'index'>[][] = [[]];
+    for (const beat of bucket) {
+      segments[segments.length - 1].push(beat);
+      if (beat.kind === 'promptSetup') segments.push([]);
+    }
 
-    const slots = BEAT_BUDGET_PER_ROUND - mandatory.length;
-    if (slots <= 0) continue;
+    const keptOfKind = new Map<BeatKind, number>();
+    let used = 0;
+    segments.forEach((segment, i) => {
+      const mandatory = segment.filter((beat) => isMandatory(beat.kind));
+      for (const beat of mandatory) kept.add(beat);
+      used += mandatory.length;
 
-    // Rank within each kind first, so the decay can be applied by position.
-    // `salience` itself is never touched: it is §16.6's stated score and the
-    // prefix-property test compares it, so the decay lives here as a ranking
-    // adjustment and nowhere else.
-    const seenOfKind = new Map<BeatKind, number>();
-    const optional = bucket
-      .filter((beat) => !isMandatory(beat.kind))
-      // Sort by salience, then by original order — a stable tie-break, so the
-      // result cannot depend on the sort implementation.
-      .map((beat, order) => ({ beat, order }))
-      .sort((x, y) => y.beat.salience - x.beat.salience || x.order - y.order)
-      .map(({ beat, order }) => {
-        const repeat = seenOfKind.get(beat.kind) ?? 0;
-        seenOfKind.set(beat.kind, repeat + 1);
-        return { beat, order, score: beat.salience * REPEAT_DECAY ** repeat };
-      })
-      .sort((x, y) => y.score - x.score || x.order - y.order)
-      .slice(0, slots);
-    for (const { beat } of optional) kept.add(beat);
+      // Before a decision, hold back room for the two beats certain to follow
+      // it: its outcome and the round's closing line.
+      const beforeDecision = i < segments.length - 1;
+      const room = BEAT_BUDGET_PER_ROUND - used;
+      const slots = beforeDecision ? Math.min(1, room - 2) : room;
+      if (slots <= 0) return;
+
+      // A line before a decision has to earn its seconds: something at least as
+      // notable as a cut opening, not the stretch's best small exchange.
+      for (const beat of pickOptional(segment, slots, keptOfKind)) {
+        if (beforeDecision && beat.salience < BASE_SALIENCE.cut) continue;
+        kept.add(beat);
+        keptOfKind.set(beat.kind, (keptOfKind.get(beat.kind) ?? 0) + 1);
+        used++;
+      }
+    });
   }
 
   return beats
