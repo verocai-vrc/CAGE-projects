@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { actions } from '../src/content';
 import { actionById } from '../src/engine';
 import { actionChip } from '../src/fight/chips';
+import { hasMessage } from '../src/i18n';
+import { actionName } from '../src/i18n/content';
 
 describe('actionChip', () => {
   it('actionChip summarises the action from its own data', () => {
@@ -19,5 +21,13 @@ describe('actionChip', () => {
       expect(chip.length).toBeGreaterThan(0);
       expect(chip).not.toMatch(/undefined|\d|[a-z][A-Z]/);
     }
+  });
+});
+
+describe('actionName', () => {
+  it('every action in the catalogue has its own pt-BR name', () => {
+    for (const action of actions) expect(hasMessage(`prompts.action.${action.id}`), action.id).toBe(true);
+    expect(actionName('shoot')).toBe('Entrar na queda');
+    expect(actionName('sprawl')).toBe('Sprawl');
   });
 });

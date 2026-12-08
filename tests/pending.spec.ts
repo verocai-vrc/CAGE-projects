@@ -10,7 +10,10 @@ import { careerRng, originRng } from '../src/career/seed';
 import { rollRandomOrigin } from '../src/career/origin';
 import { classifyCut } from '../src/career/weightcut';
 import { faceFromSeed, serializeFaceCode } from '../src/ui/portrait/faceCode';
-import { pendingPlan, pendingPrompt, skipToEnd } from '../src/fight/pending';
+import {
+  cutLevelAt, pendingCorner, pendingPlan, pendingPrompt, skipToEnd, watchedRounds,
+  withAutoCorner, withAutoPrompt, withCutWork, withPlan, withPromptAnswer, withTactic,
+} from '../src/fight/pending';
 import { resumeBeat } from '../src/fight/resume';
 import { extractBeats } from '../src/narration/beats';
 import type { FightEvent } from '../src/engine/types';
@@ -108,5 +111,81 @@ describe('skipToEnd', () => {
   it('skipToEnd keeps a plan the player already chose', () => {
     const chosen = skipToEnd({ ...fresh(), plans: { 1: 'counter', 3: 'pressure' } }, events, 'distance');
     expect(chosen.plans).toEqual({ 1: 'counter', 3: 'pressure' });
+  });
+});
+
+// A three-round log small enough to read: only the event kinds these rules look at.
+const roundEnd = (round: number): FightEvent =>
+  ({ t: 'roundEnd', round, scoreA: 10, scoreB: 9, staminaA: 80, staminaB: 80 });
+const log: FightEvent[] = [
+  { t: 'cut', round: 1, who: 'me', level: 1 },
+  { t: 'cut', round: 1, who: 'him', level: 2 },
+  roundEnd(1),
+  { t: 'cut', round: 2, who: 'me', level: 2 },
+  roundEnd(2),
+  { t: 'cutWork', round: 3, who: 'me', level: 1 },
+  roundEnd(3),
+];
+
+describe('pendingCorner', () => {
+  it('asks for the next round at a round break, until the corner is answered', () => {
+    expect(pendingCorner(log, 3, fresh(), 3)).toBe(2);
+    expect(pendingCorner(log, 2, fresh(), 3)).toBeNull();
+    expect(pendingCorner(log, 0, fresh(), 3)).toBeNull();
+    // After the last scheduled round there is no corner.
+    expect(pendingCorner(log, log.length, fresh(), 3)).toBeNull();
+    // Answered by a call, or by working the cut.
+    expect(pendingCorner(log, 3, { ...fresh(), tactics: { 2: 'balanced' } }, 3)).toBeNull();
+    expect(pendingCorner(log, 3, { ...fresh(), cutWork: { 2: true } }, 3)).toBeNull();
+  });
+
+  it('switching the plan alone does not close the corner', () => {
+    expect(pendingCorner(log, 3, withPlan(fresh(), 2, 'counter'), 3)).toBe(2);
+  });
+});
+
+describe('cutLevelAt', () => {
+  it('is the player cut level as of what has been revealed', () => {
+    expect(cutLevelAt(log, 0, 'me')).toBe(0);
+    expect(cutLevelAt(log, 3, 'me')).toBe(1);
+    expect(cutLevelAt(log, 5, 'me')).toBe(2);
+    expect(cutLevelAt(log, log.length, 'me')).toBe(1);
+  });
+});
+
+describe('recording inputs', () => {
+  it('a corner call by a cut fighter declines the cut work, or the call would be forgone', () => {
+    expect(withTactic(fresh(), 2, 'headhunt', 2)).toMatchObject({ tactics: { 2: 'headhunt' }, cutWork: { 2: false } });
+    expect(withTactic(fresh(), 2, 'headhunt', 0).cutWork).toEqual({});
+  });
+
+  it('working the cut records no call', () => {
+    expect(withCutWork(fresh(), 2)).toMatchObject({ tactics: {}, cutWork: { 2: true } });
+  });
+
+  it('the automatic corner records the call and leaves the cut to the automatic rule', () => {
+    expect(withAutoCorner(fresh(), 2, 'protectLead')).toMatchObject({ tactics: { 2: 'protectLead' }, cutWork: {} });
+  });
+
+  it('a prompt is recorded once: a second answer or auto changes nothing', () => {
+    const answered = withPromptAnswer(fresh(), 3, answer);
+    expect(answered.prompts).toEqual({ 3: answer });
+    expect(withPromptAnswer(answered, 3, { action: 'shoot', performance: -1 })).toBe(answered);
+    expect(withAutoPrompt(answered, 3)).toBe(answered);
+
+    const auto = withAutoPrompt(fresh(), 3);
+    expect(auto.autoPrompts).toEqual([3]);
+    expect(withAutoPrompt(auto, 3)).toBe(auto);
+    expect(withPromptAnswer(auto, 3, answer)).toBe(auto);
+  });
+});
+
+describe('watchedRounds', () => {
+  it('is the last round whose horn has been revealed, and every round once the bout is over', () => {
+    const hornOne = beats.findIndex((b) => b.kind === 'roundEnd' && b.round === 1) + 1;
+    expect(watchedRounds(beats, 0, 3)).toBe(0);
+    expect(watchedRounds(beats, hornOne - 1, 3)).toBe(0);
+    expect(watchedRounds(beats, hornOne, 3)).toBe(1);
+    expect(watchedRounds(beats, beats.length, 3)).toBe(3);
   });
 });

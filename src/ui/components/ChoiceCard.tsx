@@ -31,6 +31,8 @@ interface ChoiceCardProps {
   /** The trade this tactic makes, in the coach's telling of it. */
   consequence: string;
   recommended?: boolean;
+  /** The word on a recommended card. Defaults to the corner's. */
+  flag?: string;
   disabled?: boolean;
   onChoose: () => void;
   children?: ComponentChildren;
@@ -41,6 +43,7 @@ export function ChoiceCard({
   instruction,
   consequence,
   recommended,
+  flag,
   disabled,
   onChoose,
   children,
@@ -54,7 +57,7 @@ export function ChoiceCard({
     >
       {/* The mark is text, not colour alone — a colour-only recommendation is
           invisible to a third of the reasons §15.9 runs an axe pass. */}
-      {recommended && <span class={styles.flag}>{t('fight.cornerSays')}</span>}
+      {recommended && <span class={styles.flag}>{flag ?? t('fight.cornerSays')}</span>}
       {instruction && <span class={styles.instruction}>{instruction}</span>}
       <span class={styles.label}>{label}</span>
       <span class={styles.chip}>{consequence}</span>

@@ -11,6 +11,7 @@ export const attributeLabel = (id: string): string => tOr(`content.attribute.${i
 export const weaknessText = (id: string): string => tOr(`content.weakness.${id}.text`, id);
 export const judgeName = (id: string): string => tOr(`content.judge.${id}.name`, id);
 export const descriptorLabel = (id: string): string => tOr(`content.descriptor.${id}`, id);
+export const actionName = (id: string): string => tOr(`prompts.action.${id}`, id);
 export const stanceName = (id: string): string => tOr(`content.stance.${id}`, id);
 export const weightClassName = (id: string): string => tOr(`content.weightClass.${id}`, id);
 export const nationalityName = (id: string): string => tOr(`content.nationality.${id}`, id);

@@ -225,12 +225,33 @@ async function resolveCampWeek(p) {
   await p.click(`#camp-screen button:has-text("${T('camp.resolve')}")`);
 }
 
+// Take a bout to its end. A bout resumed after its last beat (a round-one
+// finish, say) is already over and its skip button is disabled, so only click
+// while there is something left to skip.
+async function skipBout(p) {
+  const skip = p.locator(`#fight-screen button:has-text("${T('fight.skip')}")`).first();
+  const done = p.locator(`#fight-screen button:has-text("${T('fight.result')}")`);
+  await skip.or(done).first().waitFor({ timeout: 10_000 });
+  if ((await done.count()) > 0) return;
+  await skip.click().catch(async (error) => {
+    if ((await done.count()) === 0) throw error;
+  });
+}
+
 async function skipWalkout(p) {
-  const walkout = await p.locator('[class*="Walkout"], [class*="walkout"]').count();
-  if (walkout > 0) {
+  // A data attribute, not a class: production class names are hashed, so the
+  // old class selector never matched and the "next click" ate the walkout.
+  if ((await p.locator('[data-walkout]').count()) > 0) {
     await p.keyboard.press('Escape');
-    await p.waitForTimeout(120);
+    await p.waitForSelector('[data-walkout]', { state: 'detached', timeout: 5_000 });
   }
+}
+
+/** Loop 9.14: a new bout waits on its game plan. Take "Automático" if asked. */
+async function pickPlan(p) {
+  await skipWalkout(p);
+  const auto = p.locator('[data-sheet="plan"] [data-auto]');
+  if ((await auto.count()) > 0) await auto.click();
 }
 
 /**
@@ -342,7 +363,7 @@ async function playFight(p) {
   }
   await p.waitForSelector('#fight-screen', { timeout: 10_000 });
   await skipWalkout(p);
-  await p.click(`#fight-screen button:has-text("${T('fight.skip')}")`);
+  await skipBout(p);
   await p.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`, { timeout: 10_000 });
   await p.click(`#fight-screen button:has-text("${T('fight.result')}")`);
   await p.waitForSelector('#aftermath-screen', { timeout: 10_000 });
@@ -598,6 +619,7 @@ console.log('--- fight night, reached from the hub (Loop 7.16) ---');
 await goHub(page);
 await acceptAFight(page);
 await page.waitForSelector('#fight-screen');
+await pickPlan(page);
 await shot(page, 'fight-screen-start');
 await page.waitForTimeout(4500);
 await shot(page, 'fight-screen-playing');
@@ -902,7 +924,7 @@ console.log('\n--- the one exception, and that it stays the only one ---');
 
   // The exception is scoped to a LIVE bout: finishing it hands the player on to
   // the aftermath, which does have one.
-  await page.click(`#fight-screen button:has-text("${T('fight.skip')}")`);
+  await skipBout(page);
   await page.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`, { timeout: 10000 });
   await page.click(`#fight-screen button:has-text("${T('fight.result')}")`);
   await page.waitForSelector('#aftermath-screen', { timeout: 10000 });
@@ -1056,7 +1078,7 @@ console.log('\n=== LOOP 8.2 GATE — the title and its four branches (§16.3 row
       .catch(() => false);
     assertGate(resumedFight, "'continue' with a live bout resumes at fight night, via resolveRoute");
     await skipWalkout(page);
-    await page.click(`#fight-screen button:has-text("${T('fight.skip')}")`);
+    await skipBout(page);
     await page.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`, { timeout: 15_000 });
     await page.click(`#fight-screen button:has-text("${T('fight.result')}")`);
     await page.waitForSelector('#aftermath-screen', { timeout: 10_000 });
@@ -2541,7 +2563,7 @@ await page.waitForSelector('#fight-screen');
 // otherwise this measures a screen sitting on a prompt rather than one deep
 // into a bout.
 for (let i = 0; i < 40; i++) {
-  const auto = page.locator('#fight-screen button:has-text("Auto-resolve")');
+  const auto = page.locator('#fight-screen [data-sheet] [data-auto]');
   if ((await auto.count()) > 0) await auto.click();
   await page.waitForTimeout(300);
 }
@@ -2801,12 +2823,12 @@ assertGate(
 
 // Watch a round through, then reload — §16.2's resume.
 await skipWalkout(page);
-// A round is ~20 seconds of beat-paced playback (Loop 7.15), and a moment
-// prompt stops the clock until it is answered — so this waits on the SAVE
-// rather than on a fixed number of iterations.
+// A round is ~20 seconds of beat-paced playback (Loop 7.15), and the plan
+// picker and every prompt stop the clock until answered — so this takes
+// "Automático" whenever asked and waits on the SAVE rather than on a count.
 const roundDeadline = Date.now() + 90_000;
 while (Date.now() < roundDeadline) {
-  const auto = page.locator('#fight-screen button:has-text("Auto-resolve")');
+  const auto = page.locator('#fight-screen [data-sheet] [data-auto]');
   if ((await auto.count()) > 0) await auto.click({ timeout: 2000 }).catch(() => {});
   const saved = await page.evaluate(() => {
     const raw = localStorage.getItem('cage:save');
@@ -2845,7 +2867,7 @@ const afterReload = await page.evaluate(() => {
   const feed = document.querySelector('[role="log"]');
   return {
     roundsRevealed: bout?.roundsRevealed ?? 0,
-    walkout: document.querySelectorAll('[class*="Walkout"], [class*="walkout"]').length,
+    walkout: document.querySelectorAll('[data-walkout]').length,
     lines: feed ? [...feed.querySelectorAll('p')].map((n) => n.textContent) : [],
   };
 });
@@ -2862,7 +2884,7 @@ assertGate(
 await shot(page, 'gate-716-resumed-bout');
 
 // And out through the result, still by clicking.
-await page.click(`#fight-screen button:has-text("${T('fight.skip')}")`);
+await skipBout(page);
 await page.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`, { timeout: 10_000 });
 await page.click(`#fight-screen button:has-text("${T('fight.result')}")`);
 await page.waitForSelector('#aftermath-screen', { timeout: 10_000 });
@@ -2950,7 +2972,7 @@ await skipWalkout(page);
 // Let a few beats land so the window has all three rows filled.
 const feedDeadline = Date.now() + 40_000;
 while (Date.now() < feedDeadline) {
-  const auto = page.locator('#fight-screen button:has-text("Auto-resolve")');
+  const auto = page.locator('#fight-screen [data-sheet] [data-auto]');
   if ((await auto.count()) > 0) await auto.click({ timeout: 2000 }).catch(() => {});
   const filled = await page.evaluate(() => {
     const feed = document.querySelector('[role="log"]');
@@ -2999,7 +3021,7 @@ assertGate(
 
 // Finish the bout, and reload standing on the aftermath — the last screen in
 // the loop without a reload check on it.
-await page.click(`#fight-screen button:has-text("${T('fight.skip')}")`);
+await skipBout(page);
 await page.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`, { timeout: 10_000 });
 await page.click(`#fight-screen button:has-text("${T('fight.result')}")`);
 await page.waitForSelector('#aftermath-screen', { timeout: 10_000 });
@@ -3279,7 +3301,7 @@ await acceptAFight(rmPage);
 await rmPage.waitForSelector('#fight-screen');
 await rmPage.waitForTimeout(400);
 const rmWalkoutNodes = await rmPage.evaluate(
-  () => document.querySelectorAll('[class*="Walkout"], [class*="walkout"]').length,
+  () => document.querySelectorAll('[data-walkout]').length,
 );
 const rmHudPresent = await rmPage.evaluate(() => document.querySelectorAll('[role="meter"]').length);
 assertGate(rmWalkoutNodes === 0, 'reduced motion: the walkout never mounts', `${rmWalkoutNodes} walkout nodes`);
@@ -3341,7 +3363,7 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
       const btn = document.querySelector('#fight-screen button');
       return {
         dataRm: document.documentElement.hasAttribute('data-rm'),
-        walkoutNodes: document.querySelectorAll('[class*="Walkout"], [class*="walkout"]').length,
+        walkoutNodes: document.querySelectorAll('[data-walkout]').length,
         hudUp: document.querySelectorAll('[role="meter"]').length > 0,
         transition: btn ? getComputedStyle(btn).transitionDuration : null,
       };
@@ -3395,7 +3417,7 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
     `in-app ${JSON.stringify(forcedPrint)} vs OS ${JSON.stringify(osPrint)}`,
   );
   assertGate(osPrint.dataRm && osPrint.walkoutNodes === 0 && osPrint.hudUp, 'and both are actually reduced', JSON.stringify(osPrint));
-  await sp.click(`#fight-screen button:has-text("${T('fight.skip')}")`);
+  await skipBout(sp);
   await sp.click(`#fight-screen button:has-text("${T('fight.result')}")`);
   await sp.waitForSelector('#aftermath-screen');
   await goHub(sp);
@@ -3423,6 +3445,7 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
   assertGate(noFeed === 0, 'commentary off: no commentary feed on fight night');
   assertGate(tapeOpen, 'commentary off: the tape is open from the first frame');
   const tapeLines = () => sp.evaluate(() => document.querySelector('#fight-screen details')?.innerText.split('\n').filter(Boolean).length ?? 0);
+  await pickPlan(sp);
   const before = await tapeLines();
   // Playing is the default once the walkout is gone; press Play only if paused.
   const toggle = sp.locator(`#fight-screen button:has-text("${T('fight.play')}")`);
@@ -3430,7 +3453,7 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
   await sp.waitForTimeout(5000);
   const after = await tapeLines();
   assertGate(after > before, 'commentary off: the fight plays — the tape grows on its own clock', `${before} -> ${after} lines`);
-  await sp.click(`#fight-screen button:has-text("${T('fight.skip')}")`);
+  await skipBout(sp);
   await sp.waitForSelector(`#fight-screen button:has-text("${T('fight.result')}")`);
   await sp.click(`#fight-screen button:has-text("${T('fight.result')}")`);
   const reachedAftermath = await sp.waitForSelector('#aftermath-screen', { timeout: 10_000 }).then(() => true).catch(() => false);
@@ -3473,8 +3496,11 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
   const reachedNormal = await tabTo(sp, (i) => i.tag === 'BUTTON' && i.text === T('settings.opt.normal')); // Text size is the first group in tab order
   assertGate(reachedNormal !== null, 'keyboard: Tab reaches a settings choice');
   await sp.keyboard.press('Enter');
-  const normalPressed = await sp.getAttribute(`#settings-screen [aria-label="${T('settings.textSize')}"] button:text-is("${T('settings.opt.normal')}")`, 'aria-pressed');
-  assertGate(normalPressed === 'true', 'keyboard: a choice is reached by Tab and pressed by Enter');
+  // The press re-renders a frame later, so wait for it rather than read at once.
+  const normalPressed = await sp
+    .waitForSelector(`#settings-screen [aria-label="${T('settings.textSize')}"] button[aria-pressed="true"]:text-is("${T('settings.opt.normal')}")`, { timeout: 3_000 })
+    .then(() => true, () => false);
+  assertGate(normalPressed, 'keyboard: a choice is reached by Tab and pressed by Enter');
   assertGate((await tabTo(sp, (i) => i.text.startsWith(T('settings.save.wipe').replace('…', '')))) !== null, 'keyboard: Tab reaches wipe save');
   await sp.keyboard.press('Enter');
   assertGate((await tabTo(sp, (i) => i.text === T('settings.save.confirm'))) !== null, 'keyboard: Tab reaches the confirmation');
@@ -3529,10 +3555,12 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
       return el && el.getAttribute('data-started-at') !== null && el.getAttribute('data-phase') === 'running';
     }, `${entry(id)} [data-gesture]`);
   };
-  const sizeOk = async (id) => {
-    const { box } = await centre(id);
-    return box.height >= 48 && box.x >= 24 - 0.5 && box.x + box.width <= 360 - 24 + 0.5;
-  };
+  // Measured in one step inside the page: an idle pad times out and re-mounts,
+  // so holding on to its element between calls is a race.
+  const sizeOk = (id) => gp.evaluate((sel) => {
+    const box = document.querySelector(sel).getBoundingClientRect();
+    return box.height >= 48 && box.left >= 24 - 0.5 && box.right <= 360 - 24 + 0.5;
+  }, `${entry(id)} [data-gesture]`);
   const attempt = async (id, act) => {
     for (let i = 0; i < 4; i++) {
       await fresh(id);
@@ -3608,10 +3636,276 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
   }
   const hscroll = await gp.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   assertGate(hscroll, 'gesture kit: no horizontal scroll at 360px');
-  await padOf('tap').scrollIntoViewIfNeeded();
+  await gp.evaluate((sel) => document.querySelector(sel).scrollIntoView(), entry('tap'));
   await gp.screenshot({ path: path.join(SHOT_DIR, 'gate-9-11-gestures.png') });
   assertGate(gErrors.length === 0, 'gesture kit: no console errors', JSON.stringify(gErrors));
   await gCtx.close();
+}
+
+// Loop 9.14: fight-night decisions. A main event played fully by touch and one
+// by keyboard, a reload right after answering, "Pular para o fim" from every
+// panel, and the four panels audited at 360/768/1280.
+{
+  console.log('\n--- Loop 9.14: fight-night prompt flow ---');
+  const PAD = '[data-sheet="gesture"] [data-gesture]';
+  const CARDS = 'button:not([data-cut]):not([data-cut-confirm]):not([data-change-plan]):not([data-auto]):not([data-skip])';
+
+  const openContext = async (options) => {
+    const ctx = await browser.newContext(options);
+    const p = await ctx.newPage();
+    p.on('console', (msg) => { if (msg.type() === 'error' && !isDriverNoise(msg)) consoleErrors.push('9.14: ' + msg.text()); });
+    p.on('pageerror', (err) => consoleErrors.push('9.14 PAGEERROR: ' + String(err)));
+    return { ctx, p };
+  };
+  const boutOf = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('cage:save') ?? 'null')?.career?.activeBout ?? null);
+  const stateOf = (p) => p.evaluate((resultWord) => {
+    const sheet = document.querySelector('[data-sheet]');
+    return {
+      sheet: sheet?.getAttribute('data-sheet') ?? null,
+      index: Number(sheet?.getAttribute('data-prompt-index') ?? -1),
+      round: Number(sheet?.getAttribute('data-round') ?? 0),
+      result: [...document.querySelectorAll('#fight-screen button')].some((b) => b.innerText.trim() === resultWord),
+      walkout: document.querySelector('[data-walkout]') !== null,
+    };
+  }, T('fight.result'));
+
+  /** A fresh career on fight night with a main event (prompts every round). */
+  const newMainEvent = async (p) => {
+    await coldOpen(p);
+    await p.waitForSelector('#title-screen');
+    await startRun(p, 'skip');
+    await acceptAFight(p);
+    await editSave(p, () => {
+      const save = JSON.parse(localStorage.getItem('cage:save'));
+      save.career.activeBout.tier = 'main';
+      // The career seed is random, and a round-one finish would leave no corner
+      // and one prompt to check. A fighter who is hard to hurt and hits softly
+      // goes the distance.
+      Object.assign(save.career.player.attributes, { chin: 99, cardio: 99, power: 20 });
+      localStorage.setItem('cage:save', JSON.stringify(save));
+      localStorage.setItem('cage:settings', JSON.stringify({ motion: 'system', speed: 'fast', commentary: true, textSize: 'normal' }));
+    }, '/fight');
+    await p.waitForSelector('#fight-screen');
+    await skipWalkout(p);
+  };
+
+  /** Execute the open gesture pad by reading its spec, as a skilled player would. */
+  const answerPrompt = async (p, cdp, mode) => {
+    await p.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('data-phase') === 'running', PAD);
+    const spec = await p.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      const box = el.getBoundingClientRect();
+      return {
+        ...Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-')).map((a) => [a.name.slice(5), a.value])),
+        x: box.x + box.width / 2, y: box.y + box.height / 2, top: box.y, height: box.height,
+        focused: document.activeElement === el,
+      };
+    }, PAD);
+    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const startedAt = Number(spec['started-at']);
+    const waitUntil = (ms) => p.waitForFunction(([s, t]) => performance.now() - s >= t, [startedAt, ms], { polling: 'raf' });
+    if (spec.gesture === 'tap') {
+      const period = Number(spec['period-ms']);
+      const target = (Number(spec['zone-start']) + Number(spec['zone-width']) / 2) * period;
+      const elapsed = await p.evaluate((s) => performance.now() - s, startedAt);
+      let at = Math.floor(elapsed / period) * period + target;
+      if (at - elapsed < 80) at += period;
+      await waitUntil(at - 20);
+      if (mode === 'keyboard') await p.keyboard.press(' ');
+      else { await touch('touchStart', spec.x, spec.y); await touch('touchEnd', spec.x, spec.y); }
+    } else if (spec.gesture === 'swipe') {
+      await waitUntil(Number(spec['cue-at']) + 40);
+      const dir = spec.direction;
+      if (mode === 'keyboard') await p.keyboard.press({ left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' }[dir]);
+      else {
+        const [dx, dy] = { left: [-60, 0], right: [60, 0], up: [0, -60], down: [0, 60] }[dir];
+        await touch('touchStart', spec.x, spec.y);
+        await touch('touchMove', spec.x + dx / 2, spec.y + dy / 2);
+        await touch('touchMove', spec.x + dx, spec.y + dy);
+        await touch('touchEnd', spec.x + dx, spec.y + dy);
+      }
+    } else if (spec.gesture === 'hold') {
+      const held = Number(spec['charge-ms']) * (Number(spec['sweet-start']) + Number(spec['sweet-width']) / 2);
+      if (mode === 'keyboard') { await p.keyboard.down(' '); await p.waitForTimeout(held); await p.keyboard.up(' '); }
+      else { await touch('touchStart', spec.x, spec.y); await p.waitForTimeout(held); await touch('touchEnd', spec.x, spec.y); }
+    } else if (spec.gesture === 'mash') {
+      for (let i = 0; i < Number(spec['taps-needed']); i++) {
+        if (mode === 'keyboard') await p.keyboard.press(' ');
+        else { await touch('touchStart', spec.x, spec.y); await touch('touchEnd', spec.x, spec.y); }
+        await p.waitForTimeout(25);
+      }
+    }
+    await p.waitForSelector('[data-sheet="gesture"]', { state: 'detached', timeout: 8_000 });
+    return spec;
+  };
+
+  /** Press the first choice on the open panel. */
+  const choose = async (p, mode) => {
+    if (mode === 'touch') {
+      await p.locator(`[data-sheet] ${CARDS}`).first().tap();
+      return;
+    }
+    // The sheet takes focus when it opens, so Tab walks its controls.
+    for (let i = 0; i < 4; i++) {
+      await p.keyboard.press('Tab');
+      const onCard = await p.evaluate((sel) => document.activeElement?.matches(sel) ?? false, `[data-sheet] ${CARDS}`);
+      if (onCard) break;
+    }
+    await p.keyboard.press('Enter');
+  };
+
+  for (const mode of ['touch', 'keyboard']) {
+    const { ctx, p } = await openContext({ viewport: { width: 360, height: 800 }, hasTouch: mode === 'touch', isMobile: mode === 'touch' });
+    const cdp = await ctx.newCDPSession(p);
+    let reloadedAt, nextAfterReload, cutWorked, padOk, seen, answered;
+    // About one random-seed fight in ten still ends in round one, which has no
+    // corner to check; play another one then.
+    for (let attempt = 0; attempt < 4 && !seen?.has('corner'); attempt++) {
+      await newMainEvent(p);
+      reloadedAt = null;
+      nextAfterReload = null;
+      cutWorked = null;
+      padOk = true;
+      seen = new Set();
+      answered = new Set();
+      const deadline = Date.now() + 300_000;
+      while (Date.now() < deadline) {
+        const now = await stateOf(p);
+        if (now.result) break;
+        if (now.sheet) seen.add(now.sheet);
+        if (now.sheet === 'plan') await choose(p, mode);
+        else if (now.sheet === 'prompt') {
+          if (reloadedAt !== null && nextAfterReload === null) nextAfterReload = now.index;
+          await choose(p, mode);
+        } else if (now.sheet === 'gesture') {
+          const spec = await answerPrompt(p, cdp, mode);
+          answered.add(now.index);
+          padOk = padOk && spec.height >= 48 && spec.top >= 800 * 0.55 && (mode === 'touch' || spec.focused);
+          if (reloadedAt === null) {
+            reloadedAt = now.index;
+            await p.reload();
+            await p.waitForSelector('#fight-screen');
+            const after = await stateOf(p);
+            assertGate(!after.walkout && after.sheet !== 'prompt' || after.index !== reloadedAt,
+              `9.14 ${mode}: a reload right after answering does not re-ask that prompt`, JSON.stringify(after));
+            assertGate((await boutOf(p)).prompts[reloadedAt] !== undefined, `9.14 ${mode}: the answer survived the reload`);
+          }
+        } else if (now.sheet === 'corner') {
+          if (cutWorked === null && (await p.locator('[data-cut]').count()) > 0) {
+            await p.click('[data-cut]');
+            const disabled = await p.locator(`[data-sheet="corner"] ${CARDS}:disabled`).count();
+            await p.screenshot({ path: path.join(SHOT_DIR, `gate-914-cut-${mode}.png`) });
+            await p.click('[data-cut-confirm]');
+            await p.waitForTimeout(700);
+            cutWorked = disabled === 5 && (await boutOf(p)).cutWork[now.round] === true;
+          } else await choose(p, mode);
+        } else await p.waitForTimeout(200);
+      }
+    }
+    // Saves are debounced by 500ms, so read them only once that has passed.
+    await p.waitForTimeout(700);
+    const bout = await boutOf(p);
+    const performances = Object.values(bout.prompts).map((answer) => answer.performance);
+    assertGate((await stateOf(p)).result, `9.14 ${mode}: a main event played through to its result`);
+    assertGate(seen.has('plan') && seen.has('prompt') && seen.has('gesture') && seen.has('corner'),
+      `9.14 ${mode}: every panel appeared`, [...seen].join(', '));
+    // A finish can cut the fight short, so compare with what was actually asked.
+    assertGate(bout.autoPrompts.length === 0 && answered.size > 0
+      && Object.keys(bout.prompts).sort().join() === [...answered].map(String).sort().join(),
+      `9.14 ${mode}: every prompt was answered by hand`,
+      `saved ${Object.keys(bout.prompts).join()}; answered ${[...answered].join()}; auto ${bout.autoPrompts.join()}`);
+    assertGate(performances.length > 0 && performances.filter((v) => v > 0).length >= performances.length / 2,
+      `9.14 ${mode}: gestures executed from the pad's own spec score`, performances.map((v) => v?.toFixed(2)).join(' '));
+    assertGate(padOk, `9.14 ${mode}: the pad is >= 48px, in the thumb zone${mode === 'keyboard' ? ' and focused' : ''}`);
+    assertGate(nextAfterReload === null || nextAfterReload > reloadedAt,
+      `9.14 ${mode}: after the reload the next prompt is a later one`, `${reloadedAt} then ${nextAfterReload}`);
+    if (cutWorked !== null) assertGate(cutWorked, `9.14 ${mode}: working the cut disables the calls and is saved`);
+    await ctx.close();
+  }
+
+  // "Pular para o fim" from every panel (and the panels themselves, audited).
+  for (const kind of ['plan', 'prompt', 'gesture', 'corner']) {
+    const { ctx, p } = await openContext({ viewport: { width: 360, height: 800 }, hasTouch: true });
+    await newMainEvent(p);
+    const deadline = Date.now() + 150_000;
+    let now = await stateOf(p);
+    while (now.sheet !== kind && !now.result && Date.now() < deadline) {
+      if (now.sheet === 'prompt' && kind === 'gesture') await p.locator(`[data-sheet] ${CARDS}`).first().click();
+      else if (now.sheet) await p.click('[data-sheet] [data-auto]');
+      else await p.waitForTimeout(200);
+      now = await stateOf(p);
+    }
+    assertGate(now.sheet === kind, `9.14 skip: reached the ${kind} panel`, now.sheet ?? 'none');
+
+    // A gesture is timed; hiding the tab stops its clock while we look at it.
+    const setHidden = (hidden) => p.evaluate((value) => {
+      if (value) Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      else delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    if (kind === 'gesture') await setHidden(true);
+
+    for (const width of [360, 768, 1280]) {
+      await p.setViewportSize({ width, height: width === 360 ? 800 : 900 });
+      await p.waitForTimeout(250);
+      await p.screenshot({ path: path.join(SHOT_DIR, `gate-914-${kind}-${width}.png`) });
+      const violations = await axeScan(p);
+      assertGate(violations.length === 0, `9.14 axe ${kind} @${width}`, violations.length ? JSON.stringify(violations) : 'zero serious/critical');
+      const layout = await p.evaluate(() => {
+        const sheet = document.querySelector('[data-sheet]');
+        const line = [...document.querySelectorAll('[role="log"] p')].pop();
+        const controls = [...(sheet?.querySelectorAll('button, [data-gesture]') ?? [])].map((n) => n.getBoundingClientRect());
+        return {
+          hscroll: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+          nearEdge: controls.filter((r) => r.left < 23.5 || r.right > window.innerWidth - 23.5).length,
+          small: controls.filter((r) => r.height < 44).length,
+          sheetTop: sheet?.getBoundingClientRect().top ?? 0,
+          line: line ? { top: line.getBoundingClientRect().top, bottom: line.getBoundingClientRect().bottom } : null,
+          corners: [...document.querySelectorAll('#fight-screen div.corner-red, #fight-screen div.corner-blue')]
+            .map((n) => Math.round(n.getBoundingClientRect().bottom)),
+        };
+      });
+      assertGate(!layout.hscroll, `9.14 ${kind} @${width}: no horizontal scroll`);
+      assertGate(layout.nearEdge === 0 && layout.small === 0, `9.14 ${kind} @${width}: controls are full-size and clear of the edges`,
+        `${layout.nearEdge} near an edge, ${layout.small} short`);
+      if (width === 360 && kind === 'prompt') {
+        assertGate(layout.corners.length === 2 && layout.corners.every((bottom) => bottom <= layout.sheetTop + 1),
+          '9.14 prompt: both corners stay in view above the sheet', `${layout.corners.join(', ')} vs sheet ${Math.round(layout.sheetTop)}`);
+      }
+      if (width === 360 && (kind === 'prompt' || kind === 'corner') && layout.line) {
+        assertGate(layout.line.top >= 0 && layout.line.bottom <= layout.sheetTop + 1,
+          `9.14 ${kind}: the line that set it up stays readable above the sheet`, JSON.stringify(layout));
+      }
+    }
+    await p.setViewportSize({ width: 360, height: 800 });
+    if (kind === 'gesture') await setHidden(false);
+
+    if (kind === 'corner') {
+      const round = (await stateOf(p)).round;
+      await p.click('[data-change-plan]');
+      await p.locator(`[data-sheet="corner"] ${CARDS}`).last().click();
+      await p.waitForTimeout(700);
+      const after = await stateOf(p);
+      assertGate((await boutOf(p)).plans[round] !== undefined && after.sheet === 'corner',
+        '9.14 corner: changing the plan is saved and the corner stays open');
+    }
+
+    await p.click('[data-sheet] [data-skip]');
+    await p.waitForTimeout(700);
+    const skipped = await stateOf(p);
+    const bout = await boutOf(p);
+    assertGate(skipped.sheet === null && skipped.result, `9.14 skip from ${kind}: result showing, no panel left`, JSON.stringify(skipped));
+    assertGate(
+      bout.plans[1] !== undefined && new Set(bout.autoPrompts).size === bout.autoPrompts.length
+        && bout.autoPrompts.every((i) => bout.prompts[i] === undefined),
+      `9.14 skip from ${kind}: every input recorded once`, JSON.stringify(bout));
+    await p.reload();
+    await p.waitForSelector('#fight-screen');
+    await p.waitForTimeout(600);
+    const reloaded = await stateOf(p);
+    assertGate(reloaded.sheet === null && reloaded.result, `9.14 skip from ${kind}: a reload lands on the result`, JSON.stringify(reloaded));
+    await ctx.close();
+  }
 }
 
 console.log('\nCONSOLE ERRORS TOTAL:', JSON.stringify(consoleErrors, null, 2));

@@ -158,7 +158,7 @@ export function LifeScreen() {
               which is a width in a row and a height in a column. Stacked
               vertically the cards grow to fill the sheet and each option gets a
               tall empty box under its chip. Fight night has always laid them out
-              this way (`CornerChoice`), so matching it is also the register
+              this way (`CornerPanel`), so matching it is also the register
               staying consistent — a choice card looks like a choice card
               wherever the player meets one. */}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--sp-3)' }}>

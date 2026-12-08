@@ -2,7 +2,7 @@
 // import only from here, not reach into individual engine files.
 
 export { simulateFight } from './fight';
-export { actionById, defaultPlanFor } from './prompts';
+export { actionById, defaultPlanFor, effectiveTactic, planById, planIdAt } from './prompts';
 export { roundsFor, promptBudget, tierFor } from './tier';
 export { mulberry32, seedFromString, rollLogistic } from './rng';
 export type { RNG } from './rng';

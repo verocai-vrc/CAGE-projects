@@ -98,7 +98,7 @@
   "prompts.corner.changePlan": "Mudar o plano",
   "prompts.corner.keepPlan": "Manter o plano",
   "prompts.corner.currentPlan": "Plano atual: {plan}",
-  "prompts.corner.autoHint": "Segue o córner",
+  "prompts.corner.autoHint": "Segue o córner: {tactic}",
   "prompts.corner.chip.pressPace.honest": "Custa fôlego",
   "prompts.corner.chip.pressPace.misleading": "Volume de graça",
   "prompts.corner.chip.shootTakedowns.honest": "Nada se ele der sprawl",

@@ -120,6 +120,7 @@ export function Walkout({ fighterA, fighterB, pillarsA, pillarsB, onDone }: Walk
       data-blue-in={beats.blueIn || undefined}
       data-vs-in={beats.vsIn || undefined}
       data-tape-in={beats.tapeIn || undefined}
+      data-walkout
       aria-hidden="true"
     >
       <div class={styles.tunnel}>

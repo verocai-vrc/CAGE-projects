@@ -11,10 +11,8 @@ import { describe, expect, it } from 'vitest';
 
 const SRC = join(__dirname, '..', 'src');
 
-/** Paths under src/ still carrying raw text; CornerChoice retires in Task 15 (MomentBar retired in Task 8). */
-export const PENDING_FILES: string[] = [
-  'ui/components/CornerChoice.tsx',
-];
+/** Paths under src/ still carrying raw text. Empty since Loop 9.14. */
+export const PENDING_FILES: string[] = [];
 
 const TEXT_ATTRIBUTES = new Set([
   'title',
