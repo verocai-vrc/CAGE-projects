@@ -425,6 +425,157 @@ page.on('console', (msg) => {
 });
 page.on('pageerror', (err) => consoleErrors.push('PAGEERROR: ' + String(err)));
 
+// --- fight-night helpers, shared by the Loop 9.14 gate and the pace mode ------
+
+const PAD = '[data-sheet="gesture"] [data-gesture]';
+const CARDS = 'button:not([data-cut]):not([data-cut-confirm]):not([data-change-plan]):not([data-auto]):not([data-skip])';
+
+const openContext = async (options) => {
+  const ctx = await browser.newContext(options);
+  const p = await ctx.newPage();
+  p.on('console', (msg) => { if (msg.type() === 'error' && !isDriverNoise(msg)) consoleErrors.push('9.14: ' + msg.text()); });
+  p.on('pageerror', (err) => consoleErrors.push('9.14 PAGEERROR: ' + String(err)));
+  return { ctx, p };
+};
+const boutOf = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('cage:save') ?? 'null')?.career?.activeBout ?? null);
+const stateOf = (p) => p.evaluate((resultWord) => {
+  const sheet = document.querySelector('[data-sheet]');
+  return {
+    sheet: sheet?.getAttribute('data-sheet') ?? null,
+    index: Number(sheet?.getAttribute('data-prompt-index') ?? -1),
+    round: Number(sheet?.getAttribute('data-round') ?? 0),
+    result: [...document.querySelectorAll('#fight-screen button')].some((b) => b.innerText.trim() === resultWord),
+    walkout: document.querySelector('[data-walkout]') !== null,
+  };
+}, T('fight.result'));
+
+/** Execute the open gesture pad by reading its spec, as a skilled player would. */
+const answerPrompt = async (p, cdp, mode) => {
+  await p.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('data-phase') === 'running', PAD);
+  const spec = await p.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    const box = el.getBoundingClientRect();
+    return {
+      ...Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-')).map((a) => [a.name.slice(5), a.value])),
+      x: box.x + box.width / 2, y: box.y + box.height / 2, top: box.y, height: box.height,
+      focused: document.activeElement === el,
+      tip: el.querySelector('[data-tip]') !== null,
+    };
+  }, PAD);
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  const startedAt = Number(spec['started-at']);
+  const waitUntil = (ms) => p.waitForFunction(([s, t]) => performance.now() - s >= t, [startedAt, ms], { polling: 'raf' });
+  if (spec.gesture === 'tap') {
+    const period = Number(spec['period-ms']);
+    const target = (Number(spec['zone-start']) + Number(spec['zone-width']) / 2) * period;
+    const elapsed = await p.evaluate((s) => performance.now() - s, startedAt);
+    let at = Math.floor(elapsed / period) * period + target;
+    if (at - elapsed < 80) at += period;
+    await waitUntil(at - 20);
+    if (mode === 'keyboard') await p.keyboard.press(' ');
+    else { await touch('touchStart', spec.x, spec.y); await touch('touchEnd', spec.x, spec.y); }
+  } else if (spec.gesture === 'swipe') {
+    await waitUntil(Number(spec['cue-at']) + 40);
+    const dir = spec.direction;
+    if (mode === 'keyboard') await p.keyboard.press({ left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' }[dir]);
+    else {
+      const [dx, dy] = { left: [-60, 0], right: [60, 0], up: [0, -60], down: [0, 60] }[dir];
+      await touch('touchStart', spec.x, spec.y);
+      await touch('touchMove', spec.x + dx / 2, spec.y + dy / 2);
+      await touch('touchMove', spec.x + dx, spec.y + dy);
+      await touch('touchEnd', spec.x + dx, spec.y + dy);
+    }
+  } else if (spec.gesture === 'hold') {
+    const held = Number(spec['charge-ms']) * (Number(spec['sweet-start']) + Number(spec['sweet-width']) / 2);
+    if (mode === 'keyboard') { await p.keyboard.down(' '); await p.waitForTimeout(held); await p.keyboard.up(' '); }
+    else { await touch('touchStart', spec.x, spec.y); await p.waitForTimeout(held); await touch('touchEnd', spec.x, spec.y); }
+  } else if (spec.gesture === 'mash') {
+    for (let i = 0; i < Number(spec['taps-needed']); i++) {
+      if (mode === 'keyboard') await p.keyboard.press(' ');
+      else { await touch('touchStart', spec.x, spec.y); await touch('touchEnd', spec.x, spec.y); }
+      await p.waitForTimeout(25);
+    }
+  }
+  await p.waitForSelector('[data-sheet="gesture"]', { state: 'detached', timeout: 8_000 });
+  return spec;
+};
+
+/** Press the first choice on the open panel. */
+const choose = async (p, mode) => {
+  if (mode === 'touch') {
+    await p.locator(`[data-sheet] ${CARDS}`).first().tap();
+    return;
+  }
+  // The sheet takes focus when it opens, so Tab walks its controls.
+  for (let i = 0; i < 4; i++) {
+    await p.keyboard.press('Tab');
+    const onCard = await p.evaluate((sel) => document.activeElement?.matches(sel) ?? false, `[data-sheet] ${CARDS}`);
+    if (onCard) break;
+  }
+  await p.keyboard.press('Enter');
+};
+
+/**
+ * Loop 9.17: wall time from the plan picker to "Resultado", at the default
+ * playback speed, for a player who decides in 1.5s and then performs each
+ * gesture at its ideal point. `distance` makes both a hard-to-finish fighter,
+ * which is the longest the tier can run.
+ */
+async function timeFight(p, cdp, tier, { distance = false } = {}) {
+  await coldOpen(p);
+  await p.waitForSelector('#title-screen');
+  await startRun(p, 'skip');
+  await acceptAFight(p);
+  await p.goto(FIXTURE_DOC);
+  await p.evaluate(([tier, distance]) => {
+    const save = JSON.parse(localStorage.getItem('cage:save'));
+    save.career.activeBout.tier = tier;
+    if (distance) Object.assign(save.career.player.attributes, { chin: 99, cardio: 99, power: 20 });
+    localStorage.setItem('cage:save', JSON.stringify(save));
+  }, [tier, distance]);
+  await p.goto(BASE_URL + '/#/fight');
+  await p.waitForSelector('#fight-screen');
+  await skipWalkout(p);
+  await p.waitForSelector('[data-sheet="plan"]');
+  const start = Date.now();
+  let prompts = 0;
+  while (Date.now() - start < 900_000) {
+    const now = await stateOf(p);
+    if (now.result) break;
+    if (now.sheet === 'gesture') await answerPrompt(p, cdp, 'touch');
+    else if (now.sheet) {
+      if (now.sheet === 'prompt') prompts += 1;
+      await p.waitForTimeout(1500);
+      await choose(p, 'touch');
+    } else await p.waitForTimeout(200);
+  }
+  const seconds = (Date.now() - start) / 1000;
+  await p.waitForTimeout(700);
+  const bout = await boutOf(p);
+  return { seconds, prompts, rounds: bout.roundsRevealed, finished: (await stateOf(p)).result };
+}
+
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`;
+
+// `PACE=1` measures fight length per tier and skips every other gate.
+if (process.env.PACE) {
+  const ceilings = { prelim: 150, main: 270, title: 480 };
+  await Promise.all(Object.entries(ceilings).map(async ([tier, ceiling]) => {
+    const { ctx, p } = await openContext({ viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true });
+    const cdp = await ctx.newCDPSession(p);
+    for (const distance of [false, false, false, true]) {
+      const run = await timeFight(p, cdp, tier, { distance });
+      assertGate(run.finished && run.seconds <= ceiling, `9.17 ${tier}${distance ? ' (distance)' : ''}: <= ${clock(ceiling)}`,
+        `${clock(run.seconds)}, ${run.rounds} round(s), ${run.prompts} prompt(s)`);
+    }
+    await ctx.close();
+  }));
+  console.log('CONSOLE ERRORS TOTAL:', JSON.stringify(consoleErrors));
+  await browser.close();
+  process.exit(process.exitCode ?? 0);
+}
+
+
 await coldOpen(page);
 // Loop 8.2: a cold open lands on the TITLE now, not on the career file's
 // no-career branch. That branch is gone — `#/hub` is legal only with a career,
@@ -3647,28 +3798,6 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
 // panel, and the four panels audited at 360/768/1280.
 {
   console.log('\n--- Loop 9.14: fight-night prompt flow ---');
-  const PAD = '[data-sheet="gesture"] [data-gesture]';
-  const CARDS = 'button:not([data-cut]):not([data-cut-confirm]):not([data-change-plan]):not([data-auto]):not([data-skip])';
-
-  const openContext = async (options) => {
-    const ctx = await browser.newContext(options);
-    const p = await ctx.newPage();
-    p.on('console', (msg) => { if (msg.type() === 'error' && !isDriverNoise(msg)) consoleErrors.push('9.14: ' + msg.text()); });
-    p.on('pageerror', (err) => consoleErrors.push('9.14 PAGEERROR: ' + String(err)));
-    return { ctx, p };
-  };
-  const boutOf = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('cage:save') ?? 'null')?.career?.activeBout ?? null);
-  const stateOf = (p) => p.evaluate((resultWord) => {
-    const sheet = document.querySelector('[data-sheet]');
-    return {
-      sheet: sheet?.getAttribute('data-sheet') ?? null,
-      index: Number(sheet?.getAttribute('data-prompt-index') ?? -1),
-      round: Number(sheet?.getAttribute('data-round') ?? 0),
-      result: [...document.querySelectorAll('#fight-screen button')].some((b) => b.innerText.trim() === resultWord),
-      walkout: document.querySelector('[data-walkout]') !== null,
-    };
-  }, T('fight.result'));
-
   /** A fresh career on fight night with a main event (prompts every round). */
   const newMainEvent = async (p) => {
     await coldOpen(p);
@@ -3687,72 +3816,6 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
     }, '/fight');
     await p.waitForSelector('#fight-screen');
     await skipWalkout(p);
-  };
-
-  /** Execute the open gesture pad by reading its spec, as a skilled player would. */
-  const answerPrompt = async (p, cdp, mode) => {
-    await p.waitForFunction((sel) => document.querySelector(sel)?.getAttribute('data-phase') === 'running', PAD);
-    const spec = await p.evaluate((sel) => {
-      const el = document.querySelector(sel);
-      const box = el.getBoundingClientRect();
-      return {
-        ...Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-')).map((a) => [a.name.slice(5), a.value])),
-        x: box.x + box.width / 2, y: box.y + box.height / 2, top: box.y, height: box.height,
-        focused: document.activeElement === el,
-        tip: el.querySelector('[data-tip]') !== null,
-      };
-    }, PAD);
-    const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
-    const startedAt = Number(spec['started-at']);
-    const waitUntil = (ms) => p.waitForFunction(([s, t]) => performance.now() - s >= t, [startedAt, ms], { polling: 'raf' });
-    if (spec.gesture === 'tap') {
-      const period = Number(spec['period-ms']);
-      const target = (Number(spec['zone-start']) + Number(spec['zone-width']) / 2) * period;
-      const elapsed = await p.evaluate((s) => performance.now() - s, startedAt);
-      let at = Math.floor(elapsed / period) * period + target;
-      if (at - elapsed < 80) at += period;
-      await waitUntil(at - 20);
-      if (mode === 'keyboard') await p.keyboard.press(' ');
-      else { await touch('touchStart', spec.x, spec.y); await touch('touchEnd', spec.x, spec.y); }
-    } else if (spec.gesture === 'swipe') {
-      await waitUntil(Number(spec['cue-at']) + 40);
-      const dir = spec.direction;
-      if (mode === 'keyboard') await p.keyboard.press({ left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' }[dir]);
-      else {
-        const [dx, dy] = { left: [-60, 0], right: [60, 0], up: [0, -60], down: [0, 60] }[dir];
-        await touch('touchStart', spec.x, spec.y);
-        await touch('touchMove', spec.x + dx / 2, spec.y + dy / 2);
-        await touch('touchMove', spec.x + dx, spec.y + dy);
-        await touch('touchEnd', spec.x + dx, spec.y + dy);
-      }
-    } else if (spec.gesture === 'hold') {
-      const held = Number(spec['charge-ms']) * (Number(spec['sweet-start']) + Number(spec['sweet-width']) / 2);
-      if (mode === 'keyboard') { await p.keyboard.down(' '); await p.waitForTimeout(held); await p.keyboard.up(' '); }
-      else { await touch('touchStart', spec.x, spec.y); await p.waitForTimeout(held); await touch('touchEnd', spec.x, spec.y); }
-    } else if (spec.gesture === 'mash') {
-      for (let i = 0; i < Number(spec['taps-needed']); i++) {
-        if (mode === 'keyboard') await p.keyboard.press(' ');
-        else { await touch('touchStart', spec.x, spec.y); await touch('touchEnd', spec.x, spec.y); }
-        await p.waitForTimeout(25);
-      }
-    }
-    await p.waitForSelector('[data-sheet="gesture"]', { state: 'detached', timeout: 8_000 });
-    return spec;
-  };
-
-  /** Press the first choice on the open panel. */
-  const choose = async (p, mode) => {
-    if (mode === 'touch') {
-      await p.locator(`[data-sheet] ${CARDS}`).first().tap();
-      return;
-    }
-    // The sheet takes focus when it opens, so Tab walks its controls.
-    for (let i = 0; i < 4; i++) {
-      await p.keyboard.press('Tab');
-      const onCard = await p.evaluate((sel) => document.activeElement?.matches(sel) ?? false, `[data-sheet] ${CARDS}`);
-      if (onCard) break;
-    }
-    await p.keyboard.press('Enter');
   };
 
   for (const mode of ['touch', 'keyboard']) {

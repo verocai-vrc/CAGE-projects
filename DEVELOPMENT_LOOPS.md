@@ -1459,6 +1459,17 @@ Tuned (balance.json unless noted): `k` 13 → 19, `takedownAttemptChance` 0.04 �
 **Verify:** prelim ≤ 2:30, main ≤ 4:30, title ≤ 8:00; the lab gates still pass.
 **Exit artifact:** measured fight lengths.
 
+**Outcome (every ceiling met; nothing tuned; fights are much shorter than the spec's starting targets).** Measured with `PACE=1` on the driver: 360x800, touch, normal speed, plan picker to "Resultado", a bot deciding in 1.5s and performing each gesture at its ideal point. Three natural fights per tier, plus one between hard-to-finish fighters.
+
+| Tier | Spec target | Ceiling | Three natural fights | Distance fixture |
+|---|---|---|---|---|
+| Prelim | about 2:00 | 2:30 | 0:26 / 0:32 / 0:54 | 0:53 (3 rounds, 4 prompts) |
+| Main event | about 4:00 | 4:30 | 0:15 / 0:18 / 0:41 | 0:54 (3 rounds, 7 prompts) |
+| Title | about 7:00 | 8:00 | 0:19 / 0:22 / 0:31 | 1:29 (4 rounds, 13 prompts) |
+
+- **Prompts can't close the gap.** Each adds about 3s. Reaching the targets would take slower or padded commentary, which breaks the 45-70s playback band.
+- **Open for the playtest:** whether these lengths feel right. A real player decides slower than the bot. Loop 12.0 derives career lengths from measured pace, so it should use these numbers or whatever replaces them.
+
 ### Loop 9.18 — M9 gate *(Task 19)*
 **Verify (all must pass):**
 - the spec's M9 exit list, measured;
