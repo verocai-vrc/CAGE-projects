@@ -105,6 +105,7 @@ The full architecture, data model, engine spec, and milestone plan are in [`DESI
 | M6 | Visual system | Two-register design system, procedural portraits with damage, flags, scene plates, one set piece — all inside the budgets in `DESIGN.md` §15.9 |
 | M7 | Identity and voice | A career is seeded and saved; opponents read as people (record, gym, nickname, style, scouted tendencies); a bout is narrated live by two commentators from the engine's own event log; the corner speaks |
 | M8 | Front of house | Every screen in `DESIGN.md` §16.3 exists at its route, with an empty state, an error state, and a back path — title screen to retirement card |
+| M9 | Fight night in pt-BR | Fights pause for decisions, gestures carry them out, the opponent has its own plan, and fight night and the menus speak Portuguese — confirmed on a real phone and by a native speaker |
 
 ---
 
@@ -121,6 +122,7 @@ The full architecture, data model, engine spec, and milestone plan are in [`DESI
 - [x] M6 — Visual system
 - [x] M7 — Identity and voice
 - [x] M8 — Front of house
+- [ ] M9 — Fight night in pt-BR (built and passing every automated check; awaiting the phone playtest and the native-speaker review)
 
 ---
 

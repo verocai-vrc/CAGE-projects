@@ -198,12 +198,17 @@ type FightEvent =
   | { t: 'knockdown'; who: string; round: number }
   | { t: 'submissionAttempt'; by: string; escaped: boolean; round: number }
   | { t: 'cornerCall'; round: number; tacticId: string }
-  | { t: 'playerMoment'; round: number; index: number; kind: MomentKind; outcome: MomentOutcome; played: boolean }
+  | { t: 'gamePlan'; round: number; who: string; planId: GamePlanId }
+  | { t: 'prompt'; round: number; index: number; situation: PromptSituation; action: string; opponentAction: string; outcome: 'success' | 'fail'; played: boolean; self: { stamina: number; hurt: boolean; cut: number } }
+  | { t: 'cut'; round: number; who: string; level: number }
+  | { t: 'cutWork'; round: number; who: string; level: number }
   | { t: 'roundEnd'; round: number; scoreA: number; scoreB: number; staminaA: number; staminaB: number }
   | { t: 'finish'; who: string; method: string; round: number };
 ```
 
 > **Corrected during the M7 planning pass.** `playerMoment` gained `index`/`played` in Loop 2.4 and `roundEnd` gained `staminaA`/`staminaB` in Loop 2.2; this block had drifted from `engine/types.ts`. The code was right and the document was stale — the union above now matches the implementation. **Which variants can actually be emitted is a narrower question than which the type permits**, and narration depends on the answer: see §16.6's reachability manifest.
+>
+> **Updated at M9.** Loop 9.7 retired `playerMoment` in favour of `gamePlan` and `prompt`; Loop 9.8 added `cut` and `cutWork`. `engine/types.ts` is the source of truth (it also carries variants this block omits, such as `checkEnd`).
 
 ---
 
@@ -625,7 +630,7 @@ This removes the ability to over-allocate. That costs nothing: `clampAllocation`
 
 ### 15.9 Budgets (enforce in CI)
 
-*Amended by the revamp — see the spec, §4. M9's ceilings are set in `scripts/check-budgets.mjs`.*
+*Amended by the revamp — see the spec, §4. M9's ceilings are set in `scripts/check-budgets.mjs`: CSS 40KB raw / 10KB gzip, fonts 60KB, JS delta 60KB since M8, narration chunk 24KB gzip, total transfer 220KB gzip, raster 200KB (favicon excepted). The table and notes below are the M6–M8 record.*
 
 | Budget | Ceiling |
 |---|---|
@@ -717,7 +722,7 @@ The M7 planning pass ran 400 seeded bouts through the shipped engine and counted
 
 This is a `balance.json` problem, not an engine problem, and it is fixed the way §10 says balance is always fixed: edit the JSON, re-run the lab, re-check the acceptance gates. It is a **prerequisite** for §16.6, not an optional cleanup, because narration with no `knockdown` beat is narration of a spreadsheet.
 
-**Reachability is narrower than the type.** Of the variants `FightEvent` permits, the engine can currently emit only these:
+**Reachability is narrower than the type.** (As measured in the M7 planning pass; the live manifest is `tests/reachability.spec.ts`, and M9 replaced `playerMoment`.) Of the variants `FightEvent` permitted then, the engine could emit only these:
 
 ```
 strike:strike:landed=true        takedown:success=true     position:topControl
@@ -1145,6 +1150,8 @@ If the initial budget still binds, the levers in order: drop Archivo Condensed a
 ---
 
 ## Appendix A — balance.json starting values (tune in the lab)
+
+*Starting values only. `src/content/balance.json` is the source of truth; for example `k` is 19 since Loop 9.9.*
 
 ```json
 {

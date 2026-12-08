@@ -3991,6 +3991,41 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
     assertGate(reloaded.sheet === null && reloaded.result, `9.14 skip from ${kind}: a reload lands on the result`, JSON.stringify(reloaded));
     await ctx.close();
   }
+
+  // Loop 9.18: the exit list's third way to fight ("Automático" throughout), and
+  // gestures by touch with the OS asking for reduced motion.
+  console.log('\n--- Loop 9.18: a fully automatic fight, and gestures under reduced motion ---');
+  for (const mode of ['auto', 'reduced motion']) {
+    const { ctx, p } = await openContext({
+      viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true,
+      reducedMotion: mode === 'auto' ? 'no-preference' : 'reduce',
+    });
+    const cdp = await ctx.newCDPSession(p);
+    await newMainEvent(p);
+    if (mode === 'reduced motion') {
+      assertGate(await p.evaluate(() => document.querySelector('[data-rm]') !== null), '9.18: the OS preference reaches fight night');
+    }
+    const deadline = Date.now() + 300_000;
+    let now = await stateOf(p);
+    while (!now.result && Date.now() < deadline) {
+      if (!now.sheet) await p.waitForTimeout(200);
+      else if (mode === 'auto') await p.click('[data-sheet] [data-auto]');
+      else if (now.sheet === 'gesture') await answerPrompt(p, cdp, 'touch');
+      else await choose(p, 'touch');
+      now = await stateOf(p);
+    }
+    await p.waitForTimeout(700);
+    const bout = await boutOf(p);
+    const played = Object.values(bout.prompts).map((answer) => answer.performance);
+    if (mode === 'auto') {
+      assertGate(now.result && played.length === 0 && bout.autoPrompts.length > 0 && bout.plans[1] !== undefined,
+        '9.18 auto: a whole main event on "Automático", nothing recorded as played', `auto ${bout.autoPrompts.join()}`);
+    } else {
+      assertGate(now.result && played.length > 0 && played.filter((v) => v > 0).length >= played.length / 2,
+        '9.18 reduced motion: a main event by touch, and the gestures still score', played.map((v) => v?.toFixed(2)).join(' '));
+    }
+    await ctx.close();
+  }
 }
 
 console.log('\nCONSOLE ERRORS TOTAL:', JSON.stringify(consoleErrors, null, 2));

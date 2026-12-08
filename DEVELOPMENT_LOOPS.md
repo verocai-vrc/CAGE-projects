@@ -1478,6 +1478,26 @@ Tuned (balance.json unless noted): `k` 13 → 19, `takedownAttemptChance` 0.04 �
 
 **Exit artifact: M9 is done.**
 
+**Outcome (every automated check green; the two human checks are open, so M9 is not done).**
+
+| Check | Result |
+|---|---|
+| Unit tests, typecheck, lint, content lint | 1169/1169; all clean |
+| Browser driver (production build) | 352 checks pass, 0 fail, 0 console errors |
+| A fight by touch, by keyboard, fully auto | pass (Loops 9.14 and 9.18), plus touch under reduced motion |
+| Determinism and prefix stability | pass (unit tests) |
+| M1 gates and skill gates | pass (`tests/lab.spec.ts`) |
+| Pace per tier | under every ceiling, far below the spec's starting targets (Loop 9.17) |
+| No English in menus or on fight night | `i18n-source` and `i18n-pending` pass; only life events and amateur moments remain pending |
+| Budgets | 7/7; M9 JS delta 59.17 of 60KB, narration 16.14 of 24KB, total transfer 140.40 of 220KB |
+| Axe, and no horizontal scroll at 360px | pass |
+| Real-phone playtest of a prelim and a main event | **open** |
+| Native-speaker review of commentary and menus | **open** |
+
+- **Not seen in the browser:** working a cut between rounds. No cut happened in the driver's runs; it is covered by unit tests.
+- **For the playtest to judge:** fight length, whether the gestures matter enough (perfect and worst play differ by 7-14 points between equals), and how the swipe cue feels.
+- Rulings and deferred minors: `docs/superpowers/reviews/2026-12-07-m9-rulings.md`.
+
 ---
 
 ## Milestone M10 — Camp
