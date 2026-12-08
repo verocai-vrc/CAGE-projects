@@ -8,8 +8,9 @@ import { actionById } from '../../engine';
 import type { Attributes, FightEvent, PromptInput } from '../../engine/types';
 import { actionChip } from '../../fight/chips';
 import { qteSpec } from '../../fight/qte';
-import { t } from '../../i18n';
+import { t, type MessageKey } from '../../i18n';
 import { actionName } from '../../i18n/content';
+import { useCageStore } from '../../state/store';
 import { GesturePad } from '../gestures/GesturePad';
 import { ChoiceCard } from './ChoiceCard';
 import { FightSheet, SheetFooter } from './FightSheet';
@@ -21,27 +22,33 @@ interface PromptPanelProps {
   player: Attributes;
   opponent: Attributes;
   boutSeed: string;
-  firstTime: boolean;
   onResolve: (input: PromptInput) => void;
   onAuto: () => void;
   onSkip: () => void;
 }
 
 export function PromptPanel({
-  prompt, player, opponent, boutSeed, firstTime, onResolve, onAuto, onSkip,
+  prompt, player, opponent, boutSeed, onResolve, onAuto, onSkip,
 }: PromptPanelProps) {
-  const [chosen, setChosen] = useState<string | null>(null);
+  // Loop 9.16: decided once, when the action is picked, so marking the tip seen
+  // cannot narrow the window under the player's thumb.
+  const [chosen, setChosen] = useState<{ id: string; firstTime: boolean } | null>(null);
+  const seenTips = useCageStore((s) => s.settings.seenTips);
+  const markTipSeen = useCageStore((s) => s.markTipSeen);
   const situation = t(`prompts.situation.${prompt.situation}`);
 
   function choose(id: string) {
     // An action with nothing to execute resolves at the engine's own odds.
-    if (actionById(id).gesture === 'none') onResolve({ action: id, performance: 0 });
-    else setChosen(id);
+    const { gesture } = actionById(id);
+    if (gesture === 'none') onResolve({ action: id, performance: 0 });
+    else setChosen({ id, firstTime: !seenTips.includes(gesture) });
   }
 
   if (chosen !== null) {
+    const { id, firstTime } = chosen;
+    const action = actionById(id);
     const spec = qteSpec({
-      action: actionById(chosen), player, opponent, self: prompt.self, firstTime,
+      action, player, opponent, self: prompt.self, firstTime,
       seed: `${boutSeed}:prompt:${prompt.index}`,
     });
     return (
@@ -49,7 +56,7 @@ export function PromptPanel({
         kind="gesture"
         label={t('prompts.sheet.gesture')}
         eyebrow={t('prompts.gesture.eyebrow', { round: prompt.round })}
-        title={actionName(chosen)}
+        title={actionName(id)}
         promptIndex={prompt.index}
         round={prompt.round}
       >
@@ -58,7 +65,11 @@ export function PromptPanel({
         <GesturePad
           spec={spec}
           autoFocus
-          onResolve={(performance) => onResolve({ action: chosen, performance })}
+          tip={firstTime ? t(`prompts.tips.${action.gesture}` as MessageKey) : undefined}
+          onResolve={(performance) => {
+            markTipSeen(action.gesture);
+            onResolve({ action: id, performance });
+          }}
         />
       </FightSheet>
     );

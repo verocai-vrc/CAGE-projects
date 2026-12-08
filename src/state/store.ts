@@ -14,6 +14,7 @@ import type { LedgerEntry } from '../career/ledger';
 import type { Coach } from '../career/coach';
 import type { ActiveBout } from '../career/bout';
 import { DEFAULT_SETTINGS, type Settings } from './settings';
+import type { Gesture } from '../engine/types';
 
 /**
  * Loop 7.4 (§16.5): kept as an alias so the UI's existing imports do not churn,
@@ -193,6 +194,9 @@ export interface CageStore {
    *  (state/settings.ts) — never part of `career`, so wiping a save keeps them. */
   settings: Settings;
   updateSettings: (patch: Partial<Settings>) => void;
+  /** Loop 9.16: first-fight gesture tips, remembered per device. */
+  markTipSeen: (gesture: Gesture) => void;
+  resetTips: () => void;
 }
 
 export const useCageStore = create<CageStore>((set) => ({
@@ -204,4 +208,8 @@ export const useCageStore = create<CageStore>((set) => ({
   setLastAftermath: (lastAftermath) => set({ lastAftermath }),
   settings: DEFAULT_SETTINGS,
   updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+  markTipSeen: (gesture) => set((s) => (s.settings.seenTips.includes(gesture)
+    ? s
+    : { settings: { ...s.settings, seenTips: [...s.settings.seenTips, gesture] } })),
+  resetTips: () => set((s) => ({ settings: { ...s.settings, seenTips: [] } })),
 }));

@@ -23,6 +23,13 @@ const holdOf = (o: Partial<QteInput> = {}, p: ActionDef['pillar'] = 'striking') 
 const mashOf = (o: Partial<QteInput> = {}, p: ActionDef['pillar'] = 'striking') => qteSpec(input('mash', o, p)) as MashSpec;
 
 describe('qteSpec difficulty', () => {
+  it('firstTime widens the window 1.5x before clamping', () => {
+    expect(tapOf({ firstTime: true }).zoneWidth).toBeCloseTo(0.18 * 1.5);
+    // 650ms * 1.5 is over the 900ms ceiling: widened first, clamped second.
+    expect(swipeOf({ firstTime: true }).windowMs).toBe(balance.qte.swipe.maxWindowMs);
+    expect(holdOf({ firstTime: true }).sweetWidth).toBeCloseTo(0.16 * 1.5);
+    expect(mashOf({ firstTime: true }).timeMs).toBeCloseTo(mashOf().timeMs * 1.5);
+  });
   it('none gesture gives none', () => {
     expect(qteSpec(input('none'))).toEqual({ gesture: 'none' });
   });

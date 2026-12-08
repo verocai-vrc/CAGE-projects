@@ -39,6 +39,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.tip {
+  font-size: var(--t-1);
+  text-align: center;
+}
+
 .track {
   position: relative;
   height: 48px;

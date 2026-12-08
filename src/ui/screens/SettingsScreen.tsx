@@ -88,6 +88,7 @@ function Choice<T extends string>({
 export function SettingsScreen() {
   const settings = useCageStore((s) => s.settings);
   const update = useCageStore((s) => s.updateSettings);
+  const resetTips = useCageStore((s) => s.resetTips);
   const hasCareer = useCageStore((s) => s.career.player !== null);
   // Wipe is two presses on purpose: the first arms it and says what it costs.
   const [confirming, setConfirming] = useState(false);
@@ -130,6 +131,11 @@ export function SettingsScreen() {
             value={t('settings.commentary.offNote')}
           />
         )}
+        <FormRow label={t('settings.tips')}>
+          <Button variant="ghost" disabled={settings.seenTips.length === 0} onClick={resetTips}>
+            {t('settings.tips.reset')}
+          </Button>
+        </FormRow>
       </Sheet>
 
       <Sheet title={t('settings.keyboard.title')} caption={t('settings.keyboard.caption')}>

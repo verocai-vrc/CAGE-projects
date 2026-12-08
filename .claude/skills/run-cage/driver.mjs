@@ -3699,6 +3699,7 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
         ...Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-')).map((a) => [a.name.slice(5), a.value])),
         x: box.x + box.width / 2, y: box.y + box.height / 2, top: box.y, height: box.height,
         focused: document.activeElement === el,
+        tip: el.querySelector('[data-tip]') !== null,
       };
     }, PAD);
     const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
@@ -3757,7 +3758,7 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
   for (const mode of ['touch', 'keyboard']) {
     const { ctx, p } = await openContext({ viewport: { width: 360, height: 800 }, hasTouch: mode === 'touch', isMobile: mode === 'touch' });
     const cdp = await ctx.newCDPSession(p);
-    let reloadedAt, nextAfterReload, cutWorked, padOk, seen, answered;
+    let reloadedAt, nextAfterReload, cutWorked, padOk, seen, answered, tips;
     // About one random-seed fight in ten still ends in round one, which has no
     // corner to check; play another one then.
     for (let attempt = 0; attempt < 4 && !seen?.has('corner'); attempt++) {
@@ -3768,6 +3769,7 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
       padOk = true;
       seen = new Set();
       answered = new Set();
+      tips = [];
       const deadline = Date.now() + 300_000;
       while (Date.now() < deadline) {
         const now = await stateOf(p);
@@ -3780,6 +3782,7 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
         } else if (now.sheet === 'gesture') {
           const spec = await answerPrompt(p, cdp, mode);
           answered.add(now.index);
+          tips.push([spec.gesture, spec.tip]);
           padOk = padOk && spec.height >= 48 && spec.top >= 800 * 0.55 && (mode === 'touch' || spec.focused);
           if (reloadedAt === null) {
             reloadedAt = now.index;
@@ -3820,6 +3823,25 @@ console.log('\n--- Loop 8.8: settings (§16.3 row 15) ---');
     assertGate(nextAfterReload === null || nextAfterReload > reloadedAt,
       `9.14 ${mode}: after the reload the next prompt is a later one`, `${reloadedAt} then ${nextAfterReload}`);
     if (cutWorked !== null) assertGate(cutWorked, `9.14 ${mode}: working the cut disables the calls and is saved`);
+
+    // Loop 9.16: a fresh device is taught each gesture once, and can ask again.
+    const taught = new Set();
+    const onceEach = tips.every(([gesture, tip]) => {
+      const first = !taught.has(gesture);
+      taught.add(gesture);
+      return tip === first;
+    });
+    assertGate(tips.length > 0 && onceEach, `9.16 ${mode}: each gesture's tip shows on its first appearance only`,
+      tips.map(([gesture, tip]) => `${gesture}:${tip ? 'tip' : '-'}`).join(' '));
+    await p.click(`#fight-screen button:text-is("${T('fight.result')}")`);
+    await p.waitForSelector('#fight-screen', { state: 'detached' });
+    await p.evaluate(() => { location.hash = '/settings'; });
+    await p.waitForSelector('#settings-screen');
+    const reset = `#settings-screen button:text-is("${T('settings.tips.reset')}")`;
+    await p.click(reset);
+    await p.waitForSelector(`${reset}:disabled`);
+    const stored = await p.evaluate(() => JSON.parse(localStorage.getItem('cage:settings')).seenTips);
+    assertGate(stored.length === 0, `9.16 ${mode}: "${T('settings.tips.reset')}" brings the tips back`, JSON.stringify(stored));
     await ctx.close();
   }
 

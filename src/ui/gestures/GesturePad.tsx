@@ -21,9 +21,11 @@ export interface GesturePadProps {
   spec: GestureSpec;
   onResolve: (performance: number) => void;
   autoFocus?: boolean;
+  /** Loop 9.16: one line of how-to, shown the first time a gesture appears. */
+  tip?: string;
 }
 
-export function GesturePad({ spec, onResolve, autoFocus = false }: GesturePadProps) {
+export function GesturePad({ spec, onResolve, autoFocus = false, tip }: GesturePadProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const specRef = useRef(spec);
   specRef.current = spec;
@@ -175,6 +177,7 @@ export function GesturePad({ spec, onResolve, autoFocus = false }: GesturePadPro
       role="button"
       tabIndex={0}
       aria-label={aria}
+      aria-describedby={tip ? 'gesture-tip' : undefined}
       {...attrs}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
@@ -186,6 +189,7 @@ export function GesturePad({ spec, onResolve, autoFocus = false }: GesturePadPro
     >
       <span class={styles.label}>{label}</span>
       {body}
+      {tip && <span id="gesture-tip" class={styles.tip} data-tip>{tip}</span>}
     </div>
   );
 }

@@ -12,7 +12,7 @@
 //
 // Every field parses independently with `.catch`, so one bad value (a hand-
 // edited key, a future option this build has never heard of) falls back on its
-// own instead of taking the other three with it. Losing a preference is never
+// own instead of taking the others with it. Losing a preference is never
 // worth a crash or a reset of the rest.
 
 import { z } from 'zod';
@@ -37,6 +37,8 @@ export interface Settings {
   /** Root font size. The type scale is in `rem` (tokens.css), so every
    *  `--t-*` step follows it. */
   textSize: TextSizeSetting;
+  /** Loop 9.16: gestures whose first-fight tip this device has already seen. */
+  seenTips: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
@@ -44,6 +46,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   speed: 'normal',
   commentary: true,
   textSize: 'normal',
+  seenTips: [],
 });
 
 export const SettingsSchema = z.object({
@@ -51,6 +54,7 @@ export const SettingsSchema = z.object({
   speed: z.enum(SPEED_OPTIONS).catch(DEFAULT_SETTINGS.speed),
   commentary: z.boolean().catch(DEFAULT_SETTINGS.commentary),
   textSize: z.enum(TEXT_SIZE_OPTIONS).catch(DEFAULT_SETTINGS.textSize),
+  seenTips: z.array(z.string()).catch([]),
 });
 
 /** Multiplies §16.6's `beatIntervalFor`. Slow gives a line half as long again

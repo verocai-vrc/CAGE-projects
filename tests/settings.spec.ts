@@ -31,7 +31,7 @@ import { originRng } from '../src/career/seed';
 import { amateurMoments } from '../src/content';
 import { applyDocumentSettings, prefersReducedMotion } from '../src/ui/prefs';
 import { titleBranch } from '../src/ui/screens/TitleScreen';
-import { t } from '../src/i18n';
+import { t, type MessageKey } from '../src/i18n';
 import { KEY_MAP } from '../src/ui/components/KeyMap';
 
 const SAVE_KEY = 'cage:save';
@@ -158,7 +158,7 @@ describe('commentary off — "commentary off, tape on" (§16.6), chosen rather t
 describe('settings persist under their own key', () => {
   it('round-trips', () => {
     const storage = memoryStorage();
-    const s: Settings = { motion: 'reduce', speed: 'slow', commentary: false, textSize: 'large' };
+    const s: Settings = { motion: 'reduce', speed: 'slow', commentary: false, textSize: 'large', seenTips: ['tap'] };
     saveSettings(s, storage);
     expect(loadSettings(storage)).toEqual(s);
   });
@@ -175,7 +175,9 @@ describe('settings persist under their own key', () => {
   it('one bad field falls back on its own and keeps the rest', () => {
     const storage = memoryStorage();
     storage.setItem(SETTINGS_KEY, JSON.stringify({ motion: 'sideways', speed: 'fast', commentary: false, textSize: 'larger' }));
-    expect(loadSettings(storage)).toEqual({ motion: 'system', speed: 'fast', commentary: false, textSize: 'larger' });
+    expect(loadSettings(storage)).toEqual({
+      motion: 'system', speed: 'fast', commentary: false, textSize: 'larger', seenTips: [],
+    });
   });
 
   it('startSession hydrates them and writes changes back', () => {
@@ -191,6 +193,51 @@ describe('settings persist under their own key', () => {
     const screen = read('src/ui/screens/SettingsScreen.tsx');
     for (const option of MOTION_OPTIONS) {
       expect(screen).toContain(`${option}: 'settings.opt.${option}'`);
+    }
+  });
+});
+
+// --- first-fight gesture tips (Loop 9.16) ------------------------------------
+
+describe('first-fight gesture tips', () => {
+  const state = () => useCageStore.getState();
+
+  it('a gesture tip shows until marked seen, then never again on this device', () => {
+    const storage = memoryStorage();
+    startSession(storage);
+    expect(state().settings.seenTips).not.toContain('tap');
+    state().markTipSeen('tap');
+    state().markTipSeen('tap');
+    expect(state().settings.seenTips).toEqual(['tap']);
+    expect(loadSettings(storage).seenTips).toEqual(['tap']);
+  });
+
+  it('resetTips clears seen tips; a wipe save keeps them', () => {
+    const storage = memoryStorage();
+    saveCareerImmediate(career(), storage);
+    startSession(storage);
+    state().markTipSeen('swipe');
+    wipeSave(storage);
+    expect(state().settings.seenTips).toEqual(['swipe']);
+    expect(loadSettings(storage).seenTips).toEqual(['swipe']);
+    state().resetTips();
+    expect(state().settings.seenTips).toEqual([]);
+    expect(loadSettings(storage).seenTips).toEqual([]);
+  });
+
+  it('a settings envelope with no seenTips, or a broken one, loads with []', () => {
+    const storage = memoryStorage();
+    storage.setItem(SETTINGS_KEY, JSON.stringify({ motion: 'reduce' }));
+    expect(loadSettings(storage).seenTips).toEqual([]);
+    storage.setItem(SETTINGS_KEY, JSON.stringify({ motion: 'reduce', seenTips: 'all' }));
+    expect(loadSettings(storage)).toMatchObject({ motion: 'reduce', seenTips: [] });
+  });
+
+  it('every gesture has a one-line tip in pt-BR', () => {
+    for (const gesture of ['tap', 'swipe', 'hold', 'mash']) {
+      const tip = t(`prompts.tips.${gesture}` as MessageKey);
+      expect(tip, gesture).not.toContain('prompts.');
+      expect(tip.length, gesture).toBeLessThanOrEqual(40);
     }
   });
 });

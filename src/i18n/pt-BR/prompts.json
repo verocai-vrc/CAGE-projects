@@ -6,6 +6,11 @@
   "prompts.sheet.gesture": "Execução",
   "prompts.sheet.corner": "Intervalo no córner",
 
+  "prompts.tips.tap": "Toque quando o traço cruzar a faixa.",
+  "prompts.tips.swipe": "Espere a seta acender e deslize.",
+  "prompts.tips.hold": "Segure e solte dentro da faixa.",
+  "prompts.tips.mash": "Toque sem parar até encher a barra.",
+
   "prompts.plan.eyebrow": "Antes do gongo",
   "prompts.plan.title": "Plano de jogo",
   "prompts.plan.reason": "O scout viu: {descriptor}",

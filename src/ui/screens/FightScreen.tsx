@@ -835,7 +835,6 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
           player={fighterA.attributes}
           opponent={fighterB.attributes}
           boutSeed={boutSeed}
-          firstTime={false}
           onResolve={(input: PromptInput) => settlePrompt((current) => withPromptAnswer(current, prompt.index, input))}
           onAuto={() => settlePrompt((current) => withAutoPrompt(current, prompt.index))}
           onSkip={skip}
