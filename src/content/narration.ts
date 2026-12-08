@@ -39,7 +39,7 @@ import type { NarrationLine } from '../narration/types';
  * waiting to happen. Vite resolves the glob at build time, so the file set is
  * still static — this is not a runtime directory read.
  */
-const poolModules = import.meta.glob<{ default: unknown }>('./narration/*.json');
+const poolModules = import.meta.glob<{ default: unknown }>('./narration/pt-BR/*.json');
 
 /** Resolved once per session and cached (§16.6: "cached for the session"). */
 let cached: readonly NarrationLine[] | null = null;
@@ -74,7 +74,7 @@ export async function loadNarration(): Promise<readonly NarrationLine[]> {
   inFlight = (async () => {
     const files = Object.keys(poolModules).sort();
     if (files.length === 0) {
-      throw new NarrationLoadError('no narration pools found', 'content/narration/*.json');
+      throw new NarrationLoadError('no narration pools found', 'content/narration/pt-BR/*.json');
     }
 
     const lines: NarrationLine[] = [];

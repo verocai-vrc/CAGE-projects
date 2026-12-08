@@ -337,7 +337,7 @@ check(
 // each chunk after the JSON it came from — `action-*.js`, `frame-*.js`, and so
 // on. Reading the directory keeps the check correct when a later loop adds a
 // pool, which a hand-written list would not.
-const poolNames = readdirSync(join(ROOT, 'src', 'content', 'narration'))
+const poolNames = readdirSync(join(ROOT, 'src', 'content', 'narration', 'pt-BR'))
   .filter((f) => extname(f) === '.json')
   .map((f) => basename(f, '.json'));
 const narrationChunks = lazyJs.filter((f) =>

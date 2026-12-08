@@ -398,26 +398,40 @@ export const NarrationPoolSchema = z.object({
   lines: z.array(NarrationLineSchema).min(1),
 });
 
-// Loop 7.6 (§16.5): nickname pools. One entry is a word plus its base weight
+// Loop 7.6 (§16.5): nickname pools. One entry is a part plus its base weight
 // and, optionally, the archetypes and nationalities it leans toward — an entry
 // with neither is universal. Leaning is a weight multiplier rather than a
 // filter, so a Polish striker can still draw a Brazilian-flavoured word; the
 // pools would read as five separate games otherwise.
-export const NicknamePartSchema = z.object({
-  word: z.string().min(1),
+const nicknameLean = {
   weight: z.number().positive(),
   archetypes: z.array(z.string()).optional(),
   nationalities: z.array(z.string()).optional(),
+};
+
+// pt-BR (Loop 9.15): the noun comes first and the adjective agrees with its
+// grammatical gender ("Martelo Pesado", "Muralha Calada").
+export const NicknameNounSchema = z.object({
+  text: z.string().min(1),
+  gender: z.enum(['m', 'f']),
+  ...nicknameLean,
 });
+export const NicknameAdjectiveSchema = z.object({
+  m: z.string().min(1),
+  f: z.string().min(1),
+  ...nicknameLean,
+});
+export const NicknameStandaloneSchema = z.object({ text: z.string().min(1), ...nicknameLean });
 
 export const NicknameContentSchema = z.object({
-  /** Share of nicknamed fighters that get "{adjective} {noun}" rather than a
+  /** Share of nicknamed fighters that get "{noun} {adjective}" rather than a
    *  standalone. Not the assignment rate — that lives in identity.ts, because
    *  §16.5 states it as a design rule ("roughly 65%"), not a tuning knob. */
   twoPartChance: z.number().min(0).max(1),
-  adjectives: z.array(NicknamePartSchema).min(1),
-  nouns: z.array(NicknamePartSchema).min(1),
-  standalone: z.array(NicknamePartSchema).min(1),
+  order: z.literal('nounAdjective'),
+  adjectives: z.array(NicknameAdjectiveSchema).min(1),
+  nouns: z.array(NicknameNounSchema).min(1),
+  standalone: z.array(NicknameStandaloneSchema).min(1),
 });
 
 // The amateur wrapper's 6 formative moments (DESIGN.md §9.1). statDeltas is

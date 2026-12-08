@@ -393,3 +393,50 @@ describe('aggregation (§16.6, §16.6a)', () => {
     }
   });
 });
+
+describe('the facts the fight-night lines read (Loop 9.15)', () => {
+  const results = Array.from({ length: 120 }, (_, n) => bout(n));
+
+  it('a prompt setup carries the fight tier', () => {
+    const setup = (tier?: 'title') =>
+      extractBeats(results[0], tier).find((beat) => beat.kind === 'promptSetup')!;
+    expect(setup().facts.tier).toBe('main');
+    expect(setup('title').facts.tier).toBe('title');
+  });
+
+  it('a cut names who is cut and how badly', () => {
+    let seen = 0;
+    for (let n = 0; n < 600 && seen < 3; n++) {
+      const result = bout(n);
+      for (const beat of extractBeats(result).filter((b) => b.kind === 'cut')) {
+        const event = result.events[beat.throughEvent];
+        if (event.t !== 'cut') continue;
+        expect(beat.facts.who).toBe(event.who === 'a' ? 'a' : 'b');
+        expect(beat.facts.level).toBe(event.level);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('the corner beat says whether the plan changed at that break', () => {
+    const ids = archetypes.map((entry) => entry.id);
+    const rounds: Record<number, TacticId> = { 2: 'balanced', 3: 'balanced' };
+    const flags: Record<number, unknown>[] = [];
+    for (let n = 0; n < 40; n++) {
+      const a = fighterFromArchetype('a', ids[n % ids.length]);
+      const b = fighterFromArchetype('b', ids[(n + 1) % ids.length]);
+      const result = simulateFight(
+        a, b, { a: { cutQuality: 'clean', rounds }, b: { cutQuality: 'clean', rounds } }, mulberry32(n),
+        { plans: { a: { 1: 'pressure', 2: 'counter' } } },
+      );
+      const corners = extractBeats(result).filter((beat) => beat.kind === 'corner');
+      flags.push(Object.fromEntries(corners.map((beat) => [beat.round, beat.facts.planSwitch])));
+    }
+    expect(flags.some((f) => f[2] === true)).toBe(true);
+    for (const f of flags) {
+      if (2 in f) expect(f[2]).toBe(true);
+      if (3 in f) expect(f[3]).toBe(false);
+    }
+  });
+});

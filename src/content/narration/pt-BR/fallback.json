@@ -1,0 +1,24 @@
+{
+  "lines": [
+    {"id": "fallback-open", "on": "open", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "{A} e {B}, e a luta está valendo."},
+    {"id": "fallback-exchange", "on": "exchange", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "{X} e {Y} seguem trocando golpes agora."},
+    {"id": "fallback-takedown", "on": "takedown", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "{X} agarra o quadril e completa a queda."},
+    {"id": "fallback-stuffed", "on": "stuffed", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "{Y} defende a entrada e continua de pé."},
+    {"id": "fallback-ground", "on": "ground", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "{X} trabalha por cima, buscando a posição."},
+    {"id": "fallback-standup", "on": "standup", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "Os dois em pé, e a luta recomeça."},
+    {"id": "fallback-submission", "on": "submission", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "{X} vai atrás da finalização no chão."},
+    {"id": "fallback-rocked", "on": "rocked", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "{X} está machucado, e {Y} sabe disso."},
+    {"id": "fallback-corner", "on": "corner", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "O córner viu o round e passa a orientação."},
+    {"id": "fallback-roundEnd", "on": "roundEnd", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "Soa o gongo. Fim do round {R}."},
+    {"id": "fallback-finish", "on": "finish", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "Acabou a luta! {X} vence antes do fim!"},
+    {"id": "fallback-plan-1", "on": "plan", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "{A} entra com o plano traçado e sabe o que fazer."},
+    {"id": "fallback-plan-2", "on": "plan", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "O plano de {A} está definido. Agora é executar."},
+    {"id": "fallback-promptSetup-1", "on": "promptSetup", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "Hora da decisão para {A}. E agora?"},
+    {"id": "fallback-promptSetup-2", "on": "promptSetup", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "A luta pede uma resposta de {A}, já."},
+    {"id": "fallback-promptOutcome-1", "on": "promptOutcome", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "{A} fez a escolha, e a luta segue."},
+    {"id": "fallback-promptOutcome-2", "on": "promptOutcome", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "Decisão tomada por {A}. Vamos ver o que rende."},
+    {"id": "fallback-cut-1", "on": "cut", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "Abriu um corte! {X} está sangrando depois dessa."},
+    {"id": "fallback-cut-2", "on": "cut", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "Sangue no rosto de {X}. Golpe de {Y}."},
+    {"id": "fallback-decision", "on": "decision", "voice": "pbp", "cooldown": "none", "weight": 0.05, "text": "Vai para as papeletas, e os juízes decidem."}
+  ]
+}

@@ -429,7 +429,7 @@ function Bout({ career, player, bout, setCareer, updateCareer, setLastAftermath 
   // Stage 1 of §16.6, and it needs no content — beats exist whether or not the
   // pool loaded, which is what lets the clock stay beat-paced on the degraded
   // "commentary off, tape on" path.
-  const beats = useMemo(() => extractBeats(result), [result]);
+  const beats = useMemo(() => extractBeats(result, boutTier), [result, boutTier]);
 
   // §16.6: playback is re-paced from events to BEATS. This is the cursor, and
   // the event cursor below is derived from it — never the other way round, so

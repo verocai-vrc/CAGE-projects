@@ -133,3 +133,8 @@ describe('pending.json', () => {
     expect(Array.isArray(raw.files)).toBe(true);
   });
 });
+
+it('the commentary and the nicknames are no longer pending (Loop 9.15)', () => {
+  expect(pending.files).not.toContain('src/content/narration');
+  expect(pending.files).not.toContain('src/content/names/nicknames.json');
+});

@@ -43,6 +43,16 @@ export const BANNED_MARKS = [
   'one championship',
   'dana white',
   'endeavor',
+  // Loop 9.15: the Brazilian scene.
+  'jungle fight',
+  'shooto',
+  'pfl',
+  'rizin',
+  'cage warriors',
+  'lfa',
+  'one fc',
+  "it's time",
+  'haja coração',
 ];
 
 /**
@@ -63,16 +73,21 @@ export const BANNED_MONIKERS = [
   'california kid', 'huntington beach bad boy', 'the american gangster',
   'crippler', 'janitor', 'phenom', 'dean of mean', 'smashing machine',
   'ruthless', 'the young assassin', 'stun gun', 'the last emperor',
+  'minotauro', 'minotouro', 'shogun', 'aranha', 'cigano', 'bigfoot', 'pezão',
+  'jacaré', 'thug rose', 'lyoto', 'machida',
 ];
 
-/** Lowercased, punctuation-stripped, leading "the" dropped, spaces collapsed. */
+/** Lowercased, accents and punctuation stripped, leading article ("the", "o",
+ *  "a") dropped, spaces collapsed. */
 function normalise(value) {
   return value
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/^the /, '');
+    .replace(/^(the|o|a) /, '');
 }
 
 const MONIKER_SET = new Set(BANNED_MONIKERS.map(normalise));

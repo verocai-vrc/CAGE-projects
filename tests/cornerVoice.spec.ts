@@ -94,7 +94,7 @@ describe('temperament is load-bearing (§16.7)', () => {
       pool, 'furious', 'pressPace', situation({ opponentHurt: true }), 0.5,
     );
     expect(neutral).not.toBe(opponentHurt);
-    expect(opponentHurt).toContain('He is done!');
+    expect(opponentHurt).toContain('Ele já era!');
   });
 
   it('every temperament has a line for every tactic in a neutral round', () => {

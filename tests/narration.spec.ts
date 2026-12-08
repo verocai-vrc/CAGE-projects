@@ -23,7 +23,7 @@ import {
 } from '../src/narration/types';
 import { loadNarration, resetNarrationCache, NarrationLoadError } from '../src/content/narration';
 
-const NARRATION_DIR = join(process.cwd(), 'src', 'content', 'narration');
+const NARRATION_DIR = join(process.cwd(), 'src', 'content', 'narration', 'pt-BR');
 
 /** A minimal valid line, for perturbing one field at a time. */
 function validLine(over: Partial<NarrationLine> = {}): Record<string, unknown> {

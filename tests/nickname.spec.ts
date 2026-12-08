@@ -53,7 +53,7 @@ describe('assignment rate and variety (§16.5)', () => {
 
   it('produces both shapes: two-part and standalone', () => {
     const assigned = generated.map((f) => f.nickname).filter((n): n is string => n !== null);
-    const standaloneWords = new Set(nicknames.standalone.map((s) => s.word));
+    const standaloneWords = new Set(nicknames.standalone.map((s) => s.text));
     const standalone = assigned.filter((n) => standaloneWords.has(n));
     expect(standalone.length).toBeGreaterThan(0);
     expect(assigned.length - standalone.length).toBeGreaterThan(0);
@@ -74,21 +74,39 @@ describe('assignment rate and variety (§16.5)', () => {
       nicknameFor(mulberry32(i), 'striker', 'Japan'),
     ).filter((n): n is string => n !== null);
 
-    const japanTagged = new Set(
-      [...nicknames.adjectives, ...nicknames.nouns, ...nicknames.standalone]
-        .filter((p) => p.nationalities?.includes('Japan'))
-        .map((p) => p.word),
-    );
-    const irelandTagged = new Set(
-      [...nicknames.adjectives, ...nicknames.nouns, ...nicknames.standalone]
-        .filter((p) => p.nationalities?.includes('Ireland'))
-        .map((p) => p.word),
-    );
+    const tagged = (nationality: string) => new Set([
+      ...nicknames.adjectives.filter((p) => p.nationalities?.includes(nationality)).flatMap((p) => [p.m, p.f]),
+      ...[...nicknames.nouns, ...nicknames.standalone]
+        .filter((p) => p.nationalities?.includes(nationality))
+        .map((p) => p.text),
+    ]);
+    const japanTagged = tagged('Japan');
+    const irelandTagged = tagged('Ireland');
     const uses = (pool: Set<string>) =>
       japanese.filter((n) => n.split(' ').some((w) => pool.has(w)) || pool.has(n)).length;
 
     expect(uses(japanTagged)).toBeGreaterThan(0);
     expect(uses(irelandTagged)).toBeGreaterThan(0);
+  });
+});
+
+describe('pt-BR grammar (Loop 9.15)', () => {
+  it('a two-part nickname is the noun, then the adjective in the noun\'s gender', () => {
+    const solos = new Set(nicknames.standalone.map((s) => s.text));
+    const built = new Map<string, 'm' | 'f'>();
+    for (const noun of nicknames.nouns) {
+      for (const adjective of nicknames.adjectives) {
+        built.set(`${noun.text} ${adjective[noun.gender]}`, noun.gender);
+      }
+    }
+    const genders = new Set<string>();
+    for (let seed = 0; seed < 400; seed++) {
+      const nickname = nicknameFor(mulberry32(seed), 'striker', 'Brazil');
+      if (nickname === null || solos.has(nickname)) continue;
+      expect(built.has(nickname), nickname).toBe(true);
+      genders.add(built.get(nickname)!);
+    }
+    expect([...genders].sort()).toEqual(['f', 'm']);
   });
 });
 
@@ -161,7 +179,7 @@ describe('content validity', () => {
   });
 
   it('rejects a pool with a zero or negative weight', () => {
-    const broken = { ...nicknames, adjectives: [{ word: 'Broken', weight: 0 }] };
+    const broken = { ...nicknames, adjectives: [{ m: 'Quebrado', f: 'Quebrada', weight: 0 }] };
     expect(NicknameContentSchema.safeParse(broken).success).toBe(false);
   });
 
@@ -201,14 +219,14 @@ describe('the trademark denylist (§13, §16.9)', () => {
     const offenders: string[] = [];
     for (const adjective of nicknames.adjectives) {
       for (const noun of nicknames.nouns) {
-        const candidate = `${adjective.word} ${noun.word}`;
+        const candidate = `${noun.text} ${adjective[noun.gender]}`;
         const reason = denyReason(candidate);
         if (reason) offenders.push(`"${candidate}" ${reason}`);
       }
     }
     for (const solo of nicknames.standalone) {
-      const reason = denyReason(solo.word);
-      if (reason) offenders.push(`"${solo.word}" ${reason}`);
+      const reason = denyReason(solo.text);
+      if (reason) offenders.push(`"${solo.text}" ${reason}`);
     }
     expect(offenders).toEqual([]);
     expect(nicknames.adjectives.length * nicknames.nouns.length).toBeGreaterThan(500);
@@ -222,6 +240,17 @@ describe('the trademark denylist (§13, §16.9)', () => {
     expect(denyReason('notorious')).toMatch(/moniker/);
     expect(denyReason('Mighty Mouse')).toMatch(/moniker/);
     expect(denyReason('The Korean Zombie')).toMatch(/moniker/);
+  });
+
+  it('covers the Brazilian scene too, accents included', () => {
+    for (const mark of ['Jungle Fight 120', 'noite do Shooto', 'Haja coração!', 'veio do RIZIN']) {
+      expect(denyReason(mark), mark).toMatch(/banned mark/);
+    }
+    for (const moniker of ['Minotauro', 'Pezão', 'O Jacaré', 'Aranha', 'Do Bronx', 'Poatan', 'Machida']) {
+      expect(denyReason(moniker), moniker).toMatch(/moniker/);
+    }
+    // Accent stripping must not turn an ordinary word into a hit.
+    expect(denyReason('Maré Alta')).toBeNull();
   });
 
   it('fires on an org or venue mark anywhere in a string', () => {

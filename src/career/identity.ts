@@ -164,10 +164,10 @@ export function tendenciesFor(opponent: Fighter, playerFightIQ: number, rng: RNG
 // named constant and not in balance.json: nothing about it is balance, and a lab
 // run would have nothing to say about it.
 //
-// The pools are deliberately mundane — Overtime, The Landlord, Copper Bell. A
+// The pools are deliberately mundane — Hora Extra, O Síndico, Sino Seco. A
 // nickname has to survive being said in a commentary line six fights later
 // (§16.6), and it has to be nobody's. §13 forbids modelling real athletes, so
-// the whole product space of {adjective} x {noun} is checked against the
+// the whole product space of {noun} x {adjective} is checked against the
 // trademark denylist in CI (scripts/check-content.mjs) rather than trusted to
 // authoring discipline — the combinations are what a human author cannot hold
 // in their head.
@@ -175,8 +175,7 @@ export const NICKNAME_CHANCE = 0.65;
 
 const LEAN_MULTIPLIER = 3;
 
-interface NicknamePart {
-  word: string;
+interface Leaning {
   weight: number;
   archetypes?: string[];
   nationalities?: string[];
@@ -184,26 +183,26 @@ interface NicknamePart {
 
 /** Base weight, tripled for each of archetype and nationality it leans toward.
  *  A lean is a thumb on the scale, never a filter — see NicknameContentSchema. */
-function effectiveWeight(part: NicknamePart, archetype: string, nationality: string): number {
+function effectiveWeight(part: Leaning, archetype: string, nationality: string): number {
   let weight = part.weight;
   if (part.archetypes?.includes(archetype)) weight *= LEAN_MULTIPLIER;
   if (part.nationalities?.includes(nationality)) weight *= LEAN_MULTIPLIER;
   return weight;
 }
 
-function pickWeighted(
-  parts: readonly NicknamePart[],
+function pickWeighted<T extends Leaning>(
+  parts: readonly T[],
   archetype: string,
   nationality: string,
   rng: RNG,
-): string {
+): T {
   const total = parts.reduce((sum, part) => sum + effectiveWeight(part, archetype, nationality), 0);
   let roll = rng.next() * total;
   for (const part of parts) {
     roll -= effectiveWeight(part, archetype, nationality);
-    if (roll <= 0) return part.word;
+    if (roll <= 0) return part;
   }
-  return parts[parts.length - 1].word;
+  return parts[parts.length - 1];
 }
 
 /**
@@ -223,5 +222,5 @@ export function nicknameFor(rng: RNG, archetype: string, nationality: string): s
   const solo = pickWeighted(nicknames.standalone, archetype, nationality, rng);
 
   if (!assigned) return null;
-  return twoPart ? `${adjective} ${noun}` : solo;
+  return twoPart ? `${noun.text} ${adjective[noun.gender]}` : solo.text;
 }

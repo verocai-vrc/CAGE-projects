@@ -105,7 +105,7 @@
 // submission ATTEMPTS are rare (0.05 per bout in the engine); that is not a
 // narration problem, and §16.6 requires its 10 lines regardless.
 
-import type { FightResult } from '../engine/types';
+import type { FightResult, FightTier } from '../engine/types';
 import type { BeatKind } from './types';
 
 /** Which corner an event belongs to, as the slot names see it. */
@@ -256,7 +256,7 @@ function emptyRun(ground: boolean, round: number): StrikeRun {
  * two fights whose logs share a prefix produce beats that agree over that
  * prefix, because nothing here reads ahead.
  */
-export function extractBeats(result: FightResult): Beat[] {
+export function extractBeats(result: FightResult, tier: FightTier = 'main'): Beat[] {
   const sideOf = (fighterId: string): Side =>
     fighterId === result.summary.fighterAId ? 'a' : 'b';
 
@@ -293,6 +293,9 @@ export function extractBeats(result: FightResult): Beat[] {
   // One corner beat per round — see the measurement note at the top of the file.
   let cornerNarratedInRound = -1;
   let onTheGround = false;
+  // The round whose break changed the player's plan. The engine emits the new
+  // gamePlan before that break's cut work and corner calls.
+  let planSwitchRound = -1;
   // Is the current stretch of top control still quiet — has nothing landed since
   // it began? The test the `ground` beat depends on. Cleared both by a strike
   // and by emitting, so a ground period yields at most one `ground` beat.
@@ -376,6 +379,7 @@ export function extractBeats(result: FightResult): Beat[] {
       hurt: knockdownsLastRound.a > 0,
       opponentHurt: knockdownsLastRound.b > 0,
       workCut: tacticId === null,
+      planSwitch: planSwitchRound === round,
     });
   };
 
@@ -473,6 +477,7 @@ export function extractBeats(result: FightResult): Beat[] {
         break;
 
       case 'gamePlan':
+        if (round > 1) planSwitchRound = round;
         push('plan', round, i, { planId: event.planId });
         break;
 
@@ -482,9 +487,8 @@ export function extractBeats(result: FightResult): Beat[] {
         // event after the previous beat), so revealing it shows the fight up to
         // the decision and not the decision itself; the outcome closes on the
         // prompt event, and the consequences (a takedown, a submission) belong
-        // to the beats after it. Facts are the minimum the fallback pool needs;
-        // Loop 9.15 adds the rest with the pt-BR pool.
-        push('promptSetup', round, i - 1, { situation: event.situation, index: event.index });
+        // to the beats after it. `index` is what the screen and resume key on.
+        push('promptSetup', round, i - 1, { situation: event.situation, tier, index: event.index });
         push('promptOutcome', round, i, {
           situation: event.situation,
           action: event.action,
@@ -495,8 +499,8 @@ export function extractBeats(result: FightResult): Beat[] {
         break;
 
       case 'cut':
-        // `side` is the man who is cut.
-        push('cut', round, i, { side: sideOf(event.who), level: event.level });
+        // `side` (for {X}/{Y}) and `who` (for predicates) are the man cut.
+        push('cut', round, i, { side: sideOf(event.who), who: sideOf(event.who), level: event.level });
         break;
 
       case 'cutWork':

@@ -23,7 +23,7 @@ import namesBrazilRaw from './names/brazil.json';
 import namesJapanRaw from './names/japan.json';
 import namesIrelandRaw from './names/ireland.json';
 import namesPolandRaw from './names/poland.json';
-import nicknamesRaw from './names/nicknames.json';
+import nicknamesRaw from './names/pt-BR/nicknames.json';
 import gymsRaw from './gyms.json';
 import coachesRaw from './coaches.json';
 import actionsRaw from './actions.json';
@@ -47,7 +47,7 @@ export const namePools = Object.freeze(
   namePoolFiles.map(({ name, raw }) => loadContent(name, raw, NamePoolSchema)),
 );
 
-export const nicknames = loadContent('names/nicknames.json', nicknamesRaw, NicknameContentSchema);
+export const nicknames = loadContent('names/pt-BR/nicknames.json', nicknamesRaw, NicknameContentSchema);
 export const gymContent = loadContent('gyms.json', gymsRaw, GymContentSchema);
 export const coachContent = loadContent('coaches.json', coachesRaw, CoachContentSchema);
 export const actions = loadContent('actions.json', actionsRaw, ActionCatalogSchema);
