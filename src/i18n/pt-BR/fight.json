@@ -42,7 +42,7 @@
   "fight.log.check.a": "R{round} checagem {check} — o canto vermelho leva o minuto",
   "fight.log.check.b": "R{round} checagem {check} — o canto azul leva o minuto",
   "fight.log.gamePlan": "R{round} — plano de jogo definido",
-  "fight.log.prompt": "R{round} — decisão: {verdict} ({how})",
+  "fight.log.prompt": "R{round} — {situation}: {action} — {verdict} ({how})",
   "fight.log.cut": "R{round} — {actor} está cortado (nível {level})",
   "fight.log.cutWork": "R{round} — o córner trabalha o corte de {actor} (nível {level})",
   "fight.log.roundEnd": "— Fim do round {round} ({a}-{b} golpes) —",

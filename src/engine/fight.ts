@@ -72,6 +72,10 @@ interface FighterRuntime {
   stamina: number;
   health: number;
   rocked: boolean;
+  /** Round of this side's knockdown, or null. A prompt's `self.hurt` is "knocked
+   *  down this round" — the same transient state the HUD shows (it clears at the
+   *  round break), unlike the `rocked` latch above. */
+  rockedRound: number | null;
   /** The modifiers this side's last prompt left it with (rule 6). */
   window: ActiveWindow | null;
   /** Cut level, 0..MAX_CUT_LEVEL (Loop 9.8). */
@@ -327,7 +331,7 @@ function runPrompt(bout: Bout, situation: PromptSituation, budgeted: boolean): F
     opponentAction: exchange.actionB.id,
     outcome: exchange.success ? 'success' : 'fail',
     played: exchange.played,
-    self: { stamina: a.stamina, hurt: a.rocked, cut: a.cut },
+    self: { stamina: a.stamina, hurt: a.rockedRound === bout.round, cut: a.cut },
   });
 
   a.window = openWindow(exchange.success ? exchange.actionA.onSuccess : exchange.actionA.onFail);
@@ -389,6 +393,7 @@ function applyStrike(bout: Bout, attacker: Side, kind: 'strike' | 'groundStrike'
   // fighter per bout — the moment they got hurt, not a per-round reminder.
   if (!def.rocked && def.health <= balance.knockdownHealthThreshold) {
     def.rocked = true;
+    def.rockedRound = round;
     bumpTape(bout.tape, attacker, 'knockdowns');
     bout.events.push({ t: 'knockdown', who: def.fighter.id, round });
     // Rule 4 (spec M9-G): the hurt call always happens and spends no budget.
@@ -556,6 +561,7 @@ function newRuntime(fighter: Fighter, tactics: Tactics): FighterRuntime {
     stamina: MAX_HEALTH,
     health: MAX_HEALTH,
     rocked: false,
+    rockedRound: null,
     window: null,
     cut: 0,
   };

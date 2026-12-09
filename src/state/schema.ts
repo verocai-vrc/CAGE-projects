@@ -267,7 +267,8 @@ export const CareerStateSchema = z.object({
       slot: z.number().int().min(0),
       // Loop 9.12 (SAVE_VERSION 11): the bout carries its tier, the player's
       // plans, cut work, answered prompts and the prompts left on Automatico.
-      // All required — a v10 bout has none of them and is discarded by version.
+      // All required — a v10 bout has none of them, so loadCareer drops a v10 bout
+      // (and keeps the career) rather than backfilling.
       tier: z.enum(['prelim', 'main', 'title']),
       plans: z.record(z.coerce.number().int(), GamePlanIdSchema),
       tactics: z.record(z.coerce.number().int(), TacticIdSchema),

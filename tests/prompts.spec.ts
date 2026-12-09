@@ -353,3 +353,24 @@ describe('game plans (Loop 9.7, rule 1)', () => {
     }
   });
 });
+
+describe('a prompt records the hurt state the HUD shows (review of Loop 9)', () => {
+  it('self.hurt means knocked down in the same round, not ever knocked down', () => {
+    let hurtSeen = 0;
+    let recoveredSeen = 0;
+    for (const result of AUTO) {
+      const downRounds: number[] = [];
+      for (const event of result.events) {
+        if (event.t === 'knockdown' && event.who === 'a') downRounds.push(event.round);
+        if (event.t !== 'prompt') continue;
+        const expected = downRounds.includes(event.round);
+        expect(event.self.hurt).toBe(expected);
+        if (expected) hurtSeen++;
+        else if (downRounds.length > 0) recoveredSeen++;
+      }
+    }
+    // Both branches must be exercised, or the assertion above proves nothing.
+    expect(hurtSeen).toBeGreaterThan(0);
+    expect(recoveredSeen).toBeGreaterThan(0);
+  });
+});

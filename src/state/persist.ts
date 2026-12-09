@@ -41,8 +41,13 @@ const STORAGE_KEY = 'cage:save';
 // silently emptied ledger would be worse than a discarded save, since the
 // player would think the careers they remember never happened.
 // Loop 9.12: ActiveBout gained tier, plans, cutWork and autoPrompts. A v10 bout
-// lacks them, and backfilling a guess would resume a different fight.
+// lacks them, and backfilling a guess would resume a different fight. Nothing
+// else about the career changed, so a v10 envelope still loads: its bout is
+// dropped (a bout is the only thing that cannot be rebuilt) and everything the
+// player earned — ledger, record, purse, gym — survives. Discarding the whole
+// career to fix one bout is the cost every bump above argued against.
 const SAVE_VERSION = 11;
+const LEGACY_BOUT_VERSION = 10;
 const DEBOUNCE_MS = 500;
 
 interface SaveEnvelope {
@@ -114,12 +119,22 @@ export function loadCareer(storage: Storage = defaultStorage()): LoadResult {
     parsed === null ||
     !('version' in parsed) ||
     !('career' in parsed) ||
-    (parsed as { version: unknown }).version !== SAVE_VERSION
+    ((parsed as { version: unknown }).version !== SAVE_VERSION &&
+      (parsed as { version: unknown }).version !== LEGACY_BOUT_VERSION)
   ) {
     return { career: initialCareerState, status: 'discarded' };
   }
 
-  const result = CareerStateSchema.safeParse((parsed as SaveEnvelope).career);
+  let rawCareer: unknown = (parsed as SaveEnvelope).career;
+  if (
+    (parsed as { version: unknown }).version === LEGACY_BOUT_VERSION &&
+    typeof rawCareer === 'object' &&
+    rawCareer !== null
+  ) {
+    rawCareer = { ...rawCareer, activeBout: null };
+  }
+
+  const result = CareerStateSchema.safeParse(rawCareer);
   return result.success
     ? { career: result.data, status: 'loaded' }
     : { career: initialCareerState, status: 'discarded' };

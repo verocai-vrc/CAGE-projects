@@ -94,7 +94,6 @@ export function startSession(storage?: Storage): LoadStatus {
   return loadStatus;
 }
 
-/** Test seam: forget that a session was started. Never called by app code. */
 /**
  * Loop 8.8: wipe save. Returns the game to the title's NO-SAVE branch — not the
  * "discarded" one, which says "we couldn't read your last run" and would be a
@@ -111,6 +110,7 @@ export function wipeSave(storage?: Storage): void {
   loadStatus = 'empty';
 }
 
+/** Test seam: forget that a session was started. Never called by app code. */
 export function resetSessionForTests(): void {
   started = false;
   loadStatus = 'empty';

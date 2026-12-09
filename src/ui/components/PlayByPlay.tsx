@@ -13,7 +13,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { FightEvent, PositionState } from '../../engine/types';
 import { formatDecimal, t, tOr, type MessageKey } from '../../i18n';
-import { methodName } from '../../i18n/content';
+import { actionName, methodName } from '../../i18n/content';
 import styles from './PlayByPlay.module.css';
 
 const POSITION_LABEL: Record<PositionState, MessageKey> = {
@@ -83,11 +83,11 @@ function describeEvent(event: FightEvent, name: (id: string) => string): EventLi
       return say('fight.log.gamePlan', { round: event.round });
     case 'prompt':
       // 'auto' marks a prompt the plan answered; 'played' one the player took
-      // by hand. Situation and action labels arrive with the prompt panel's
-      // catalogue (Loop 9.14); until then the tape records the decision and
-      // how it went.
+      // by hand.
       return say('fight.log.prompt', {
         round: event.round,
+        situation: t(`prompts.situation.${event.situation}`),
+        action: actionName(event.action),
         verdict: t(event.outcome === 'success' ? 'fight.log.won' : 'fight.log.lost'),
         how: t(event.played ? 'fight.log.played' : 'fight.log.auto'),
       });

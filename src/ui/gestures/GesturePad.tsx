@@ -72,7 +72,12 @@ export function GesturePad({ spec, onResolve, autoFocus = false, tip }: GestureP
   };
 
   const onPointerDown = (e: PointerEvent) => {
-    if (pointerRef.current) return;
+    // One finger drives tap, hold and swipe. Mash counts every touch, so a
+    // second thumb landing while the first is down is a tap, not a dropped one.
+    if (pointerRef.current) {
+      if (specRef.current.gesture === 'mash') dispatch({ type: 'down', t: performance.now() });
+      return;
+    }
     try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* not capturable */ }
     pointerRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY, swiped: false };
     dispatch({ type: 'down', t: performance.now() });

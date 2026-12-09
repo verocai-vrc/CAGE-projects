@@ -37,7 +37,7 @@ export function KeyMapRows() {
   );
 }
 
-/** Mounted once, at the app root. Ignores `?` typed into a field. */
+/** Mounted once, at the app root. Ignores `?` typed into a field or pressed during a gesture. */
 export function KeyMapDialog() {
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -46,6 +46,9 @@ export function KeyMapDialog() {
       if (event.key !== '?') return;
       const target = event.target as HTMLElement | null;
       if (target && target.closest('input, textarea, select, [contenteditable]')) return;
+      // A timed gesture keeps running behind a modal (its clock only pauses
+      // when the page is hidden), so the key map waits until the pad is gone.
+      if (document.querySelector('[data-gesture]')) return;
       const dialog = ref.current;
       if (!dialog || dialog.open) return;
       event.preventDefault();

@@ -181,17 +181,31 @@ describe('Loop 9.12: the version-11 saved bout', () => {
     prompts: { 0: { action: 'x', performance: 0.25 } }, autoPrompts: [1], roundsRevealed: 1,
   };
 
-  it('a version-10 envelope loads as discarded', () => {
+  it('a version-10 career between fights loads untouched', () => {
     const storage = makeMemoryStorage();
     // Written by hand: the number is deliberately not imported.
     storage.setItem(STORAGE_KEY, JSON.stringify({
       version: 10,
+      career: { ...fixtureCareer, activeBout: null },
+    }));
+    const loaded = loadCareer(storage);
+    expect(loaded.status).toBe('loaded');
+    expect(loaded.career).toEqual({ ...fixtureCareer, activeBout: null });
+  });
+
+  it('a version-10 career mid-bout keeps the career and drops the bout', () => {
+    const storage = makeMemoryStorage();
+    storage.setItem(STORAGE_KEY, JSON.stringify({
+      version: 10,
       career: {
         ...fixtureCareer,
-        activeBout: { index: 1, slot: 2, tactics: {}, prompts: {}, roundsRevealed: 0 },
+        activeBout: { index: 1, slot: 2, tactics: {}, momentOverrides: {}, roundsRevealed: 0 },
       },
     }));
-    expect(loadCareer(storage)).toEqual({ career: initialCareerState, status: 'discarded' });
+    const loaded = loadCareer(storage);
+    expect(loaded.status).toBe('loaded');
+    expect(loaded.career.activeBout).toBeNull();
+    expect(loaded.career.fightHistory).toEqual(fixtureCareer.fightHistory);
   });
 
   it('a version-11 bout round-trips through save and load', () => {

@@ -148,3 +148,18 @@ describe('scorers reject non-finite input', () => {
     }
   });
 });
+
+describe('input after the limit', () => {
+  it('a tap arriving after the idle limit times out instead of scoring by position', () => {
+    // limit is 3 periods = 3000ms; 3500ms lands at position 0.5, inside the zone.
+    const s = run(tap, [{ type: 'start', t: 0 }, { type: 'down', t: 3500 }]);
+    expect(s.phase).toBe('done');
+    expect(s.result).toBe(scoreTap(null, tap));
+  });
+
+  it('a hold press or key press after the limit also times out', () => {
+    expect(run(hold, [{ type: 'start', t: 0 }, { type: 'down', t: 3500 }]).result).toBe(scoreHold(null, hold));
+    expect(run(tap, [{ type: 'start', t: 0 }, { type: 'press', t: 3500, repeat: false }]).result).toBe(scoreTap(null, tap));
+  });
+});
+

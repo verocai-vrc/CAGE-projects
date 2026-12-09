@@ -78,9 +78,7 @@ export function stepGesture(spec: GestureSpec, state: GestureState, event: Gestu
   const elapsed = gestureElapsed(state, event.t);
   // Anything that arrives after the limit finishes the gesture first, so a
   // late input cannot score and a stalled frame cannot extend the time.
-  if (spec.gesture === 'mash' || spec.gesture === 'swipe' || event.type === 'tick') {
-    if (elapsed > gestureLimitMs(spec)) return timeout(spec, state);
-  }
+  if (elapsed > gestureLimitMs(spec)) return timeout(spec, state);
   if (event.type === 'tick') {
     if (spec.gesture === 'hold' && state.downAt !== null && (elapsed - state.downAt) / spec.chargeMs >= 1) {
       return finish(state, scoreHold(1, spec));
